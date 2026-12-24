@@ -141,6 +141,105 @@ const ACT = {
       w.hitstop(7);
     },
   },
+  kunaiFan: {
+    start(w, p) {
+      p.state = 'cast';
+      p.cast = { id: 'kunaiFan', t: 0, dur: 10, angle: w.aimAngle(p) };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 3) return;
+      for (let i = -2; i <= 2; i++) {
+        const a = c.angle + i * 0.16;
+        w.spawnProjectile({ type: 'kunai', x: p.x + Math.cos(a) * 8, y: p.y - 13 + Math.sin(a) * 8, vx: Math.cos(a) * 6.5, vy: Math.sin(a) * 6.5, angle: a, r: 3, dmg: w.stats.damage * 0.55 + 3, owner: 'player', life: 40, hitSet: new Set() });
+      }
+      w.emit('kunai', { x: p.x, y: p.y - 13 });
+    },
+  },
+  echoStep: {
+    start(w, p) {
+      const dir = -p.facing;
+      w.fx.echoes.push({ x: p.x, y: p.y, t: 26, facing: p.facing });
+      p.vx = dir * 4.2;
+      p.vy = p.grounded ? -2.6 : Math.min(p.vy, -1.5);
+      p.grounded = false;
+      p.inv = Math.max(p.inv, 22);
+      if (p.slash) p.slash = null;
+      w.emit('echoStep', { x: p.x, y: p.y, facing: p.facing });
+      return true;
+    },
+  },
+  tidalCut: {
+    start(w, p) {
+      p.state = 'cast';
+      p.cast = { id: 'tidalCut', t: 0, dur: 14, dir: p.facing };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 6) return;
+      w.spawnProjectile({ type: 'tide', x: p.x + c.dir * 10, y: p.y - 8, vx: c.dir * 3.6, vy: 0, r: 9, h: 16, dmg: w.stats.damage * 1.2 + 6, owner: 'player', life: 60, ground: true, pierce: true, hitSet: new Set(), kbPower: 4.5 });
+      w.emit('tide', { x: p.x, y: p.y, dir: c.dir });
+    },
+  },
+  chainLightning: {
+    start(w, p) {
+      const near = w.fruits.filter((f) => !f.dead && Math.hypot(f.x - p.x, f.y - f.r - (p.y - 12)) < 150);
+      if (!near.length) return false;
+      p.state = 'cast';
+      p.cast = { id: 'chainLightning', t: 0, dur: 12 };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 4) return;
+      const dmg = w.stats.damage * 1.4 + 8;
+      const hit = new Set();
+      let from = { x: p.x, y: p.y - 14 };
+      const pts = [from];
+      for (let k = 0; k < 5; k++) {
+        let best = null, bd = k === 0 ? 150 : 80;
+        for (const f of w.fruits) {
+          if (f.dead || hit.has(f.id)) continue;
+          const d = Math.hypot(f.x - from.x, f.y - f.r - from.y);
+          if (d < bd) { bd = d; best = f; }
+        }
+        if (!best) break;
+        hit.add(best.id);
+        from = { x: best.x, y: best.y - best.r };
+        pts.push(from);
+        w.damageFruit(best, dmg * (1 - k * 0.12), { el: 'shock', kb: { angle: -Math.PI / 2, power: 0.8 } });
+      }
+      for (let i = 1; i < pts.length; i++) w.emit('chain', { x0: pts[i - 1].x, y0: pts[i - 1].y, x1: pts[i].x, y1: pts[i].y });
+      w.hitstop(3);
+    },
+  },
+  magmaBurst: {
+    start(w, p) {
+      p.state = 'cast';
+      p.cast = { id: 'magmaBurst', t: 0, dur: 18 };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 8) return;
+      const dmg = w.stats.damage * 1.6 + 10;
+      for (const f of w.fruits) {
+        if (f.dead) continue;
+        const d = Math.hypot(f.x - p.x, f.y - f.r - (p.y - 10));
+        if (d > 52 + f.r) continue;
+        w.damageFruit(f, dmg, { el: 'fire', kb: { angle: Math.atan2(f.y - f.r - p.y, f.x - p.x), power: 2.5 } });
+        if (!f.dead && !f.def.fireproof) f.burn = { t: 121, dmg: 3 };
+      }
+      for (const pr of w.projectiles) if (pr.owner === 'fruit' && Math.hypot(pr.x - p.x, pr.y - p.y) < 52) pr.dead = true;
+      w.emit('magma', { x: p.x, y: p.y - 6 });
+      w.hitstop(5);
+    },
+  },
+  whirlwind: {
+    start(w, p) {
+      w.fx.whirl = { t: 60, hit: new Map() };
+      w.emit('whirl', { x: p.x, y: p.y });
+      return true;
+    },
+  },
   blossomStorm: {
     start(w, p) {
       const a = w.aimAngle(p);
@@ -231,6 +330,31 @@ export function tickAbilities(world) {
     }
     if (v.t <= 0) fx.vortex = null;
   }
+  // Echo Step: the echo left behind slashes after a beat
+  if (fx.echoes.length) {
+    for (const e of fx.echoes) {
+      e.t--;
+      if (e.t !== 0) continue;
+      for (const fr of world.fruits) {
+        if (fr.dead || Math.hypot(fr.x - e.x, fr.y - fr.r - (e.y - 12)) > 34 + fr.r) continue;
+        world.damageFruit(fr, st.damage * 1.5 + 6, { cut: { angle: 0, offset: 0 }, kb: { angle: e.facing > 0 ? 0 : Math.PI, power: 2 } });
+      }
+      world.emit('echoSlash', { x: e.x, y: e.y - 12, facing: e.facing });
+    }
+    fx.echoes = fx.echoes.filter((e) => e.t > 0);
+  }
+  // Whirlwind: a spinning cut around the samurai every 8 frames
+  if (fx.whirl) {
+    const wh = fx.whirl;
+    wh.t--;
+    if (wh.t % 8 === 0) {
+      for (const fr of world.fruits) {
+        if (fr.dead || Math.hypot(fr.x - p.x, fr.y - fr.r - (p.y - 12)) > 30 + fr.r) continue;
+        world.damageFruit(fr, st.damage * 0.45 + 2, { cut: { angle: wh.t * 0.7, offset: 0 }, kb: { angle: Math.atan2(fr.y - p.y, fr.x - p.x), power: 0.8 } });
+      }
+    }
+    if (wh.t <= 0 || p.state === 'dead') fx.whirl = null;
+  }
   // passive: ember trail
   if (st.passives.includes('emberTrail')) {
     if (p.grounded && Math.abs(p.vx) > 1.2 && world.frame % 6 === 0) fx.embers.push({ x: p.x, y: p.y, t: 90 });
@@ -244,6 +368,7 @@ export function tickAbilities(world) {
     fx.embers = fx.embers.filter((e) => e.t > 0);
   }
   if (p.ironbarkT > 0) p.ironbarkT--;
+  if (p.counterT > 0) p.counterT--;
 }
 
 export { TS };

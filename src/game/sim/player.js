@@ -213,6 +213,12 @@ export function updatePlayerMovement(world, p, f) {
       p.wallSliding = true;
     }
     p.vy = Math.min(p.vy, P.maxFall);
+    // Feather Fall: hold jump while falling to glide
+    p.gliding = false;
+    if (f.jumpHeld && p.vy > 1.1 && !p.wallSliding && p.state === 'normal' && st.passives.includes('featherFall')) {
+      p.vy = 1.1;
+      p.gliding = true;
+    }
   }
 
   // --- jumping ---

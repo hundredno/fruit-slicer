@@ -53,7 +53,8 @@ export function starsFor(save, id, run, total) {
   const prev = (save.best[id] && save.best[id].starsMask) || 0;
   let mask = 1;
   if (run.bossKilled && run.bossHurt === 0) mask |= 2;
-  const found = new Set([...foundSecrets(save, id), ...run.secrets]);
+  // revisit caches (ids 'r…') are a bonus, not part of "every secret"
+  const found = new Set([...foundSecrets(save, id), ...run.secrets].filter((s) => s[0] !== 'r'));
   if (total > 0 && found.size >= total) mask |= 4;
   return { mask: mask | prev, gained: mask & ~prev, count: popcount(mask | prev) };
 }
@@ -184,9 +185,14 @@ export function bankRun(save, id, world, outcome) {
 
 // ---------- shop (plan 3.11) ----------
 const SHOP_PRICE = { common: 40, uncommon: 110, rare: 280, epic: 650, legendary: 1500 };
+// The act the player has reached (1 + acts cleared): caps loot from shops and the dojo.
+export function currentAct(save) {
+  return Math.min(ACTS.length, Math.max(1, ...ACTS.filter((a) => actCleared(save, a.n)).map((a) => a.n + 1)));
+}
+
 export function rollShop(save) {
   const rng = new Rng(hashStr('shop:' + save.seed + ':' + (save.flags.clears || 0)));
-  const act = Math.max(1, ...ACTS.filter((a) => actCleared(save, a.n)).map((a) => a.n + 1), 1);
+  const act = currentAct(save);
   const rar = (r) => (r < 0.45 ? 'common' : r < 0.75 ? 'uncommon' : r < 0.92 ? 'rare' : r < 0.985 ? 'epic' : 'legendary');
   const items = [];
   const seen = new Set();

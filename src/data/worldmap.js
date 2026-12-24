@@ -47,11 +47,11 @@ export const MAP_CHESTS = [
   { id: 'm_o4', x: 70, y: 51, tier: 'wood', from: [70, 45] },
   { id: 'm_o5', x: 86, y: 19, tier: 'iron', from: [86, 25] },
   { id: 'm_o6', x: 93, y: 43, tier: 'gold', from: [93, 32] },
-  { id: 'm_c1', x: 113, y: 22, tier: 'iron', from: [118, 22] },
-  { id: 'm_c2', x: 125, y: 22, tier: 'iron', from: [131, 22] },
-  { id: 'm_c3', x: 125, y: 12, tier: 'gold', from: [131, 12] },
-  { id: 'm_l1', x: 95, y: 71, tier: 'iron', from: [94, 64] },
-  { id: 'm_l2', x: 118, y: 74, tier: 'gold', from: [118, 72] },
+  { id: 'm_c1', x: 113, y: 22, tier: 'iron', from: [118, 22], act: 2 },
+  { id: 'm_c2', x: 125, y: 22, tier: 'iron', from: [131, 22], act: 2 },
+  { id: 'm_c3', x: 125, y: 12, tier: 'gold', from: [131, 12], act: 2 },
+  { id: 'm_l1', x: 95, y: 71, tier: 'iron', from: [94, 64], act: 3 },
+  { id: 'm_l2', x: 118, y: 74, tier: 'gold', from: [118, 72], act: 3 },
 ];
 export const MAP_BASKETS = [
   { id: 'b_village', x: 10, y: 35 },

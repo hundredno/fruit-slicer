@@ -89,7 +89,7 @@ function leafTop(pb, cx, top, leaf) {
   pb.set(R(cx) + 4, top - 1, leaf);
 }
 
-function drawShape(pb, shape, def, cx, cy, r, c, o) {
+function drawShape(pb, shape, def, cx, cy, r, c, frame = 'idle') {
   switch (shape) {
     case 'apple':
       body(pb, cx, cy + 0.5, r, r - 0.5, c);
@@ -183,14 +183,27 @@ function drawShape(pb, shape, def, cx, cy, r, c, o) {
       return { fy: cy - r * 0.08, ninja: true, fr: r * 0.7 };
     }
     case 'dragonfruit': {
+      if (def.flying) {
+        // ribbed membrane wings with a scalloped trailing edge; 'flap' lifts them
+        const lift = frame === 'flap' ? -0.45 : 0.1;
+        const memb = shade(c.leaf, -0.35), rib = shade(c.leaf, -0.6), bone = c.leaf;
+        for (const sd of [-1, 1]) {
+          const rw = r * 0.9 + 1, rh = r * 0.55 + 1;
+          const wx = cx + sd * (r * 0.75 + rw * 0.7), wy = cy - 1 + lift * r;
+          pb.ellipse(wx, wy, rw, rh, (x, y, dx, dy) => {
+            const ox = dx * sd; // 0 at the body side, +1 at the tip
+            if (dy > -0.1 && Math.abs(Math.sin((ox + 1) * 4.7)) > 1.05 - dy * 0.9) return null;
+            if (dy < -0.62 + ox * 0.15) return bone;
+            if (Math.abs(Math.sin((ox + 1.1) * 3.4 + dy * 0.8)) < 0.16) return rib;
+            return memb;
+          });
+        }
+      }
       body(pb, cx, cy + 1, r, r - 1, c);
       for (let k = 0; k < 6; k++) {
         const a = -Math.PI / 2 + (k - 2.5) * 0.55;
         const x0 = cx + Math.cos(a) * r * 0.85, y0 = cy + 1 + Math.sin(a) * r * 0.85;
         pb.line(x0, y0, x0 + Math.cos(a) * 3, y0 + Math.sin(a) * 4, c.leaf);
-      }
-      if (def.flying) {
-        for (const sd of [-1, 1]) pb.ellipse(cx + sd * (r + 3), cy - 2, r * 0.7, r * 0.35, () => c.leaf);
       }
       return { fy: cy + 1 };
     }
@@ -211,13 +224,13 @@ function draw(type, frame) {
   const r = def.r;
   const shape = def.shape || type;
   const big = r >= 14;
-  const pad = big ? 12 : shape === 'blueberry' ? r + 6 : shape === 'durian' ? 8 : 6;
+  const pad = shape === 'dragonfruit' && def.flying ? Math.ceil(r * 1.4 + 4) : big ? 12 : shape === 'blueberry' ? r + 6 : shape === 'durian' ? 8 : 6;
   const S = Math.ceil(r * 2 + pad * 2);
   const pb = new PixelBuf(S, S);
   const cx = S / 2, cy = S / 2 + (big ? 4 : 0);
   const blink = frame === 'blink';
   const dizzy = frame === 'dizzy';
-  const o = drawShape(pb, shape, def, cx, cy, r, c);
+  const o = drawShape(pb, shape, def, cx, cy, r, c, frame);
   if (!o.tiny) face(pb, o.fx ?? cx, o.fy, o.fr ?? (o.small ? r * 0.9 : r), { blink, dizzy });
   else {
     pb.set(R(cx) - 1, R(cy) - 1, '#fff');

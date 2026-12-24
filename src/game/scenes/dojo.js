@@ -17,7 +17,7 @@ import { display } from '../../core/display.js';
 import { settings } from '../../core/settings.js';
 import { audio } from '../../core/audio.js';
 import { font } from '../../gfx/font.js';
-import { healthBars } from '../progress.js';
+import { healthBars, currentAct } from '../progress.js';
 import { achievements } from '../achievements.js';
 import { ITEMS } from '../../data/items.js';
 
@@ -139,7 +139,7 @@ export const dojoScene = {
       save.gold += m.gold;
       let label = m.gold + ' gold';
       if (m.minRarity) {
-        const id = rollItem(rng, { minRarity: m.minRarity });
+        const id = rollItem(rng, { minRarity: m.minRarity, act: currentAct(save) });
         if (id) { addItem(save, id); label += ' + ' + ITEMS[id].name; }
       }
       rewards.push('Wave ' + m.wave + ': ' + label);

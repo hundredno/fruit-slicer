@@ -133,14 +133,62 @@ A('feet', 'oni_boots', 'Oni Boots', 'epic', 'heavy', 3, { armor: 11, iceGrip: 1,
 A('feet', 'ember_geta', 'Ember Geta', 'legendary', 'light', 1, { move: 0.05, jump: 0.04, res: { fire: 0.2 } }, { ability: 'emberTrail', shape: 'geta', colors: { p: '#c2502a', s: '#7a2a14', t: '#ffd04a' } });
 A('feet', 'iron_shod', 'Iron-shod Boots', 'legendary', 'heavy', 3, { armor: 12, iceGrip: 1, kbRes: 0.5 }, { ability: 'ironShod', shape: 'boot', colors: { p: '#3b3f47', s: '#24272d', t: '#ffb52e' } });
 
+// ---------------- Act 2 (Echo Caverns) and Act 3 (Molten Lake) ----------------
+// act: the earliest act whose loot (fruit, chests, shop, dojo) can roll it.
+const ACT2 = { act: 2 }, ACT3 = { act: 3 };
+const CRYSTAL = { p: '#7fe0ff', s: '#e8fbff', t: '#4a6aa8' };
+const NIGHT = { p: '#2a2a4a', s: '#4a3a7a', t: '#9fd0ff' };
+const MAGMA = { p: '#2e2428', s: '#ff6a2e', t: '#ffd04a' };
+const KITSUNE = { p: '#f4f0ff', s: '#ff8a2a', t: '#c0283a' };
+// Crystal (heavy, Act 2)
+A('head', 'crystal_kabuto', 'Crystal Kabuto', 'rare', 'heavy', 3, { armor: 12, res: { shock: 0.1 } }, { ...ACT2, set: 'crystal', shape: 'crest', colors: CRYSTAL });
+A('body', 'crystal_do', 'Crystal D\u014D', 'epic', 'heavy', 3, { armor: 18, kbRes: 0.25 }, { ...ACT2, set: 'crystal', shape: 'plate', colors: CRYSTAL });
+A('legs', 'crystal_haidate', 'Crystal Haidate', 'rare', 'heavy', 3, { armor: 11, contact: 0.2 }, { ...ACT2, set: 'crystal', shape: 'haidate', colors: CRYSTAL });
+A('feet', 'crystal_boots', 'Crystal Boots', 'rare', 'heavy', 3, { armor: 10, iceGrip: 1 }, { ...ACT2, set: 'crystal', shape: 'boot', colors: CRYSTAL });
+I('tsuba', 'tsuba_crystal', 'Geode Guard', 'rare', { parry: 3, armor: 8 }, { ...ACT2, set: 'crystal', shape: 'flower', colors: { p: CRYSTAL.p, s: CRYSTAL.s } });
+I('charm', 'charm_crystal', 'Echo Crystal', 'rare', { luck: 0.06, res: { blight: 0.15 } }, { ...ACT2, set: 'crystal', colors: { p: CRYSTAL.p, s: CRYSTAL.s } });
+// Nightwing (light, Act 2)
+A('head', 'nightwing_kasa', 'Nightwing Kasa', 'rare', 'light', 1, { armor: 3, crit: 0.03 }, { ...ACT2, set: 'nightwing', shape: 'kasa', colors: NIGHT });
+A('body', 'nightwing_robe', 'Nightwing Robe', 'epic', 'light', 1, { move: 0.06, armor: 4, cdr: 0.05 }, { ...ACT2, set: 'nightwing', shape: 'haori', colors: NIGHT });
+A('legs', 'nightwing_hakama', 'Nightwing Hakama', 'rare', 'light', 1, { dash: 0.15, armor: 2 }, { ...ACT2, set: 'nightwing', shape: 'hakama', colors: NIGHT });
+A('feet', 'nightwing_tabi', 'Nightwing Tabi', 'rare', 'light', 1, { move: 0.04, jump: 0.04 }, { ...ACT2, set: 'nightwing', shape: 'tabi', colors: NIGHT });
+I('tsuka', 'tsuka_nightwing', 'Bat-leather Wrap', 'rare', { aspd: 0.12, crit: 0.02 }, { ...ACT2, set: 'nightwing', colors: { p: NIGHT.p, s: NIGHT.t } });
+I('saya', 'saya_nightwing', 'Nightwing Saya', 'rare', { move: 0.04, cdr: 0.08 }, { ...ACT2, set: 'nightwing', colors: { p: NIGHT.p, s: NIGHT.s } });
+// Magma (heavy, Act 3)
+A('head', 'magma_kabuto', 'Magma Kabuto', 'rare', 'heavy', 3, { armor: 13, res: { fire: 0.1 } }, { ...ACT3, set: 'magma', shape: 'kabuto', colors: MAGMA });
+A('body', 'magma_do', 'Magma D\u014D', 'epic', 'heavy', 3, { armor: 20, kbRes: 0.3, res: { fire: 0.1 } }, { ...ACT3, set: 'magma', shape: 'plate', colors: MAGMA });
+A('legs', 'magma_haidate', 'Magma Haidate', 'rare', 'heavy', 3, { armor: 12, contact: 0.2 }, { ...ACT3, set: 'magma', shape: 'haidate', colors: MAGMA });
+A('feet', 'magma_boots', 'Magma Boots', 'rare', 'heavy', 3, { armor: 11, kbRes: 0.1 }, { ...ACT3, set: 'magma', shape: 'boot', colors: MAGMA });
+I('tsuba', 'tsuba_magma', 'Basalt Guard', 'rare', { parry: 3, armor: 9 }, { ...ACT3, set: 'magma', shape: 'sun', colors: { p: MAGMA.p, s: MAGMA.s } });
+I('kashira', 'kashira_magma', 'Cinder Cap', 'rare', { crit: 0.08, kb: 0.25 }, { ...ACT3, set: 'magma', colors: { p: MAGMA.p, s: MAGMA.s } });
+// Kitsune (light, Act 3)
+A('head', 'kitsune_mask', 'Kitsune Mask', 'rare', 'light', 1, { armor: 3, crit: 0.04 }, { ...ACT3, set: 'kitsune', shape: 'band', colors: KITSUNE });
+A('body', 'kitsune_kimono', 'Kitsune Kimono', 'epic', 'light', 1, { move: 0.06, armor: 5, cdr: 0.06 }, { ...ACT3, set: 'kitsune', shape: 'kimono', colors: KITSUNE });
+A('legs', 'kitsune_hakama', 'Kitsune Hakama', 'rare', 'light', 1, { dash: 0.15, move: 0.03, armor: 3 }, { ...ACT3, set: 'kitsune', shape: 'hakama', colors: KITSUNE });
+A('feet', 'kitsune_geta', 'Kitsune Geta', 'rare', 'light', 1, { jump: 0.05, move: 0.03 }, { ...ACT3, set: 'kitsune', shape: 'geta', colors: KITSUNE });
+I('tsuka', 'tsuka_kitsune', 'Foxfire Wrap', 'rare', { aspd: 0.13, move: 0.03 }, { ...ACT3, set: 'kitsune', colors: { p: KITSUNE.p, s: KITSUNE.s } });
+I('charm', 'charm_kitsune', 'Fox Bell', 'rare', { luck: 0.08, cdr: 0.05 }, { ...ACT3, set: 'kitsune', colors: { p: KITSUNE.s, s: KITSUNE.p } });
+// Legendaries with the Act 2 / 3 abilities
+I('blade', 'tidebreaker', 'Tidebreaker', 'legendary', { dmg: 23, reach: 29, el: 'frost' }, { ...ACT2, ability: 'tidalCut', colors: { p: '#9fdcff', s: '#ffffff', t: '#2a6aa8' } });
+I('kashira', 'thunderhead', 'Thunderhead Pommel', 'legendary', { crit: 0.1, kb: 0.2 }, { ...ACT2, ability: 'chainLightning', colors: { p: '#ffe95c', s: '#5a6a8a' } });
+I('charm', 'kunai_bandolier', 'Kunai Bandolier', 'legendary', { luck: 0.08, aspd: 0.06 }, { ...ACT2, ability: 'kunaiFan', colors: { p: '#8a8f99', s: '#c0283a' } });
+I('saya', 'echo_saya', 'Echo Saya', 'legendary', { move: 0.05, cdr: 0.1 }, { ...ACT2, ability: 'echoStep', colors: { p: '#9ff0ff', s: '#2a4a6a' } });
+I('tsuba', 'kagemusha_guard', 'Kagemusha Guard', 'legendary', { parry: 5, armor: 9 }, { ...ACT2, ability: 'counterEdge', shape: 'ring', colors: { p: '#3a2b52', s: '#c0283a' } });
+A('body', 'geode_do', 'Geode D\u014D', 'legendary', 'heavy', 3, { armor: 21, kbRes: 0.3 }, { ...ACT2, ability: 'crystalSkin', shape: 'plate', colors: { p: '#b07aff', s: '#4a2a7a', t: '#e8fbff' } });
+I('blade', 'magma_edge', 'Magma Edge', 'legendary', { dmg: 26, reach: 30, el: 'fire' }, { ...ACT3, ability: 'magmaBurst', colors: { p: '#ff6a2e', s: '#ffe28a', t: '#3a2020' } });
+I('tsuka', 'cyclone_wrap', 'Cyclone Wrap', 'legendary', { aspd: 0.16, move: 0.04 }, { ...ACT3, ability: 'whirlwind', colors: { p: '#d8f0ff', s: '#5a7aa8' } });
+I('charm', 'phoenix_feather', 'Phoenix Feather', 'legendary', { luck: 0.1, res: { fire: 0.15 } }, { ...ACT3, ability: 'secondWind', colors: { p: '#ff8a2a', s: '#ffe28a' } });
+A('feet', 'cloudstep_tabi', 'Cloud-step Tabi', 'legendary', 'light', 1, { move: 0.06, jump: 0.05 }, { ...ACT3, ability: 'featherFall', shape: 'tabi', colors: { p: '#f4f0ff', s: '#bfd4ff', t: '#7a9fd9' } });
+
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
 export const ITEM_LIST = list;
 
 export function itemsBy(slot, rarity) {
   return list.filter((d) => (!slot || d.slot === slot) && (!rarity || d.rarity === rarity));
 }
-export function droppable(slot, rarity) {
-  return itemsBy(slot, rarity).filter((d) => d.drop !== false && d.rarity !== 'mythical');
+// act: only items from this act or earlier (untagged items are Act 1)
+export function droppable(slot, rarity, act = 99) {
+  return itemsBy(slot, rarity).filter((d) => d.drop !== false && d.rarity !== 'mythical' && (d.act || 1) <= act);
 }
 export const rarityIndex = (def) => RARITY[def.rarity].i;
 

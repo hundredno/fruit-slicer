@@ -53,7 +53,7 @@ export class World {
     this.slowmoScale = 1;
     this.slashSeq = 0;
     this.combo = { n: 0, t: 0 };
-    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [] };
+    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null };
     this.state = 'play'; // play | clearing | cleared | dead | escaping | escaped
     this.stateT = 0;
     this.lanterns = this.diff.lanterns;
@@ -298,6 +298,8 @@ export class World {
       this.emit('stagger', { x: f.x, y: f.y - f.r });
     }
     if (f.mods.includes('armoured')) dmg *= 0.65;
+    if (st.flyDmg && f.flying) dmg *= 1 + st.flyDmg;
+    if (st.burnDmg && f.burn) dmg *= 1 + st.burnDmg;
     if (f.plates > 0) {
       if (f.state === 'dizzy' && !opts.dot) crackPlate(this, f);
       dmg *= f.plates > 0 ? 0.25 : 1;
@@ -384,7 +386,7 @@ export class World {
     } else {
       const eliteBonus = f.elite ? 2 : 1;
       if (this.rng.chance(f.def.drop * (1 + st.luck) * eliteBonus)) {
-        const id = rollItem(this.rng, { luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common' });
+        const id = rollItem(this.rng, { luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common', act: this.level.meta.act || 1 });
         if (id) this.spawnItem(id, f.x, f.y - f.r);
       }
       if (this.rng.chance(0.03 * (1 + st.luck))) this.spawnDye(rollDye(this.rng), f.x, f.y - f.r);
@@ -419,6 +421,21 @@ export class World {
     this.combo.t = 0;
     p.inv = 60;
     this.emit('hurt', { x: p.x, y: p.y - 12, dmg });
+    // Crystal Skin: a hit bursts into shards (every 3 s)
+    if (st.passives.includes('crystalSkin') && this.frame - (p.crystalT ?? -999) >= 180) {
+      p.crystalT = this.frame;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        this.spawnProjectile({ type: 'crystal', x: p.x, y: p.y - 12, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, angle: a, r: 4, dmg: 6 + st.damage * 0.3, owner: 'player', life: 22, pierce: true, passWalls: true, hitSet: new Set() });
+      }
+      this.emit('crystalBurst', { x: p.x, y: p.y - 12 });
+    }
+    // Second Wind: once per checkpoint, dropping low heals you
+    if (st.passives.includes('secondWind') && !p.secondWindUsed && p.hp > 0 && p.hp < p.maxHp * 0.25) {
+      p.secondWindUsed = true;
+      this.heal(25);
+      this.emit('secondWind', { x: p.x, y: p.y - 20 });
+    }
     this.hitstop(4);
     const kbScale = 1 - st.kbResist;
     if (!(st.noFlinch && raw < 12) && kbScale > 0.05 && (p.state === 'normal' || p.state === 'cast') && !opts.noKb) {
@@ -484,6 +501,15 @@ export class World {
     pa.t = Math.max(pa.t, 6);
     if (perfect) this.run.perfectParries++;
     this.emit(perfect ? 'perfectParry' : 'parry', { x, y });
+    if (this.stats.passives.includes('counterEdge')) this.player.counterT = 60;
+    if (this.stats.crystalParry) {
+      // Crystal set (6): parries fire shards at the nearest fruit
+      const p = this.player;
+      for (let i = 0; i < 3; i++) {
+        const a = Math.atan2(y - (p.y - 12), x - p.x) + (i - 1) * 0.35;
+        this.spawnProjectile({ type: 'crystal', x: p.x, y: p.y - 12, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, angle: a, r: 4, dmg: 5 + this.stats.damage * 0.4, owner: 'player', life: 30, pierce: true, hitSet: new Set() });
+      }
+    }
     if (perfect && this.stats.passives.includes('wakingGuard')) {
       // Mythical Tsuba: a perfect parry flares fire around the samurai
       const p = this.player;
@@ -571,7 +597,7 @@ export class World {
     if (first) {
       this.spawnCoins(x, y, this.rng.int(L.gold[0], L.gold[1]), 0.8);
       if (this.rng.chance(L.item)) {
-        const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: L.minRarity });
+        const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: L.minRarity, act: this.level.meta.act || 1 });
         if (id) this.spawnItem(id, x, y, { vx: out * 1.2 });
       }
       if (this.rng.chance(L.foodChance)) this.spawnFood(this.rng.pick(L.food), x, y, out * 1.4);
@@ -842,7 +868,7 @@ export class World {
           const dy = Math.max(0, Math.abs(cy - pr.y) - h);
           if (Math.hypot(cx - pr.x, dy) > f.r + pr.r) continue;
           pr.hitSet.add(f.id);
-          this.damageFruit(f, pr.dmg, { el: pr.el, cut: { angle: Math.atan2(pr.vy, pr.vx), offset: 0 }, kb: { angle: Math.atan2(pr.vy, pr.vx), power: 1.6 } });
+          this.damageFruit(f, pr.dmg, { el: pr.el, cut: { angle: Math.atan2(pr.vy, pr.vx), offset: 0 }, kb: { angle: Math.atan2(pr.vy, pr.vx), power: pr.kbPower || 1.6 } });
           if (!pr.pierce) {
             pr.dead = true;
             break;
@@ -957,6 +983,7 @@ export class World {
         for (const o of this.checkpoints) o.active = false;
         c.active = true;
         this.respawnPoint = { x: c.x, y: c.y };
+        p.secondWindUsed = false;
         this.heal(Math.round(p.maxHp * 0.3));
         this.emit('checkpoint', { x: c.x, y: c.y });
       }
@@ -991,7 +1018,7 @@ export class World {
     this.slowmo(100, 0.25);
     this.spawnCoins(f.x, f.y - f.r, 12);
     for (const id of this.bossRewards) this.spawnItem(id, f.x, f.y - f.r - 10, { reward: true });
-    const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare' });
+    const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare', act: this.level.meta.act || 1 });
     if (id) this.spawnItem(id, f.x + 10, f.y - f.r);
     for (const o of this.fruits) if (o.summoned && !o.dead) this.killFruit(o, {});
     for (const pr of this.projectiles) if (pr.owner === 'fruit') pr.dead = true;
@@ -1011,8 +1038,11 @@ export class World {
     Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, cast: null, dash: null, grounded: true });
     p.lastSafe = { ...this.respawnPoint };
     p.parry = { t: 0, recover: 0, start: -99, success: false };
+    p.secondWindUsed = false;
     this.projectiles = [];
     this.fx.vortex = null;
+    this.fx.whirl = null;
+    this.fx.echoes = [];
     const a = this.arena;
     if (a && a.triggered && this.boss && !this.boss.dead) {
       this.boss.dead = true;

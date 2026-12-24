@@ -57,6 +57,12 @@ export class ChunkCtx {
     const id = 's' + ++this.secretN;
     this.b.spawn('chest', x, row, { id, tier });
   }
+  // A revisit cache: needs a key part from a later act. Not part of the
+  // "all secrets" star, so a first run can still earn three stars.
+  cache(x, row, needs) {
+    this.revisitN = (this.revisitN || 0) + 1;
+    this.b.spawn('chest', x, row, { id: 'r' + this.revisitN, tier: 'gold', revisit: needs });
+  }
   count(base) {
     // fruit per combat chunk grows through the act and within the level
     return Math.max(1, Math.round(base + (this.n - 1) * 0.22 + this.rng.range(-0.4, 0.6)));
@@ -70,9 +76,11 @@ export function generateLevel(def, act) {
   const CH = act.chunks;
   CH.start(c);
   const seq = planSequence(def, act, rng);
+  const chunkX = [];
   for (const id of seq) {
     const fn = CH[id];
     if (!fn) throw new Error('unknown chunk ' + id);
+    chunkX.push(c.x);
     fn(c);
   }
   (CH[def.arena || 'arena'])(c, def);
@@ -82,7 +90,7 @@ export function generateLevel(def, act) {
   for (let y = 0; y < LEVEL_H; y++) for (let x = 0; x < W; x++) out.tiles[y * W + x] = b.tiles[y * b.w + x];
   out.spawns = b.spawns.filter((s) => s.x < W);
   out.signs = b.signs;
-  out.meta = { ...b.meta, id: def.id, name: def.name, act: act.n, n: def.n, secrets: c.secretN, biome: act.biome, music: def.music || act.music, seq };
+  out.meta = { ...b.meta, id: def.id, name: def.name, act: act.n, n: def.n, secrets: c.secretN, revisit: c.revisitN || 0, biome: act.biome, music: def.music || act.music, seq, chunkX };
   return out;
 }
 
@@ -102,6 +110,7 @@ export function planSequence(def, act, rng) {
   for (const [frac, id] of def.setPieces || []) put(frac, id);
   const secretKinds = def.secretKinds || ['secretWall', 'secretHigh'];
   secretKinds.forEach((id, k) => put(0.28 + k * 0.42, id));
+  if (def.revisit) put(0.6, def.revisit);
   (def.introChunks || []).forEach((id, k) => {
     let i = 1 + k;
     while (slots[i] && i < N - 1) i++;

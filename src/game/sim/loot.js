@@ -11,11 +11,11 @@ export function rollRarity(rng, luck = 0, minRarity = 'common') {
   return rng.weighted(entries);
 }
 
-export function rollItem(rng, { luck = 0, minRarity = 'common', slot = null } = {}) {
+export function rollItem(rng, { luck = 0, minRarity = 'common', slot = null, act = 99 } = {}) {
   for (let tries = 0; tries < 8; tries++) {
     const rarity = rollRarity(rng, luck, minRarity);
     const s = slot || rng.pick(SLOTS);
-    const pool = droppable(s, rarity);
+    const pool = droppable(s, rarity, act);
     if (pool.length) return rng.pick(pool).id;
   }
   return null;

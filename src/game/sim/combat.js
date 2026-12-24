@@ -190,6 +190,12 @@ function slashHit(world, p, f, s, hit) {
     dmg *= 1.25;
     world.heal(4);
   }
+  // Counter Edge: the first slash after a parry hits much harder
+  if (p.counterT > 0) {
+    dmg *= 1.6;
+    p.counterT = 0;
+    world.emit('counter', { x: f.x, y: f.y - f.r });
+  }
   world.damageFruit(f, dmg, {
     el: st.el, crit, perfect: hit.perfect, draw: s.draw,
     cut: { angle: hit.cutAngle, offset: hit.offset },

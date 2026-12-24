@@ -135,7 +135,7 @@ export function updateHazards(w) {
   // --- lava ---
   if (feetT === T.LAVA || bodyT === T.LAVA) {
     if (w.hasKey('flameGuard')) {
-      p.heat = (p.heat || 0) + 1;
+      p.heat = (p.heat || 0) + 1 - (w.stats.heatRes || 0);
       if (p.vy > 1.5) p.vy = 1.5;
       p.vx *= 0.92;
       if (w.frame % 8 === 0) w.emit('ember', { x: p.x, y: p.y - 4 });

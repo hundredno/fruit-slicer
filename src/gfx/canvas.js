@@ -105,8 +105,8 @@ export function shade(hex, amt) {
 // Nearest-neighbour rotation of a sprite (bake time only) to keep pixel art crisp.
 export function rotateNN(src, angle, size) {
   const sw = src.width, sh = src.height;
-  const sctx = src.getContext('2d');
-  const sd = sctx.getImageData(0, 0, sw, sh).data;
+  // read the source pixels once per sprite, not once per angle
+  const sd = src._px || (src._px = src.getContext('2d').getImageData(0, 0, sw, sh).data);
   const out = new PixelBuf(size, size);
   const cx = size / 2, cy = size / 2;
   const scx = sw / 2, scy = sh / 2;

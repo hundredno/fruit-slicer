@@ -400,6 +400,31 @@ export class WorldRenderer {
           audio.play('fire');
           P.burst(e.x, e.y, 12, { color: ['#ff7a2e', '#ffe28a', '#ff3f1e'], speed: 2, life: 20, g: -0.05 });
           break;
+        case 'echoSlash':
+          audio.play('slash3');
+          P.spawn({ type: 'ring', x: e.x, y: e.y, r: 30, size: 2, life: 12, color: '#9ff0ff', g: 0 });
+          P.burst(e.x, e.y, 10, { color: ['#9ff0ff', '#ffffff'], speed: 2.4, life: 14, type: 'spark', g: 0 });
+          break;
+        case 'tide':
+          P.burst(e.x + e.dir * 12, e.y - 4, 8, { color: ['#bfefff', '#5ad0ff'], speed: 1.8, life: 18, spread: 0.8, angle: e.dir > 0 ? -0.6 : Math.PI + 0.6, g: 0.12 });
+          break;
+        case 'magma':
+          this.shake(6, 12);
+          for (let i = 0; i < 2; i++) P.spawn({ type: 'ring', x: e.x, y: e.y, r: 44 + i * 10, size: 3 + i * 2, life: 16 + i * 4, color: i ? '#ffd04a' : '#ff5a1e', g: 0 });
+          P.burst(e.x, e.y, 22, { color: ['#ff3f1e', '#ff8a2a', '#ffe28a', '#3a2020'], speed: 3, life: 26, g: 0.1, spread: Math.PI, angle: -Math.PI / 2 });
+          break;
+        case 'crystalBurst':
+          audio.play('freeze');
+          P.burst(e.x, e.y, 10, { color: ['#e8fbff', '#9ff0ff', '#b07aff'], speed: 2, life: 16, type: 'spark', g: 0 });
+          break;
+        case 'secondWind':
+          audio.play('heal');
+          P.text(e.x, e.y - 10, 'SECOND WIND', '#7dff8a', { life: 60, vy: -0.3 });
+          P.spawn({ type: 'ring', x: e.x, y: e.y + 8, r: 22, size: 2, life: 20, color: '#7dff8a', g: 0 });
+          break;
+        case 'counter':
+          P.text(e.x, e.y - 18, 'COUNTER!', '#ffe07a', { life: 36 });
+          break;
         case 'quake':
           audio.play('quake');
           this.shake(8, 16);
@@ -612,6 +637,20 @@ export class WorldRenderer {
     const p = w.player;
     P.text(p.x, p.y - 54, def.name.toUpperCase(), def.color, { life: 46 });
     switch (e.id) {
+      case 'kunaiFan': audio.play('swipe'); break;
+      case 'echoStep':
+        audio.play('shadow');
+        this.ghosts.push({ x: e.x, y: e.y, facing: e.facing, t: 26, color: '#9ff0ff' });
+        break;
+      case 'tidalCut':
+        audio.play('slide');
+        break;
+      case 'chainLightning':
+        audio.play('thunder');
+        this.flash('#fff6a0', 5);
+        break;
+      case 'magmaBurst': audio.play('fire'); break;
+      case 'whirlwind': audio.play('slash3'); break;
       case 'dashSlice':
         audio.play('dash');
         P.burst(p.x, p.y - 11, 10, { color: '#ffffff', speed: 2, life: 12, type: 'spark', spread: 0.6, angle: e.facing > 0 ? Math.PI : 0, g: 0 });
@@ -1015,6 +1054,7 @@ export class WorldRenderer {
     else if (f.state === 'telegraph' || f.state === 'spray-windup' || f.state === 'rain-windup' || f.state === 'summon') frame = Math.floor(f.t / 4) % 2 ? 'flash' : 'idle';
     else if (f.stun > 0 || f.state === 'dizzy' || f.frozen > 0) frame = 'dizzy';
     else if (f.animT % 200 < 6) frame = 'blink';
+    else if (f.flying && f.def.shape === 'dragonfruit' && Math.floor(f.animT / 9) % 2) frame = 'flap';
     if (f.def.npc) return this.drawNpcFoe(g, f, cam);
     const s = fruitSprite(f.type, frame);
     let sxk = 1, syk = 1;
@@ -1127,6 +1167,27 @@ export class WorldRenderer {
       drawSamurai(g, this.ghostAtlas, 'dash', gh.x - cam.x, gh.y - cam.y, gh.facing);
       g.globalAlpha = 1;
     }
+    // whirlwind (drawn even on blink frames): a spinning steel ring
+    if (w.fx.whirl) {
+      const t = w.fx.whirl.t;
+      const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
+      g.globalAlpha = 0.18;
+      g.fillStyle = '#d8f0ff';
+      g.beginPath();
+      g.ellipse(x, y - 12, 26, 13, 0, 0, Math.PI * 2);
+      g.fill();
+      for (let i = 0; i < 4; i++) {
+        const a = t * 0.55 + (i * Math.PI) / 2;
+        for (let k = 0; k < 14; k++) {
+          const aa = a - k * 0.09;
+          g.fillStyle = k < 3 ? '#ffffff' : k < 8 ? '#d8f0ff' : '#7a9fd9';
+          g.globalAlpha = 1 - k / 15;
+          g.fillRect(Math.round(x + Math.cos(aa) * 25), Math.round(y - 12 + Math.sin(aa) * 12), 2, 2);
+        }
+      }
+      g.globalAlpha = 1;
+    }
+    if (p.gliding && this.time % 10 === 0) this.parts.spawn({ x: p.x + (Math.random() - 0.5) * 10, y: p.y - 22, vx: 0, vy: -0.2, g: 0, life: 18, color: '#f4f0ff' });
     if (p.inv > 0 && p.state !== 'dash' && p.state !== 'dead' && Math.floor(p.inv / 3) % 2 === 1) return;
     const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
     // mirror guard bubble
@@ -1333,13 +1394,52 @@ export class WorldRenderer {
           g.fillStyle = pr.owner === 'player' ? '#9ff0ff' : '#d8f04a';
           g.fillRect(x - 1, y - 1, 3, 3);
           break;
-        case 'flame':
-          for (let i = 0; i < 3; i++) {
-            g.fillStyle = ['#ff3f1e', '#ff8a2a', '#ffe28a'][i];
-            const rr = 5 - i * 1.5;
-            g.fillRect(Math.round(x - rr), Math.round(y - rr), Math.round(rr * 2), Math.round(rr * 2));
+        case 'flame': {
+          // a flickering tongue of fire: wide at the base, licking upward
+          const fade = pr.life < 16 ? pr.life / 16 : 1;
+          const fl = (this.time + (pr.x | 0)) % 6 < 3 ? 1 : 0;
+          const base = pr.lingers ? y + 4 : y + 2;
+          const hgt = Math.round((pr.lingers ? 10 : 7) * fade) + fl;
+          const cols = ['#c0281a', '#ff5a1e', '#ffa02a', '#ffe28a'];
+          for (let r = 0; r < hgt; r++) {
+            const k = r / hgt;
+            const half = Math.max(0, Math.round((1 - k) * (pr.lingers ? 4 : 3) + (r % 2 && fl ? 0.5 : 0)));
+            const sway = Math.round(Math.sin((this.time + r * 3 + pr.x) * 0.35) * k * 1.5);
+            g.fillStyle = cols[Math.min(3, Math.floor(k * 2.2 + (half < 2 ? 1 : 0)))];
+            g.fillRect(x - half + sway, base - r, half * 2 + 1, 1);
+          }
+          g.fillStyle = '#fff6c8';
+          g.fillRect(x, base - 2, 1, 2);
+          break;
+        }
+        case 'kunai': {
+          const a = pr.angle ?? Math.atan2(pr.vy, pr.vx);
+          for (let i = 0; i < 6; i++) {
+            g.fillStyle = i < 2 ? '#e8ecf8' : i < 4 ? '#8a8f99' : '#c0283a';
+            g.fillRect(Math.round(x - Math.cos(a) * i), Math.round(y - Math.sin(a) * i), 1, 1);
           }
           break;
+        }
+        case 'tide': {
+          // a curling crest of water
+          const d = pr.vx > 0 ? 1 : -1;
+          for (let r = 0; r < 14; r++) {
+            const k = r / 14;
+            const w2 = Math.round(3 + (1 - k) * 5);
+            g.fillStyle = r < 3 ? '#e8fbff' : r < 8 ? '#5ad0ff' : '#2a8ac0';
+            g.fillRect(Math.round(x - d * w2 * 0.5 + d * k * 4) - (d < 0 ? w2 : 0), y + 8 - 14 + r, w2, 1);
+          }
+          g.fillStyle = '#ffffff';
+          g.fillRect(x + d * 3, y - 6, 2, 1);
+          break;
+        }
+        case 'crystal': {
+          g.fillStyle = '#e8fbff';
+          g.fillRect(x - 1, y - 2, 2, 4);
+          g.fillStyle = '#9ff0ff';
+          g.fillRect(x - 2, y - 1, 4, 2);
+          break;
+        }
         case 'bomb':
           g.fillStyle = '#1a0f14';
           g.fillRect(x - 3, y - 3, 7, 7);

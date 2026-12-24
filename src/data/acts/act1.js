@@ -3,6 +3,8 @@
 // bamboo springboards, vines, low gaps to slide under, crumbling bridges.
 // Every required jump works in heavy armour (max ~2.8 tiles up, 3 across).
 
+import { T } from '../../game/sim/level.js';
+
 // ---------------- chunks ----------------
 // Each chunk starts at c.x on ground row c.g and leaves c.x/c.g at its exit.
 const CH = {
@@ -294,6 +296,35 @@ const CH = {
     c.foe(x + 9, g);
   },
 
+  // --- revisit caches (need a key part from a later act) ---
+  // A ledge, a shimmering spirit rift too wide to jump, and a cache beyond:
+  // jump and Dash-Slice across. Falling just drops you back on the path.
+  secretRift(c) {
+    const x = c.x, g = c.g;
+    if (g - 6 < 2) return CH.flat(c);
+    c.flat(24);
+    c.b.stone(x + 3, g - 2, 2, 2);
+    c.b.platform(x + 5, g - 4, 3);
+    for (let i = 0; i < 7; i++) c.b.tiles[(g - 4) * c.b.w + x + 8 + i] = T.CHASM;
+    c.b.platform(x + 15, g - 4, 4);
+    c.cache(x + 16, g - 5, 'dashSlice');
+    c.intro('rift', x + 1, 'A SPIRIT RIFT - SOMETHING WAITS BEYOND IT', 'A SPIRIT RIFT - SOMETHING WAITS BEYOND IT');
+    c.foe(x + 20, g);
+  },
+  // A low tunnel under a mound with a lava floor: wade it with the Flame
+  // Guard (or Dash-Slice over it). The way on climbs over the mound.
+  secretVent(c) {
+    const x = c.x, g = c.g;
+    if (g - 6 < 2) return CH.flat(c);
+    c.flat(20);
+    c.b.stone(x + 5, g - 2, 1, 2);
+    c.b.stone(x + 6, g - 4, 10, 4);
+    c.b.clear(x + 8, g - 2, 8, 2);
+    for (let i = 0; i < 4; i++) c.b.tiles[g * c.b.w + x + 10 + i] = T.LAVA;
+    c.cache(x + 8, g - 1, 'flameGuard');
+    c.foe(x + 18, g);
+  },
+
   // --- set pieces ---
   merchant(c) {
     const x = c.x, g = c.g;
@@ -372,3 +403,7 @@ export const ACT1 = {
       reward: [{ item: 'dash_slice', key: true }, { item: 'mythic_blade', mythical: true }] },
   ],
 };
+// Revisit caches: one per level (not the finale), alternating rift and vent.
+ACT1.levels.forEach((l, i) => {
+  if (l.n < 10) l.revisit = i % 2 ? 'secretVent' : 'secretRift';
+});

@@ -257,7 +257,9 @@ export const mapScene = {
     const stars = starCount(save, id);
     const mask = (best && best.starsMask) || 0;
     const boss = FRUITS[def.captain];
-    const secrets = foundSecrets(save, id).length;
+    const foundIds = foundSecrets(save, id);
+    const secrets = foundIds.filter((s) => s[0] !== 'r').length;
+    const cache = def.revisit ? { found: foundIds.includes('r1'), needs: def.revisit === 'secretRift' ? 'Dash-Slice' : 'Flame Guard' } : null;
     const gate = ACT_GATES[def.act];
     const lines = [];
     if (st === 'locked') lines.push(h('p', { class: 'small' }, 'Clear the road before this one to unlock it.'));
@@ -270,6 +272,7 @@ export const mapScene = {
       h('table', { class: 'stats' },
         h('tr', {}, h('td', {}, 'Best time'), h('td', {}, best ? fmtTime(best.time) : '-')),
         h('tr', {}, h('td', {}, 'Secrets found'), h('td', {}, secrets + ' / 2')),
+        cache ? h('tr', {}, h('td', {}, 'Hidden cache'), h('td', {}, cache.found ? 'Found' : 'Needs the ' + cache.needs)) : null,
         h('tr', {}, h('td', {}, 'Boss'), h('td', {}, st === 'done' || st === 'next' ? boss.name : '???')),
         h('tr', {}, h('td', {}, 'Difficulty'), h('td', {}, save.difficulty[0].toUpperCase() + save.difficulty.slice(1))),
       ),
@@ -294,7 +297,7 @@ export const mapScene = {
     got.push(h('div', { class: 'loot' }, '\u25CF ' + g + ' gold'));
     const minR = { wood: 'common', iron: 'uncommon', gold: 'epic' }[tier];
     if (tier !== 'wood' || rng.chance(0.6)) {
-      const id = rollItem(rng, { minRarity: minR, luck: 0.1 });
+      const id = rollItem(rng, { minRarity: minR, luck: 0.1, act: c.act || 1 });
       if (id) {
         addItem(save, id);
         const r = RARITY[ITEMS[id].rarity];

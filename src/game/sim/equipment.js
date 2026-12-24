@@ -33,7 +33,7 @@ export function computeStats(equipped, { keys = [] } = {}) {
   const s = {
     dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
-    dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0,
+    dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0, crystalParry: 0, flyDmg: 0, heatRes: 0, burnDmg: 0,
     actives: [], passives: [], sets: {}, setBonuses: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
