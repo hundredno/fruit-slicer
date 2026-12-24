@@ -4,7 +4,7 @@
 import { physics, fly, setState, windup } from './fruitCore.js';
 import { PATTERNS23 } from './boss23.js';
 
-function hover(w, f, height, range) {
+export function hover(w, f, height, range) {
   const p = w.player;
   const side = Math.sign(f.x - p.x) || 1;
   const tx = p.x + side * range, ty = p.y - height;
@@ -36,17 +36,20 @@ const KROLL = {
   },
 };
 const LOCAL = { kroll: KROLL };
-const pattern = (k) => LOCAL[k] || PATTERNS23[k];
+// boss.js fills this with the whole captain library (avoids an import cycle).
+export const EXTRA_PATTERNS = {};
+const pattern = (k) => LOCAL[k] || PATTERNS23[k] || EXTRA_PATTERNS[k];
 
-function runner(w, f, c, o) {
+// o.pattern: a pattern name, or a function (w, f, c) returning one.
+export function runner(w, f, c, o) {
   f.t--;
   const pat = f.pattern && pattern(f.pattern);
   if (f.state === 'idle' || f.state === 'walk') {
     o.move(w, f, c);
     const ready = f.aggro && f.t <= 0 && (f.grounded || f.flying) && c.p.state !== 'dead' && o.can(w, f, c);
     if (ready) {
-      f.pattern = o.pattern;
-      pattern(o.pattern).start(w, f);
+      f.pattern = typeof o.pattern === 'function' ? o.pattern(w, f, c) : o.pattern;
+      pattern(f.pattern).start(w, f);
     }
   } else if (f.state === 'recover' || f.state === 'stagger' || f.state === 'dizzy') {
     if (f.flying && f.state !== 'dizzy') hover(w, f, o.height || 60, o.range || 60);
@@ -62,7 +65,7 @@ function runner(w, f, c, o) {
 }
 
 // Walk towards (or keep a distance from) the player without stepping off ledges.
-function walk(w, f, c, speed, keep = 0) {
+export function walk(w, f, c, speed, keep = 0) {
   if (!f.aggro || !f.grounded) { f.vx *= 0.8; return; }
   f.facing = Math.sign(c.dx) || f.facing;
   let want = keep ? (c.adx < keep * 0.7 ? -f.facing : c.adx > keep * 1.4 ? f.facing : 0) : c.adx > 16 ? f.facing : 0;
@@ -73,7 +76,7 @@ function walk(w, f, c, speed, keep = 0) {
   f.vx = want * speed * c.speed;
 }
 
-const near = (c, dx, dy) => c.adx < dx && Math.abs(c.dy) < dy;
+export const near = (c, dx, dy) => c.adx < dx && Math.abs(c.dy) < dy;
 
 export const ACT2_AI = {
   kiwi(w, f, c) {

@@ -5,6 +5,7 @@ import { FRUITS } from '../../data/fruits.js';
 import { physics, fly, setState, hasMod, windup } from './fruitCore.js';
 import { BOSS_AI } from './boss.js';
 import { ACT2_AI } from './fruitAct23.js';
+import './fruitAct456.js';
 
 let nextId = 1;
 export function resetFruitIds() { nextId = 1; }
@@ -17,11 +18,12 @@ export function createFruit(type, x, y, diff, opts = {}) {
     id: nextId++, type, def, x, y, vx: 0, vy: 0, r: def.r, w: def.r * 2 - 2, h: def.r * 2,
     hp: Math.round(def.hp * hpMult), maxHp: Math.round(def.hp * hpMult),
     facing: -1, state: 'idle', t: 30, grounded: false, aggro: false,
-    hurtT: 0, barT: 0, stun: 0, chill: 0, burn: null, frozen: 0, contactCd: 0,
+    hurtT: 0, barT: 0, stun: 0, chill: 0, burn: null, frozen: 0, contactCd: 0, knockT: 0, dizzyT: 0,
     shield: !!def.shield || mods.includes('shielded'), attacking: false, dead: false, boss: !!def.boss, phase: 1,
     spawnX: x, spawnY: y, animT: 0, squash: 0, lastPattern: null, hitBy: 0, lastHit: -999,
     mods, smart: !!(diff && diff.smart), glowing: !!opts.glowing, elite: mods.length > 0 && !def.boss,
     plates: def.plates || 0, flying: !!def.flying, home: { x, y },
+    iceShell: def.iceShell || 0, bubble: 0,
   };
   return f;
 }
@@ -35,6 +37,8 @@ export function updateFruit(world, f) {
   if (f.barT > 0) f.barT--;
   if (f.contactCd > 0) f.contactCd--;
   if (f.squash > 0) f.squash--;
+  if (f.knockT > 0) f.knockT--;
+  if (f.dizzyT > 0) f.dizzyT--;
   if (f.chill > 0) f.chill--;
   if (f.burn) {
     f.burn.t--;

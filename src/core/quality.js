@@ -18,6 +18,7 @@ export const quality = {
   sampleTime: 0,
   govWindow: [],
   onAutoChange: null,
+  onApply: null,
 
   probe() {
     const nav = typeof navigator !== 'undefined' ? navigator : {};
@@ -44,6 +45,7 @@ export const quality = {
   apply() {
     const name = settings.graphics === 'auto' ? this.detected : settings.graphics;
     this.tier = TIERS[name] || TIERS.medium;
+    if (this.onApply) this.onApply(this.tier);
   },
 
   startSampling() {

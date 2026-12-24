@@ -5,6 +5,8 @@
 import { physics, fly, setState, windup, aimSpray, summon, shockwaves } from './fruitCore.js';
 import { throwPeel } from './fruit.js';
 import { PATTERNS23, BOSS_AI23 } from './boss23.js';
+import { PATTERNS456, BOSS_AI456 } from './boss456.js';
+import { EXTRA_PATTERNS } from './fruitAct23.js';
 
 // Each pattern: start() picks the first state; states advance in step();
 // land()/wall() react to physics.
@@ -274,9 +276,12 @@ export const BOSS_AI = {
   },
 };
 
-Object.assign(PATTERNS, PATTERNS23);
-// Act 2-3 bosses get the pattern runner passed in (avoids an import cycle).
+Object.assign(PATTERNS, PATTERNS23, PATTERNS456);
+// Act 2-6 bosses get the pattern runner passed in (avoids an import cycle).
 for (const k in BOSS_AI23) BOSS_AI[k] = (w, f, c) => BOSS_AI23[k](w, f, c, runPatterns);
+for (const k in BOSS_AI456) BOSS_AI[k] = (w, f, c) => BOSS_AI456[k](w, f, c, runPatterns);
+// Regular fruit can use any captain pattern too (slam, charge...).
+Object.assign(EXTRA_PATTERNS, PATTERNS);
 
 // Called by the world when a boss is parried or hit while dizzy.
 export function crackPlate(w, f) {

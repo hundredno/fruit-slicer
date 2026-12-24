@@ -5,7 +5,7 @@ import { readJSON, writeJSON, remove } from './storage.js';
 import { hashStr } from './rng.js';
 import { ITEMS, SLOTS } from '../data/items.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SLOT_COUNT = 3;
 const key = (slot) => `fruitslicer.save.${slot}`;
 const LAST = 'fruitslicer.lastSlot';
@@ -29,6 +29,7 @@ function blankFields() {
     pedia: {},
     ach: {},
     dojo: { best: 0, daily: {} },
+    ng: 0, // New Game+ cycle (0 = first road)
   };
 }
 
@@ -121,6 +122,18 @@ const MIGRATIONS = {
     // The practice level's best time stays visible but no longer unlocks anything.
     d.stats.levelsCleared = countCleared(d);
     d.v = 2;
+    return d;
+  },
+  // v2 -> v3 (M6): the boss reward chain was completed. Saves that already beat
+  // the Durian Daimyo or the Dragonfruit Wyrm get the parts those bosses now give.
+  2(d) {
+    const late = { '2-10': ['mythic_tsuka'], '3-10': ['gale_sheath'] };
+    for (const id in late) {
+      if (!d.best || !d.best[id]) continue;
+      for (const item of late[id]) if (!ownsItem(d, item)) addItem(d, item);
+    }
+    d.ng = d.ng || 0;
+    d.v = 3;
     return d;
   },
 };

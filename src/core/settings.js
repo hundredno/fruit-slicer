@@ -41,7 +41,8 @@ export const DEFAULT_SETTINGS = {
   flashes: true,
   particles: true,
   parallax: true,
-  scanlines: false,
+  retro: 'auto', // auto | off | scan | crt (scanline / CRT filter over the game)
+  chunky: false, // bigger game pixels (lower virtual resolution)
   showFps: false,
   master: 0.8,
   music: 0.6,
@@ -60,6 +61,8 @@ export const DEFAULT_SETTINGS = {
   gameSpeed: 1, // 1 | 0.75 (assist mode)
   hideHeadgear: false,
   speedrunTimer: true,
+  finishers: true, // slow-motion finisher close-ups (Perfect Cut / triple cut kills)
+  combosSeen: '', // cutting combos already introduced (first-time name pop-ups)
   bindings: DEFAULT_BINDINGS,
   bindingsV: BINDINGS_VERSION,
 };
@@ -82,6 +85,7 @@ export const settings = (() => {
   if (!saved && reducedMotion()) {
     s.shake = false;
     s.flashes = false;
+    s.finishers = false; // the zooming close-ups are a lot of motion
   }
   return s;
 })();

@@ -75,6 +75,27 @@ function accessory(pb, acc, cx, cy, r) {
     pb.rect(R(cx - r * 0.7), top - 2, R(r * 1.4), 4, '#1e2a3a');
     pb.rect(R(cx - 2), top - 7, 5, 6, '#1e2a3a');
     pb.rect(R(cx - r * 0.7), top + 1, R(r * 1.4), 1, '#c9a030');
+  } else if (acc === 'tiara') {
+    // the Matriarch's crown of icicles
+    pb.rect(R(cx - r * 0.55), top, R(r * 1.1), 2, '#e8fbff');
+    for (let i = -3; i <= 3; i++) {
+      const h = 3 + (3 - Math.abs(i)) * 2;
+      pb.rect(R(cx + i * r * 0.17) - 1, top - h, 2, h, i % 2 ? '#9fdcff' : '#ffffff');
+    }
+    pb.set(R(cx), top - 1, '#5ad0ff');
+  } else if (acc === 'oni') {
+    // oni horns and a tiger-stripe band
+    for (const sd of [-1, 1]) {
+      pb.line(cx + sd * r * 0.35, top + 3, cx + sd * r * 0.55, top - 7, '#f2e0a0');
+      pb.line(cx + sd * r * 0.35 + sd, top + 3, cx + sd * r * 0.55 + sd, top - 6, '#c9b070');
+      pb.set(R(cx + sd * r * 0.55), top - 8, '#ffffff');
+    }
+    pb.rect(R(cx - r * 0.8), R(cy - r * 0.62), R(r * 1.6), 3, '#f2c230');
+    for (let k = -3; k <= 3; k++) pb.rect(R(cx + k * r * 0.2), R(cy - r * 0.62), 1, 3, '#1d1b22');
+  } else if (acc === 'hat') {
+    // a pointed wizard-straw hat
+    pb.rect(R(cx - r * 0.95), top + 1, R(r * 1.9), 2, '#3a2a4a');
+    for (let y = 0; y < 8; y++) pb.rect(R(cx - 4 + y * 0.5), top - y, Math.max(1, R(8 - y)), 1, y % 3 ? '#4a3a6a' : '#ffd030');
   } else if (acc === 'wyrm') {
     for (const sd of [-1, 1]) {
       pb.line(cx + sd * r * 0.4, top + 2, cx + sd * r * 0.8, top - 6, '#f2e0a0');
@@ -212,6 +233,81 @@ function drawShape(pb, shape, def, cx, cy, r, c, frame = 'idle') {
       for (let i = -2; i <= 2; i++) pb.rect(R(cx) + i, R(cy - r) - 2 + (Math.abs(i) === 2 ? 0 : -1), 1, 3, c.dark);
       return { fy: cy + 2 };
     }
+    // ---------- Acts 4-6 ----------
+    case 'plum':
+      body(pb, cx, cy + 1, r, r - 0.5, c, (x, y, dx, dy, d, col) => (d > 0.75 && dy < 0 ? shade(c.light, -0.1) : null));
+      pb.line(cx, cy - r + 1, cx + 1, cy - r - 2, '#5a3a1a');
+      pb.rect(R(cx) + 1, R(cy - r) - 3, 3, 2, c.leaf);
+      // frosty bloom on the skin
+      for (let k = 0; k < 4; k++) pb.set(R(cx - r * 0.5 + k * 2), R(cy - r * 0.6 + (k % 2)), '#e8f0ff');
+      return { fy: cy + 1 };
+    case 'starfruit': {
+      // a five-point star
+      pb.ellipse(cx, cy + 1, r + 2, r + 2, (x, y, dx, dy) => {
+        const a = Math.atan2(dy, dx) + Math.PI / 2;
+        const k = Math.abs(Math.cos(a * 2.5)) ** 2;
+        if (Math.hypot(dx, dy) > 0.5 + 0.5 * k) return null;
+        return dx * 0.6 + dy * 0.8 > 0.35 ? c.dark : -dx * 0.6 - dy * 0.8 > 0.4 ? c.light : c.body;
+      });
+      pb.rect(R(cx - r * 0.7), R(cy - r * 0.25), R(r * 1.4), 2, '#1a1a22'); // ninja mask
+      return { fy: cy + 1, fr: r * 0.85, ninja: true };
+    }
+    case 'pear': {
+      // a big shaggy pear: small top, wide bottom, fur tufts
+      body(pb, cx, cy + r * 0.35, r, r * 0.7, c, (x, y) => ((x * 3 + y * 5) % 9 === 0 ? c.dark : null));
+      body(pb, cx, cy - r * 0.35, r * 0.65, r * 0.6, c);
+      for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) pb.rect(R(cx + sd * (r - 1)), R(cy + k * 3), 2, 2, c.dark);
+      pb.rect(R(cx) - 1, R(cy - r * 0.95) - 2, 2, 3, '#5a3a1a');
+      return { fy: cy - r * 0.2, fr: r * 0.7 };
+    }
+    case 'mango':
+      // a tilted oval with a sunset blush and a little lightning sprig
+      body(pb, cx, cy + 1, r * 0.95, r, c, (x, y, dx, dy) => {
+        const b = dx * 0.7 + dy * 0.5;
+        return b > 0.55 || (b > 0.3 && (x + y) % 2 === 0) ? '#e8602a' : null;
+      });
+      pb.line(cx - 1, cy - r, cx + 2, cy - r - 3, '#ffe95c');
+      pb.line(cx + 2, cy - r - 3, cx, cy - r - 5, '#ffe95c');
+      return { fy: cy + 1 };
+    case 'jackfruit': {
+      body(pb, cx, cy + 1, r, r * 0.92, c, (x, y, dx, dy, d, col) => (((x + y * 2) % 4 === 0 && d < 0.9) ? shade(col, -0.25) : null));
+      const n = Math.max(12, R(r * 1.4));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        pb.set(R(cx + Math.cos(a) * (r + 1)), R(cy + 1 + Math.sin(a) * (r * 0.92 + 1)), c.dark);
+      }
+      return { fy: cy + 2 };
+    }
+    case 'passionfruit':
+      // a floating wrinkled orb trailing a vine
+      body(pb, cx, cy, r, r, c, (x, y, dx, dy, d, col) => (Math.abs(Math.sin(dx * 9 + dy * 4)) < 0.15 ? shade(col, -0.2) : null));
+      pb.line(cx, cy + r, cx - 2, cy + r + 3, c.leaf);
+      pb.line(cx - 2, cy + r + 3, cx + 1, cy + r + 5, c.leaf);
+      return { fy: cy };
+    case 'fig': {
+      // a teardrop, rotting at the bottom
+      body(pb, cx, cy + r * 0.2, r, r * 0.8, c);
+      body(pb, cx, cy - r * 0.5, r * 0.5, r * 0.5, c);
+      for (let k = 0; k < 5; k++) pb.set(R(cx - r * 0.6 + k * r * 0.3), R(cy + r * 0.75), c.leaf);
+      pb.rect(R(cx) - 1, R(cy - r) - 2, 2, 2, '#3a2a1a');
+      return { fy: cy + r * 0.15 };
+    }
+    case 'heart': {
+      // the Rotten Heart: a huge veined lump with roots
+      for (const sd of [-1, 1]) body(pb, cx + sd * r * 0.42, cy - r * 0.15, r * 0.62, r * 0.62, c);
+      pb.ellipse(cx, cy + r * 0.25, r * 0.92, r * 0.78, (x, y, dx, dy) => {
+        if (dy > 0.2 && Math.abs(dx) > 1 - dy * 0.9) return null;
+        return dx * 0.6 + dy * 0.8 > 0.5 ? c.dark : c.body;
+      });
+      // veins
+      for (let k = 0; k < 5; k++) {
+        const a = -Math.PI / 2 + (k - 2) * 0.55;
+        pb.line(cx, cy + r * 0.2, cx + Math.cos(a) * r * 0.75, cy + r * 0.2 + Math.sin(a) * r * 0.7, k % 2 ? c.light : c.flesh);
+      }
+      // roots into the ground
+      for (let k = -3; k <= 3; k++) pb.line(cx + k * r * 0.22, cy + r * 0.7, cx + k * r * 0.32, cy + r + 1, '#3a2018');
+      return { fy: cy, fr: r * 0.75 };
+    }
     default:
       body(pb, cx, cy, r, r, c);
       return { fy: cy };
@@ -224,7 +320,7 @@ function draw(type, frame) {
   const r = def.r;
   const shape = def.shape || type;
   const big = r >= 14;
-  const pad = shape === 'dragonfruit' && def.flying ? Math.ceil(r * 1.4 + 4) : big ? 12 : shape === 'blueberry' ? r + 6 : shape === 'durian' ? 8 : 6;
+  const pad = shape === 'dragonfruit' && def.flying ? Math.ceil(r * 1.4 + 4) : big ? 12 : shape === 'blueberry' ? r + 6 : shape === 'durian' || shape === 'starfruit' || shape === 'passionfruit' ? 8 : 6;
   const S = Math.ceil(r * 2 + pad * 2);
   const pb = new PixelBuf(S, S);
   const cx = S / 2, cy = S / 2 + (big ? 4 : 0);

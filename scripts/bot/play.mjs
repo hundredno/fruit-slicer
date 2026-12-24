@@ -4,6 +4,10 @@
 // recordings/ (git-ignored), logs console errors and FPS, and extracts review
 // frames with ffmpeg.
 // Usage: node scripts/bot/play.mjs [--url=http://localhost:4173/] [--only=desktop|mobile] [--headed]
+//        [--level=5-8] [--style=light|heavy|balanced]
+// --level plays a later level: after the new-game flow it loads a save with
+// every earlier level cleared and the loadout the campaign sim carried into
+// that act (scripts/sim/act-gear.json), then enters the level from the map.
 import fs from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
@@ -17,6 +21,8 @@ const URL_ = arg('url', 'http://localhost:4173/');
 const ONLY = arg('only', '');
 const HEADED = process.argv.includes('--headed');
 const MAX_MS = parseInt(arg('max', '240000'), 10);
+const LEVEL = arg('level', '');
+const STYLE = arg('style', 'balanced');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = `recordings/${stamp}`;
 fs.mkdirSync(OUT, { recursive: true });
@@ -131,7 +137,15 @@ async function session(browser, kind) {
   const ready = Date.now() - t0;
   const tap = async (re) => {
     const b = page.getByRole('button', { name: re }).first();
-    await b.waitFor({ timeout: 5000 });
+    try {
+      await b.waitFor({ timeout: 8000 });
+    } catch (e) {
+      // leave evidence of where the flow got stuck
+      await page.screenshot({ path: `${OUT}/${kind}-stuck.png` });
+      const st = await page.evaluate(() => ({ scene: window.__game.scene, buttons: [...document.querySelectorAll('button')].filter((x) => x.offsetParent).map((x) => x.textContent.trim()) }));
+      console.log('stuck waiting for', re, JSON.stringify(st));
+      throw e;
+    }
     if (mobile) await b.tap(); else await b.click();
     await sleep(250);
   };
@@ -146,10 +160,59 @@ async function session(browser, kind) {
   await page.screenshot({ path: `${OUT}/${kind}-forge.png` });
   await tap(/next: outfit/i);
   await tap(/forge & begin/i);
-  await tap(/begin/i);
-  await page.screenshot({ path: `${OUT}/${kind}-camp.png` });
+  await page.waitForFunction(() => window.__game.scene === 'map');
+  await sleep(600);
+  await page.screenshot({ path: `${OUT}/${kind}-intro.png` });
+  // skip the intro the way a player would: hold Esc / press and hold the screen
+  const holdSkip = async () => {
+    // only while a cutscene is playing (Esc otherwise opens the pause menu)
+    if (!(await page.evaluate(() => !!(window.__game.scenes.cur && window.__game.scenes.cur.cut)))) return;
+    if (mobile) {
+      const c = await ctx.newCDPSession(page);
+      const pt = [{ x: viewport.width / 2, y: viewport.height / 2, id: 9 }];
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
+      await sleep(1400);
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await c.detach();
+    } else { await page.keyboard.down('Escape'); await sleep(1300); await page.keyboard.up('Escape'); }
+    await sleep(400);
+  };
+  await holdSkip();
+  await page.screenshot({ path: `${OUT}/${kind}-map.png` });
+  if (LEVEL) {
+    const gear = JSON.parse(fs.readFileSync(new URL('../sim/act-gear.json', import.meta.url)));
+    const g = (gear[parseInt(LEVEL, 10)] || []).find((x) => x.style === STYLE) || (gear[parseInt(LEVEL, 10)] || [])[0];
+    await page.evaluate(async ({ id, g }) => {
+      const { allLevelIds } = await import('/src/data/levels.js');
+      const { addItem } = await import('/src/core/save.js');
+      const { ITEMS } = await import('/src/data/items.js');
+      const { ACT_GATES } = await import('/src/game/progress.js');
+      const G = window.__game, save = G.profile.save;
+      const ids = allLevelIds();
+      for (const l of ids.slice(0, ids.indexOf(id))) save.best[l] = { time: 9000, stars: 1 };
+      const act = parseInt(id, 10);
+      for (let a = 2; a <= act; a++) if (ACT_GATES[a] && ACT_GATES[a].item) addItem(save, ACT_GATES[a].item);
+      for (const slot in g.equipped) {
+        const it = addItem(save, g.equipped[slot]);
+        if (it && ITEMS[g.equipped[slot]]) save.equipped[slot] = it.uid;
+      }
+      save.food = { ...save.food, ...g.food };
+      G.profile.write();
+      // arrive beside the previous level's node, as if just back from it
+      G.scenes.go('map', { arrived: ids[ids.indexOf(id) - 1] });
+    }, { id: LEVEL, g });
+    await page.waitForFunction(() => window.__game.scene === 'map');
+    await sleep(500);
+    // the act's opening story may play on arrival
+    await holdSkip();
+  }
+  // walk the map to the level's node (tap-to-walk route) and open it
+  const target = LEVEL || '1-1';
+  await page.evaluate((id) => { const m = window.__game.map; const n = m.map.nodes[id]; m.path = m.findPath(n.x, n.y + 1); m.onArrive = { kind: 'node', obj: id }; }, target);
   await tap(/^play$/i);
   await page.waitForFunction(() => window.__game && window.__game.world);
+  await sleep(500);
+  await holdSkip();
   await page.evaluate(() => {
     window.__fps = [];
     let n = 0, t = performance.now();
@@ -159,10 +222,11 @@ async function session(browser, kind) {
 
   const cdp = mobile ? await ctx.newCDPSession(page) : null;
   const drv = mobile ? new TouchDriver(page, cdp) : new DesktopDriver(page);
-  const bot = new BotPolicy({ seed: 1234, lead: mobile ? 5 : 3 });
+  const bot = new BotPolicy({ seed: 1234, lead: parseInt(arg('lead', '3'), 10) }); // both loops act every ~2.5 frames
   let terrain = null, tilesVersion = -1;
   const start = Date.now();
   let rotated = 0, shots = 0, lastShot = 0, outcome = 'timeout', deaths = 0;
+  let decisions = 0, firstFrame = null, lastFrame = 0; // how often the bot gets to act
   while (Date.now() - start < MAX_MS) {
     const s = await page.evaluate(() => {
       const g = window.__game, w = g.world;
@@ -171,6 +235,7 @@ async function session(browser, kind) {
       o.reach = w.stats.reachPx;
       o.version = w.level.version;
       o.paused = g.paused;
+      o.cut = !!(g.scenes.cur && g.scenes.cur.cut);
       const c = document.getElementById('game').getBoundingClientRect();
       o.view = { l: c.left, t: c.top, sx: c.width / g.display.vw, sy: c.height / g.display.vh, cx: Math.round(w.camera.x), cy: Math.round(w.camera.y) };
       return o;
@@ -199,7 +264,18 @@ async function session(browser, kind) {
       outcome = 'cleared';
       break;
     }
+    if (s.cut) {
+      // a cutscene (boss intro): read it like a player, a press per line
+      await drv.release();
+      if (mobile) await page.touchscreen.tap(viewport.width / 2, viewport.height / 2);
+      else await page.keyboard.press('Space');
+      await sleep(350);
+      continue;
+    }
     if (!s.paused) {
+      decisions++;
+      if (firstFrame == null) firstFrame = s.frame;
+      lastFrame = s.frame;
       const a = bot.decide(s, terrain);
       await drv.apply(a, view);
     }
@@ -232,7 +308,7 @@ async function session(browser, kind) {
   const video = page.video();
   await ctx.close();
   const vpath = video ? await video.path() : null;
-  return { kind, ready, outcome, deaths, seconds: Math.round((Date.now() - start) / 1000), fps, errors, run: run && { ...run, items: run.items.length }, video: vpath };
+  return { kind, ready, outcome, deaths, framesPerDecision: decisions > 1 ? +((lastFrame - firstFrame) / (decisions - 1)).toFixed(2) : null, seconds: Math.round((Date.now() - start) / 1000), fps, errors, run: run && { ...run, items: run.items.length }, video: vpath };
 }
 
 function extractFrames(video, dir) {
@@ -251,10 +327,11 @@ const results = [];
 for (const kind of ['desktop', 'mobile']) {
   if (ONLY && ONLY !== kind) continue;
   const r = await session(browser, kind);
+  r.level = LEVEL || '1-1';
   extractFrames(r.video, `${OUT}/${kind}-frames`);
   results.push(r);
   const fps = r.fps.length ? r.fps.slice().sort((a, b) => a - b) : [0];
-  console.log(`[${kind}] ${r.outcome} in ${r.seconds}s, ready ${r.ready}ms, deaths ${r.deaths}, fps median ${fps[Math.floor(fps.length / 2)]} min ${fps[0]}, errors ${r.errors.length}`);
+  console.log(`[${kind} ${r.level}] ${r.outcome} in ${r.seconds}s, ready ${r.ready}ms, deaths ${r.deaths}, frames/decision ${r.framesPerDecision}, fps median ${fps[Math.floor(fps.length / 2)]} min ${fps[0]}, errors ${r.errors.length}`);
   if (r.run) console.log(`  run: kills ${r.run.kills} gold ${r.run.gold} items ${r.run.items} maxCombo ${r.run.maxCombo} pp ${r.run.perfectParries} pits ${r.run.pitFalls}`);
   for (const e of r.errors.slice(0, 10)) console.log('  error:', e);
 }

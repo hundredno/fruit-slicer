@@ -8,6 +8,7 @@ import { audio } from './core/audio.js';
 import { settings, onSettingsChange } from './core/settings.js';
 import { startLoop } from './core/loop.js';
 import { font } from './gfx/font.js';
+import { installPixelFont } from './gfx/pixelFont.js';
 import { closeTop, overlayCount, topOverlay, toast } from './game/ui/dom.js';
 import { touchUI } from './game/ui/touch.js';
 import { scenes } from './game/scenes/manager.js';
@@ -31,6 +32,7 @@ function boot() {
   display.init(canvas, document.getElementById('stage'), document.getElementById('app'));
   input.init(canvas);
   font.init();
+  installPixelFont();
   touchUI.init();
   progress(0.7);
 
@@ -47,7 +49,10 @@ function boot() {
   scenes.register('dojo', dojoScene);
 
   quality.onAutoChange = (tier) => toast('Graphics lowered to ' + tier.toUpperCase() + ' for smoother play');
+  const retro = () => display.setRetro(settings.retro, quality.tier.name, !!settings.chunky);
   onSettingsChange(() => quality.apply());
+  quality.onApply = retro;
+  retro();
 
   // Escape closes the top overlay (pause resumes); E closes the loadout.
   window.addEventListener('keydown', (e) => {
@@ -88,6 +93,7 @@ function boot() {
       g.imageSmoothingEnabled = false;
       const vw = display.vw, vh = display.vh;
       if (scenes.cur) scenes.cur.render(g, vw, vh, dt);
+      scenes.drawWipe(g, vw, vh, dt);
     },
     timeScale() {
       return scenes.cur && scenes.cur.timeScale ? scenes.cur.timeScale() : 1;

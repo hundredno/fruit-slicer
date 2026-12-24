@@ -2,7 +2,8 @@
 // Steps: ['say', who, text], ['wait', frames], ['shake', mag, frames],
 // ['flash', color, frames], ['camera', dx, dy, frames] (pan offset),
 // ['title', big, small, color], ['music', track], ['sfx', name],
-// ['banner', text, color], ['fade', 'in'|'out', frames], ['call', fn-name].
+// ['banner', text, color], ['fade', 'in'|'out', frames], ['call', fn-name],
+// ['credits', [lines]] (a scrolling roll).
 // Skippable by holding Esc / Start / a tap unless the script is `important`.
 import { font } from '../gfx/font.js';
 import { npcPortrait, NPCS } from '../gfx/npcArt.js';
@@ -93,6 +94,9 @@ export class Cutscene {
       case 'call':
         if (this.hooks[s[1]]) this.hooks[s[1]](...s.slice(2));
         return this.next();
+      case 'credits':
+        this.credits = { lines: s[1], y: 0 };
+        break;
       default:
         break;
     }
@@ -168,6 +172,16 @@ export class Cutscene {
       case 'fade':
         if (this.fade === this.fadeTo) this.next();
         break;
+      case 'credits': {
+        // scrolls up at 0.5 px a frame; a press speeds it up
+        const cr = this.credits;
+        cr.y += adv || (f && f.moveY > 0.5) ? 3 : 0.5;
+        if (cr.y > cr.lines.length * 14 + (cr.vh || 200) + 10) {
+          this.credits = null;
+          this.next();
+        }
+        break;
+      }
       default:
         this.next();
     }
@@ -189,6 +203,11 @@ export class Cutscene {
     g.fillStyle = '#05030a';
     g.fillRect(0, 0, vw, bh);
     g.fillRect(0, vh - bh, vw, bh);
+    // the fade darkens the scene only: titles, credits and dialogue stay readable over black
+    if (this.fade > 0) {
+      g.fillStyle = `rgba(5,3,10,${this.fade})`;
+      g.fillRect(0, 0, vw, vh);
+    }
     if (this.title) {
       const t = this.title.t;
       const a = Math.min(1, t / 15);
@@ -204,11 +223,20 @@ export class Cutscene {
       font.draw(g, big, Math.round(vw / 2), y + 9, this.title.color, { align: 'center', scale: big.length * 12 < vw - 20 ? 2 : 1 });
       g.globalAlpha = 1;
     }
-    if (this.say) this.drawSay(g, vw, vh, bh);
-    if (this.fade > 0) {
-      g.fillStyle = `rgba(5,3,10,${this.fade})`;
+    if (this.credits) {
+      const cr = this.credits;
+      cr.vh = vh;
+      g.fillStyle = '#05030a';
       g.fillRect(0, 0, vw, vh);
+      cr.lines.forEach((line, k) => {
+        const y = Math.round(vh - cr.y + k * 14);
+        if (y < -10 || y > vh) return;
+        const head = k === 0 || line === 'THANK YOU FOR PLAYING';
+        const big = head && line.length * 12 < vw - 20;
+        font.draw(g, line, Math.round(vw / 2), y, head ? '#ffcf4a' : '#f4ecd8', { align: 'center', scale: big ? 2 : 1 });
+      });
     }
+    if (this.say) this.drawSay(g, vw, vh, bh);
     if (this.flashT > 0) {
       g.globalAlpha = (this.flashT / this.flashMax) * 0.6;
       g.fillStyle = this.flashColor;

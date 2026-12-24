@@ -2,15 +2,25 @@
 // Village in the west, Orchard Road (Act 1) winding east to the Shogun's keep,
 // the chasm (needs Dash-Slice), the Echo Caverns (Act 2) beyond it, and the
 // lava lake (needs Flame Guard) leading south to the Molten Lake (Act 3).
-// Generated deterministically from the layout below.
+// West of the lake the cliffs (Gale Sheath) climb to the Frost Peaks (Act 4);
+// a rockfall (Stonebreaker) seals the Storm Coast (Act 5) below them; and a
+// bank of blight fog (Spirit Charm) hides the Rotten Grove (Act 6) in the far
+// south. Generated deterministically from the layout below.
 import { Rng } from '../core/rng.js';
 
 export const MT = {
   GRASS: 0, ROAD: 1, TREE: 2, WATER: 3, ROCK: 4, FLOWER: 5, BRIDGE: 6, CHASM: 7, LAVA: 8, BUILDING: 9,
   CAVE: 10, CAVEROAD: 11, BASALT: 12, ASHROAD: 13, PLAZA: 14, FENCE: 15, CRYSTAL: 16, SAND: 17,
+  // Acts 4-6
+  SNOW: 18, SNOWROAD: 19, PINE: 20, CLIFF: 21, SHORE: 22, RUBBLE: 23, GROVE: 24, GROVEROAD: 25, DEADTREE: 26, FOG: 27,
+  SPIRITTREE: 28, // looks like the trees around it; walkable with the Spirit Charm (hidden paths)
+  STORMROAD: 29,
 };
-const WALK = new Set([MT.GRASS, MT.ROAD, MT.FLOWER, MT.BRIDGE, MT.CAVE, MT.CAVEROAD, MT.BASALT, MT.ASHROAD, MT.PLAZA, MT.SAND]);
-export const MAP_W = 136, MAP_H = 76, MTS = 16;
+const WALK = new Set([MT.GRASS, MT.ROAD, MT.FLOWER, MT.BRIDGE, MT.CAVE, MT.CAVEROAD, MT.BASALT, MT.ASHROAD, MT.PLAZA, MT.SAND,
+  MT.SNOW, MT.SNOWROAD, MT.SHORE, MT.GROVE, MT.GROVEROAD, MT.STORMROAD]);
+export const MAP_W = 136, MAP_H = 128, MTS = 16;
+// Gate terrain: impassable except where the road crosses, with the right key part.
+export const GATE_TILES = new Set([MT.CHASM, MT.LAVA, MT.CLIFF, MT.RUBBLE, MT.FOG]);
 
 // Level nodes, with bends (waypoints) on the way to each node.
 const NODES = {
@@ -22,12 +32,24 @@ const NODES = {
   // Act 3: three lanes across the molten fields
   '3-1': [131, 56], '3-2': [121, 56], '3-3': [111, 56], '3-4': [101, 56], '3-5': [94, 64, [[94, 56]]],
   '3-6': [105, 64], '3-7': [116, 64], '3-8': [126, 64], '3-9': [126, 72], '3-10': [108, 72],
+  // Act 4: up the cliffs and west across the snowfields in switchbacks
+  '4-1': [80, 72], '4-2': [78, 62, [[78, 72]]], '4-3': [68, 58, [[68, 62]]], '4-4': [58, 64, [[58, 58]]], '4-5': [50, 72, [[50, 64]]],
+  '4-6': [42, 64, [[42, 72]]], '4-7': [34, 58, [[34, 64]]], '4-8': [26, 62, [[26, 58]]], '4-9': [26, 70], '4-10': [36, 74, [[26, 74]]],
+  // Act 5: down through the rockfall, then east along the coast
+  '5-1': [31, 85, [[31, 74]]], '5-2': [42, 92, [[31, 92]]], '5-3': [52, 85, [[52, 92]]], '5-4': [62, 92, [[62, 85]]], '5-5': [72, 85, [[72, 92]]],
+  '5-6': [82, 92, [[82, 85]]], '5-7': [92, 85, [[92, 92]]], '5-8': [102, 92, [[102, 85]]], '5-9': [112, 85, [[112, 92]]], '5-10': [122, 92, [[122, 85]]],
+  // Act 6: over the sea, through the fog, and west into the grove
+  '6-1': [129, 111, [[129, 92]]], '6-2': [118, 118, [[129, 118]]], '6-3': [106, 111, [[106, 118]]], '6-4': [94, 118, [[94, 111]]], '6-5': [82, 111, [[82, 118]]],
+  '6-6': [70, 118, [[70, 111]]], '6-7': [58, 111, [[58, 118]]], '6-8': [46, 118, [[46, 111]]], '6-9': [34, 111, [[34, 118]]], '6-10': [14, 116, [[22, 111], [22, 116]]],
 };
 export const ACT_REGIONS = {
   0: { name: 'Village of Kiri', x0: 0, x1: 25, y0: 20, y1: 52 },
   1: { name: 'Orchard Road', x0: 25, x1: 102, y0: 16, y1: 54 },
   2: { name: 'Echo Caverns', x0: 105, x1: MAP_W, y0: 2, y1: 42 },
-  3: { name: 'Molten Lake', x0: 90, x1: MAP_W, y0: 51, y1: MAP_H },
+  3: { name: 'Molten Lake', x0: 90, x1: MAP_W, y0: 51, y1: 78 },
+  4: { name: 'Frost Peaks', x0: 20, x1: 86, y0: 53, y1: 78 },
+  5: { name: 'Storm Coast', x0: 0, x1: MAP_W, y0: 81, y1: 105 },
+  6: { name: 'Rotten Grove', x0: 0, x1: MAP_W, y0: 108, y1: MAP_H },
 };
 
 export const BUILDINGS = [
@@ -50,8 +72,22 @@ export const MAP_CHESTS = [
   { id: 'm_c1', x: 113, y: 22, tier: 'iron', from: [118, 22], act: 2 },
   { id: 'm_c2', x: 125, y: 22, tier: 'iron', from: [131, 22], act: 2 },
   { id: 'm_c3', x: 125, y: 12, tier: 'gold', from: [131, 12], act: 2 },
-  { id: 'm_l1', x: 95, y: 71, tier: 'iron', from: [94, 64], act: 3 },
+  { id: 'm_l1', x: 98, y: 68, tier: 'iron', from: [98, 64], act: 3 },
   { id: 'm_l2', x: 118, y: 74, tier: 'gold', from: [118, 72], act: 3 },
+  { id: 'm_f1', x: 70, y: 68, tier: 'iron', from: [70, 62], act: 4 },
+  { id: 'm_f2', x: 54, y: 59, tier: 'gold', from: [54, 64], act: 4 },
+  { id: 'm_f3', x: 30, y: 66, tier: 'iron', from: [26, 66], act: 4 },
+  { id: 'm_s1', x: 36, y: 96, tier: 'iron', from: [36, 92], act: 5 },
+  { id: 'm_s2', x: 67, y: 88, tier: 'iron', from: [67, 92], act: 5 },
+  { id: 'm_s3', x: 108, y: 96, tier: 'gold', from: [108, 92], act: 5 },
+  { id: 'm_g1', x: 124, y: 124, tier: 'iron', from: [124, 118], act: 6 },
+  { id: 'm_g2', x: 88, y: 124, tier: 'gold', from: [88, 118], act: 6 },
+  { id: 'm_g3', x: 64, y: 124, tier: 'gold', from: [64, 118], act: 6 },
+  // Spirit chests: hidden behind trees that only Spirit Sight walks through.
+  // `path` lists the hidden tiles from the open ground to the chest's pocket.
+  { id: 'sp_frost', x: 41, y: 56, tier: 'spirit', act: 4, path: [[37, 57], [38, 57], [39, 57]] },
+  { id: 'sp_storm', x: 46, y: 82, tier: 'spirit', act: 5, path: [[48, 83], [49, 83]] },
+  { id: 'sp_grove', x: 6, y: 124, tier: 'spirit', act: 6, item: 'sun_kabuto', path: [[12, 122], [12, 123], [11, 123], [10, 123], [9, 123], [8, 123]] },
 ];
 export const MAP_BASKETS = [
   { id: 'b_village', x: 10, y: 35 },
@@ -59,6 +95,9 @@ export const MAP_BASKETS = [
   { id: 'b_keep', x: 92, y: 36, from: [92, 32] },
   { id: 'b_caverns', x: 124, y: 32, from: [118, 32] },
   { id: 'b_lava', x: 134, y: 65, from: [126, 64] },
+  { id: 'b_frost', x: 60, y: 70, from: [58, 64] },
+  { id: 'b_storm', x: 86, y: 96, from: [82, 92] },
+  { id: 'b_grove', x: 112, y: 124, from: [112, 118] },
 ];
 export const VILLAGE_NPCS = [
   { id: 'swordsmith', x: 10.5, y: 30.5 },
@@ -71,15 +110,37 @@ export const SIGNS = [
   { x: 25, y: 35, text: 'ORCHARD ROAD - EAST' },
   { x: 101, y: 31, text: 'THE CHASM. ONLY A BLADE THAT CUTS THE AIR CROSSES HERE.' },
   { x: 129, y: 42, text: 'THE LAVA LAKE. WADE IN ONLY WITH THE FLAME GUARD.' },
+  { x: 92, y: 70, text: 'THE CLIFFS. ONLY A SHEATH THAT RIDES THE WIND CLIMBS HERE.' },
+  { x: 33, y: 76, text: 'A ROCKFALL. ONLY A POMMEL THAT BREAKS STONE CLEARS IT.' },
+  { x: 127, y: 96, text: 'THE BLIGHT FOG. ONLY SPIRIT SIGHT FINDS THE PATH.' },
 ];
 export const START = [12, 36];
-export const GATES = { chasm: { x0: 101, x1: 104, act: 2 }, lava: { y0: 44, y1: 50, act: 3 } };
+export const GATES = {
+  chasm: { x0: 101, x1: 104, act: 2 }, lava: { y0: 44, y1: 50, act: 3 },
+  cliff: { x0: 86, x1: 89, act: 4 }, rubble: { y0: 78, y1: 80, act: 5 }, fog: { y0: 105, y1: 107, act: 6 },
+};
 // The gates can only be crossed where the road meets them: the chasm along
-// the road rows, the lava lake along the causeway corridor.
+// the road rows, the lava lake along the causeway corridor, and so on.
 export function crossing(t, x, y) {
   if (t === MT.CHASM) return y >= 31 && y <= 34;
   if (t === MT.LAVA) return x >= 130 && x <= 133;
+  if (t === MT.CLIFF) return y >= 72 && y <= 73;
+  if (t === MT.RUBBLE) return x >= 31 && x <= 32;
+  if (t === MT.FOG) return x >= 129 && x <= 130;
   return false;
+}
+// The floor and road tiles for a map position (by region).
+export function floorAt(x, y) {
+  if (y >= 108) return MT.GROVE;
+  if (y >= 81) return MT.SHORE;
+  if (y > 51) return x >= 86 ? MT.BASALT : MT.SNOW;
+  return x >= 105 ? MT.CAVE : MT.GRASS;
+}
+function roadAt(x, y) {
+  if (y >= 108) return MT.GROVEROAD;
+  if (y >= 81) return MT.STORMROAD;
+  if (y > 51) return x >= 86 ? MT.ASHROAD : MT.SNOWROAD;
+  return x >= 105 ? MT.CAVEROAD : MT.ROAD;
 }
 
 export function buildMap() {
@@ -91,7 +152,15 @@ export function buildMap() {
   const fill = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, t); };
   // terrain bases
   fill(ACT_REGIONS[2].x0 - 1, 0, W - 1, 43, MT.ROCK);
-  fill(86, 51, W - 1, H - 1, MT.ROCK);
+  fill(86, 51, W - 1, 77, MT.ROCK);
+  // Act 4-6 regions and their gates
+  fill(0, 53, 85, 77, MT.PINE);
+  fill(86, 52, 89, 77, MT.CLIFF);
+  fill(0, 78, W - 1, 80, MT.RUBBLE);
+  fill(0, 81, W - 1, 104, MT.ROCK);
+  fill(0, 98, W - 1, 104, MT.WATER);
+  fill(0, 105, W - 1, 107, MT.FOG);
+  fill(0, 108, W - 1, H - 1, MT.DEADTREE);
   // village clearing
   fill(1, 22, 24, 50, MT.GRASS);
   fill(6, 32, 22, 38, MT.PLAZA);
@@ -118,7 +187,7 @@ export function buildMap() {
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const cur = get(x + dx, y + dy);
         if (cur === MT.WATER) set(x + dx, y + dy, MT.BRIDGE);
-        else if (cur === MT.CHASM || cur === MT.LAVA) { /* gate terrain stays */ } else set(x + dx, y + dy, t(x + dx));
+        else if (GATE_TILES.has(cur)) { /* gate terrain stays */ } else set(x + dx, y + dy, t(x + dx, y + dy));
       }
       pts.push([x, y]);
     };
@@ -127,7 +196,7 @@ export function buildMap() {
     while (y !== y1) { y += Math.sign(y1 - y); put(); }
     return pts;
   };
-  const roadType = (x) => (x >= 105 ? MT.CAVEROAD : MT.ROAD);
+  const roadType = (x, y) => roadAt(x, y);
   const ashType = () => MT.ASHROAD;
   // village gate -> 1-1
   road(22, 36, 30, 37, roadType);
@@ -138,7 +207,7 @@ export function buildMap() {
     const [nx, ny, bends] = NODES[id];
     if (id === '1-1') { prev = [nx, ny]; continue; }
     const act3 = id.startsWith('3-');
-    const tf = act3 ? ashType : roadType;
+    const tf = act3 ? (x, y) => (y > 51 ? MT.ASHROAD : roadAt(x, y)) : roadType;
     const pts = [];
     let cur = prev;
     for (const b of bends || []) {
@@ -153,33 +222,41 @@ export function buildMap() {
   // clearings around nodes
   for (const id of order) {
     const [nx, ny] = NODES[id];
-    const t = id.startsWith('3-') ? MT.BASALT : id.startsWith('2-') ? MT.CAVE : MT.GRASS;
-    for (let y = ny - 2; y <= ny + 3; y++) for (let x = nx - 2; x <= nx + 3; x++) {
+    const a = parseInt(id, 10);
+    const t = a === 3 ? MT.BASALT : a === 2 ? MT.CAVE : a === 4 ? MT.SNOW : a === 5 ? MT.SHORE : a === 6 ? MT.GROVE : MT.GRASS;
+    const big = id === '6-10' ? 2 : 0; // the Rotten Heart's hollow
+    for (let y = ny - 2 - big; y <= ny + 3 + big; y++) for (let x = nx - 2 - big; x <= nx + 3 + big; x++) {
       const c = get(x, y);
-      if (c === MT.TREE || c === MT.ROCK) set(x, y, t);
+      if (BLOCKERS.has(c)) set(x, y, t);
     }
   }
   // spurs to chests and baskets
   const spur = (e) => {
+    if (e.path) {
+      // a hidden pocket reached through spirit trees
+      for (let y = e.y - 1; y <= e.y + 1; y++) for (let x = e.x - 1; x <= e.x + 1; x++) set(x, y, floorAt(x, y));
+      for (const [x, y] of e.path) set(x, y, MT.SPIRITTREE);
+      return;
+    }
     if (!e.from) return;
-    const floor = (x, y) => (y > 51 ? MT.BASALT : x >= 105 ? MT.CAVE : MT.GRASS);
-    road(e.from[0], e.from[1], e.x, e.y, (x) => floor(x, e.y));
+    road(e.from[0], e.from[1], e.x, e.y, (x) => floorAt(x, e.y));
     for (let y = e.y - 1; y <= e.y + 1; y++) for (let x = e.x - 1; x <= e.x + 1; x++) {
       const c = get(x, y);
-      if (c === MT.TREE || c === MT.ROCK) set(x, y, floor(x, y));
+      if (BLOCKERS.has(c)) set(x, y, floorAt(x, y));
     }
   };
   MAP_CHESTS.forEach(spur);
   MAP_BASKETS.forEach(spur);
   // soften road edges: grass / flowers / crystals next to roads
-  const isRoad = (t) => t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD;
+  const isRoad = (t) => t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD || t === MT.SNOWROAD || t === MT.STORMROAD || t === MT.GROVEROAD;
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const c = get(x, y);
-    if (c !== MT.TREE && c !== MT.ROCK) continue;
+    if (!BLOCKERS.has(c)) continue;
     const near = isRoad(get(x - 1, y)) || isRoad(get(x + 1, y)) || isRoad(get(x, y - 1)) || isRoad(get(x, y + 1));
     if (near && rng.chance(0.45)) {
       if (c === MT.TREE) set(x, y, rng.chance(0.25) ? MT.FLOWER : MT.GRASS);
-      else set(x, y, y > 51 ? MT.BASALT : rng.chance(0.12) ? MT.CRYSTAL : MT.CAVE);
+      else if (c === MT.ROCK && y <= 51) set(x, y, rng.chance(0.12) ? MT.CRYSTAL : MT.CAVE);
+      else set(x, y, floorAt(x, y));
     }
   }
   // buildings
@@ -202,7 +279,7 @@ export function buildMap() {
   // Thickets: pick a spot on each road where a bramble grown across the whole
   // corridor really cuts the next node off (verified by flood fill, with the
   // chasm and lava counted as open so act gates can't hide a leak).
-  const passT = (t, x, y) => WALK.has(t) || crossing(t, x, y);
+  const passT = (t, x, y) => WALK.has(t) || crossing(t, x, y) || t === MT.SPIRITTREE;
   const blocked = new Uint8Array(W * H);
   const reachable = (a, b2) => {
     const seen = new Uint8Array(W * H);
@@ -236,7 +313,7 @@ export function buildMap() {
     }
     for (const [tx, ty] of tiles) {
       const t = get(tx, ty);
-      if (inClearing(tx, ty) || t === MT.CHASM || t === MT.LAVA || t === MT.BRIDGE || t === MT.WATER || t === MT.PLAZA) return null;
+      if (inClearing(tx, ty) || GATE_TILES.has(t) || t === MT.BRIDGE || t === MT.WATER || t === MT.PLAZA || t === MT.SPIRITTREE) return null;
     }
     return tiles;
   };
@@ -273,3 +350,5 @@ export function buildMap() {
 }
 
 export const walkableTile = (t) => WALK.has(t);
+// Tiles that block (trees, rock, pines, dead trees).
+const BLOCKERS = new Set([MT.TREE, MT.ROCK, MT.PINE, MT.DEADTREE]);

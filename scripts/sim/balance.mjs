@@ -59,6 +59,14 @@ export function runOnce({ equipped, seed, policySeed = seed, log = false, maxFra
   };
 }
 
+// --geared: instead of starter gear, play each act with the loadouts the
+// campaign sim carried into it (scripts/sim/act-gear.json, written by
+// `node scripts/sim/campaign.mjs 3 --dump-gear`).
+const GEAR_FILE = new URL('./act-gear.json', import.meta.url);
+const ACT_GEAR = fs.existsSync(GEAR_FILE) ? JSON.parse(fs.readFileSync(GEAR_FILE)) : {};
+export function gearedBuilds(act) {
+  return (ACT_GEAR[act] || []).map((g) => ({ name: 'act ' + act + ' ' + g.style, equipped: g.equipped, food: g.food }));
+}
 function builds() {
   const out = [];
   for (let k = 0; k < 3; k++) {
@@ -84,7 +92,9 @@ export function pickLevels() {
 }
 // Health bars by progress: +1 per act cleared.
 const barsFor = (id) => (id === 'test' ? 1 : parseInt(id, 10));
-const keysFor = (id) => (id === 'test' ? [] : parseInt(id, 10) >= 2 ? ['dashSlice'] : []).concat(parseInt(id, 10) >= 3 ? ['flameGuard'] : []);
+// Key parts by progress: each act needs the one the previous act's boss gave.
+const KEY_ORDER = ['dashSlice', 'flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm'];
+export const keysFor = (id) => (id === 'test' ? [] : KEY_ORDER.slice(0, Math.max(0, parseInt(id, 10) - 1)));
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
@@ -94,10 +104,11 @@ if (isMain) {
   const difficulty = argVal('--difficulty') || 'normal';
   const bl = builds();
   const buildSel = argVal('--builds') ? bl.filter((_, i) => argVal('--builds').split(',').map(Number).includes(i)) : bl;
+  const geared = process.argv.includes('--geared');
   for (const level of levels) {
-    for (const b of buildSel) {
+    for (const b of geared ? gearedBuilds(parseInt(level, 10)) : buildSel) {
       for (let s = 1; s <= runs; s++) {
-        const res = runOnce({ equipped: b.equipped, seed: s * 7919 + level.length, level, difficulty, bars: barsFor(level), keys: keysFor(level) });
+        const res = runOnce({ equipped: b.equipped, food: b.food, seed: s * 7919 + level.length, level, difficulty, bars: barsFor(level), keys: keysFor(level) });
         rows.push({ build: b.name, seed: s, ...res });
         if (verbose) console.log(level, b.name, s, res.cleared ? 'CLEAR' : 'FAIL x' + res.endX, (res.frames / 60).toFixed(1) + 's', 'deaths', res.deaths.join(','), 'pits', res.pits.join(','), 'secrets', res.secrets + '/' + res.secretsTotal);
       }
@@ -108,7 +119,7 @@ if (isMain) {
   const cleared = rows.filter((r) => r.cleared);
   const avg = (arr, k) => (arr.length ? arr.reduce((a, r) => a + (typeof r[k] === 'object' ? r[k].length : r[k] || 0), 0) / arr.length : 0);
   let md = `# Balance report ${new Date().toISOString()}\n\n`;
-  md += `Runs: ${n} (${runs} per build x ${buildSel.length} builds x ${levels.length} levels, ${difficulty}), sim time ${((Date.now() - t0) / 1000).toFixed(1)}s\n\n`;
+  md += `Runs: ${n} (${runs} per build x ${geared ? 'campaign act-start loadouts' : buildSel.length + ' builds'} x ${levels.length} levels, ${difficulty}), sim time ${((Date.now() - t0) / 1000).toFixed(1)}s\n\n`;
   md += `- Clear rate: ${cleared.length}/${n} (${Math.round((cleared.length / n) * 100)}%)\n\n`;
   md += '| level | clear | avg time | boss | deaths/run | pits/run | dmg | kills | gold | items | secrets | no-dmg boss | fail tiles | death tiles | pit tiles |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n';
   for (const level of levels) {

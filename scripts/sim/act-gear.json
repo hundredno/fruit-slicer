@@ -1,0 +1,410 @@
+{
+ "1": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "iron_blade",
+    "tsuba": "tsuba_iron",
+    "tsuka": "tsuka_cotton",
+    "saya": "saya_lacquer",
+    "kashira": "kashira_iron",
+    "charm": "charm_cord",
+    "head": "kasa",
+    "body": "kimono",
+    "legs": "hakama",
+    "feet": "waraji"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 1,
+    "smoke_bomb": 1
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "nodachi_steel",
+    "tsuba": "tsuba_wide",
+    "tsuka": "tsuka_leather",
+    "saya": "saya_wood",
+    "kashira": "kashira_brass",
+    "charm": "charm_bell",
+    "head": "jingasa",
+    "body": "padded_do",
+    "legs": "haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 1,
+    "smoke_bomb": 1
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "wakizashi_steel",
+    "tsuba": "tsuba_open",
+    "tsuka": "tsuka_silk",
+    "saya": "saya_red",
+    "kashira": "kashira_horn",
+    "charm": "charm_coin",
+    "head": "hachimaki",
+    "body": "haori",
+    "legs": "hakama",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 1,
+    "smoke_bomb": 1
+   }
+  }
+ ],
+ "2": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_iron",
+    "tsuka": "tsuka_cotton",
+    "saya": "saya_lacquer",
+    "kashira": "kashira_iron",
+    "charm": "charm_cord",
+    "head": "travel_hat",
+    "body": "kimono",
+    "legs": "hakama",
+    "feet": "waraji"
+   },
+   "food": {
+    "sushi_salmon": 1,
+    "ramen": 1,
+    "smoke_bomb": 1,
+    "sushi_tuna": 1,
+    "maki": 1
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_wide",
+    "tsuka": "tsuka_rayskin",
+    "saya": "saya_crane",
+    "kashira": "kashira_iron",
+    "charm": "charm_bell",
+    "head": "jingasa",
+    "body": "padded_do",
+    "legs": "haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_open",
+    "tsuka": "tsuka_silk",
+    "saya": "saya_red",
+    "kashira": "kashira_tiger",
+    "charm": "charm_coin",
+    "head": "hachimaki",
+    "body": "haori",
+    "legs": "hakama",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 1,
+    "smoke_bomb": 1
+   }
+  }
+ ],
+ "3": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_oni",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_lacquer",
+    "kashira": "kashira_iron",
+    "charm": "charm_cord",
+    "head": "travel_hat",
+    "body": "ironwood_do",
+    "legs": "hakama",
+    "feet": "waraji"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "sushi_tuna": 1,
+    "maki": 1,
+    "dragon_roll": 2
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_open",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_crane",
+    "kashira": "kashira_silver",
+    "charm": "charm_crane",
+    "head": "jingasa",
+    "body": "ironwood_do",
+    "legs": "haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "dragon_roll": 2
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_open",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_red",
+    "kashira": "kashira_tiger",
+    "charm": "charm_coin",
+    "head": "dragon_kabuto",
+    "body": "haori",
+    "legs": "ninja_wraps",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "tamago": 1,
+    "dragon_roll": 2
+   }
+  }
+ ],
+ "4": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_ironwood",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_nightwing",
+    "kashira": "kashira_iron",
+    "charm": "charm_cord",
+    "head": "tengu_kasa",
+    "body": "ironwood_do",
+    "legs": "iron_haidate",
+    "feet": "waraji"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "sushi_tuna": 1,
+    "maki": 2,
+    "dragon_roll": 3
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_crane",
+    "kashira": "kashira_silver",
+    "charm": "charm_crane",
+    "head": "jingasa",
+    "body": "ironwood_do",
+    "legs": "haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "dragon_roll": 2,
+    "sushi_tuna": 1
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "saya_red",
+    "kashira": "kashira_tiger",
+    "charm": "charm_coin",
+    "head": "dragon_kabuto",
+    "body": "haori",
+    "legs": "ninja_wraps",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 3,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "tamago": 1,
+    "dragon_roll": 2,
+    "sushi_tuna": 1,
+    "unagi": 1
+   }
+  }
+ ],
+ "5": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "kashira_iron",
+    "charm": "charm_cord",
+    "head": "tengu_kasa",
+    "body": "ironwood_do",
+    "legs": "iron_haidate",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "sushi_tuna": 1,
+    "maki": 2,
+    "dragon_roll": 3
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "kashira_silver",
+    "charm": "charm_crane",
+    "head": "jingasa",
+    "body": "ironwood_do",
+    "legs": "haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "dragon_roll": 2,
+    "sushi_tuna": 1
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "kashira_tiger",
+    "charm": "charm_coin",
+    "head": "dragon_kabuto",
+    "body": "haori",
+    "legs": "kitsune_hakama",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 3,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "tamago": 2,
+    "dragon_roll": 2,
+    "sushi_tuna": 1,
+    "unagi": 1
+   }
+  }
+ ],
+ "6": [
+  {
+   "style": "light",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "tsuba_ironwood",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "mythic_kashira",
+    "charm": "charm_cord",
+    "head": "tengu_kasa",
+    "body": "ironwood_do",
+    "legs": "crystal_haidate",
+    "feet": "waraji"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "sushi_tuna": 2,
+    "maki": 4,
+    "dragon_roll": 3
+   }
+  },
+  {
+   "style": "heavy",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "kashira_oni",
+    "charm": "charm_crane",
+    "head": "iron_kabuto",
+    "body": "ironwood_do",
+    "legs": "oni_haidate",
+    "feet": "tabi"
+   },
+   "food": {
+    "sushi_salmon": 2,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "dragon_roll": 2,
+    "sushi_tuna": 1
+   }
+  },
+  {
+   "style": "balanced",
+   "equipped": {
+    "blade": "mythic_blade",
+    "tsuba": "mythic_tsuba",
+    "tsuka": "mythic_tsuka",
+    "saya": "mythic_saya",
+    "kashira": "mythic_kashira",
+    "charm": "charm_coin",
+    "head": "dragon_kabuto",
+    "body": "haori",
+    "legs": "iron_haidate",
+    "feet": "suneate"
+   },
+   "food": {
+    "sushi_salmon": 3,
+    "ramen": 2,
+    "smoke_bomb": 1,
+    "tamago": 2,
+    "dragon_roll": 2,
+    "sushi_tuna": 1,
+    "unagi": 1,
+    "maki": 1
+   }
+  }
+ ]
+}

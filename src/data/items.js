@@ -29,7 +29,7 @@ I('blade', 'stormglass', 'Stormglass Blade', 'epic', { dmg: 18, reach: 29, el: '
 I('blade', 'dragonfang', 'Dragonfang Blade', 'legendary', { dmg: 24, reach: 30, el: 'fire' }, { ability: 'flameArc', colors: { p: '#ff8a4a', s: '#ffe28a', t: '#a8321e' } });
 I('blade', 'moonfrost', 'Moonfrost Edge', 'legendary', { dmg: 22, reach: 31, el: 'frost' }, { ability: 'frostEdge', colors: { p: '#cfe8ff', s: '#ffffff', t: '#7a9fd9' } });
 // The Act 1 reward. It "sleeps" until every mythical part is found (Acts 2-6).
-I('blade', 'mythic_blade', 'Sleeping Mythical Blade', 'mythical', { dmg: 27, reach: 31, crit: 0.06, aspd: 0.05 }, { ability: 'sleepingEdge', drop: false, mythical: true, colors: { p: '#f4f0ff', s: '#ff3f5e', t: '#7a6aa8' }, desc: 'Sealed past Orchard Road. It sleeps; its true power wakes beside a mythical of every part.' });
+I('blade', 'mythic_blade', 'Sleeping Mythical Blade', 'mythical', { dmg: 17, reach: 31, crit: 0.06, aspd: 0.05 }, { ability: 'sleepingEdge', drop: false, mythical: true, set: 'mythic', colors: { p: '#f4f0ff', s: '#ff3f5e', t: '#7a6aa8' }, desc: 'Sealed past Orchard Road. It sleeps; each mythical part worn beside it wakes it a little (+2.5 damage), and all six awaken it.' });
 
 // ---------------- Tsuba (guard) ----------------
 I('tsuba', 'tsuba_iron', 'Iron Disc Guard', 'common', { armor: 2 }, { shape: 'round', colors: { p: '#5a5f66', s: '#8b9199' }, desc: 'Solid protection.' });
@@ -41,7 +41,7 @@ I('tsuba', 'tsuba_ironwood', 'Ironwood Guard', 'rare', { parry: 3, armor: 7 }, {
 I('tsuba', 'tsuba_oni', 'Oni Guard', 'epic', { parry: 3, armor: 8, dmg: 1 }, { set: 'oni', shape: 'sun', colors: { p: '#8a1f2a', s: '#e0b040' } });
 I('tsuba', 'mirror_guard', 'Mirror Guard', 'legendary', { parry: 5, armor: 9 }, { ability: 'mirrorGuard', shape: 'round', colors: { p: '#dfe9ff', s: '#8fb3ff' } });
 // The Act 3 reward: the second mythical part.
-I('tsuba', 'mythic_tsuba', 'Mythical Tsuba', 'mythical', { parry: 6, armor: 10, res: { fire: 0.25 } }, { ability: 'wakingGuard', drop: false, mythical: true, shape: 'sun', colors: { p: '#f4f0ff', s: '#ff3f5e' }, desc: 'Woken in the Molten Lake. Beside the Mythical Blade it hums.' });
+I('tsuba', 'mythic_tsuba', 'Mythical Tsuba', 'mythical', { parry: 6, armor: 10, res: { fire: 0.25 } }, { ability: 'wakingGuard', drop: false, mythical: true, set: 'mythic', shape: 'sun', colors: { p: '#f4f0ff', s: '#ff3f5e' }, desc: 'Woken in the Molten Lake. Beside the Mythical Blade it hums.' });
 I('tsuba', 'flame_guard', 'Flame Guard', 'legendary', { parry: 4, armor: 8, res: { fire: 0.5 } }, { ability: 'flameGuard', key: true, drop: false, shape: 'sun', colors: { p: '#ff6a2e', s: '#ffd04a' } });
 
 // ---------------- Tsuka (handle) ----------------
@@ -179,6 +179,54 @@ I('blade', 'magma_edge', 'Magma Edge', 'legendary', { dmg: 26, reach: 30, el: 'f
 I('tsuka', 'cyclone_wrap', 'Cyclone Wrap', 'legendary', { aspd: 0.16, move: 0.04 }, { ...ACT3, ability: 'whirlwind', colors: { p: '#d8f0ff', s: '#5a7aa8' } });
 I('charm', 'phoenix_feather', 'Phoenix Feather', 'legendary', { luck: 0.1, res: { fire: 0.15 } }, { ...ACT3, ability: 'secondWind', colors: { p: '#ff8a2a', s: '#ffe28a' } });
 A('feet', 'cloudstep_tabi', 'Cloud-step Tabi', 'legendary', 'light', 1, { move: 0.06, jump: 0.05 }, { ...ACT3, ability: 'featherFall', shape: 'tabi', colors: { p: '#f4f0ff', s: '#bfd4ff', t: '#7a9fd9' } });
+
+// ---------------- Act 4 (Frost Peaks), Act 5 (Storm Coast), Act 6 (Rotten Grove) ----------------
+const ACT4 = { act: 4 }, ACT5 = { act: 5 }, ACT6 = { act: 6 };
+const LOTUS = { p: '#bfe9ff', s: '#f4f0ff', t: '#d98fb0' };
+const STORM = { p: '#3a4a6a', s: '#2a2f4a', t: '#ffe95c' };
+const SPIRIT = { p: '#e8fbff', s: '#9fe8ff', t: '#7a6aa8' };
+// The other four mythical parts (rewards from the act bosses)
+I('tsuka', 'mythic_tsuka', 'Mythical Tsuka', 'mythical', { aspd: 0.18, crit: 0.05 }, { ability: 'spiritGrip', drop: false, mythical: true, set: 'mythic', colors: { p: '#f4f0ff', s: '#ff3f5e' }, desc: 'Pried from the Durian Daimyo. The grip fits a hand that has not held it yet.' });
+I('saya', 'mythic_saya', 'Mythical Saya', 'mythical', { draw: 0.4, cdr: 0.12, move: 0.04 }, { ability: 'moonSheath', drop: false, mythical: true, set: 'mythic', colors: { p: '#f4f0ff', s: '#7a6aa8' }, desc: 'Thawed out of the Frost Peaks. Cold to the touch, quick to give up its blade.' });
+I('kashira', 'mythic_kashira', 'Mythical Kashira', 'mythical', { crit: 0.14, kb: 0.3 }, { ability: 'thunderPommel', drop: false, mythical: true, set: 'mythic', colors: { p: '#f4f0ff', s: '#ffe95c' }, desc: 'Still crackling from the Storm Coast.' });
+I('charm', 'mythic_charm', 'Mythical Charm', 'mythical', { luck: 0.2, res: { blight: 0.5 } }, { ability: 'heartCharm', drop: false, mythical: true, set: 'mythic', colors: { p: '#ff3f5e', s: '#f4f0ff' }, desc: 'What the Rotten Heart was guarding: the last piece. Six together, and the blade wakes.' });
+// Frost Lotus (light, Act 4)
+A('head', 'lotus_kasa', 'Frost Lotus Kasa', 'rare', 'light', 1, { armor: 4, cdr: 0.06, res: { frost: 0.1 } }, { ...ACT4, set: 'frostlotus', shape: 'kasa', colors: LOTUS });
+A('body', 'lotus_kimono', 'Frost Lotus Kimono', 'epic', 'light', 1, { move: 0.06, armor: 7, cdr: 0.06 }, { ...ACT4, set: 'frostlotus', shape: 'kimono', colors: LOTUS });
+A('legs', 'lotus_hakama', 'Frost Lotus Hakama', 'rare', 'light', 1, { dash: 0.15, armor: 4, move: 0.03 }, { ...ACT4, set: 'frostlotus', shape: 'hakama', colors: LOTUS });
+A('feet', 'lotus_tabi', 'Frost Lotus Tabi', 'rare', 'light', 1, { move: 0.05, iceGrip: 1 }, { ...ACT4, set: 'frostlotus', shape: 'tabi', colors: LOTUS });
+I('tsuba', 'tsuba_lotus_frost', 'Frozen Lotus Guard', 'rare', { parry: 4, armor: 9, res: { frost: 0.1 } }, { ...ACT4, set: 'frostlotus', shape: 'flower', colors: { p: LOTUS.p, s: LOTUS.t } });
+I('charm', 'charm_lotus', 'Ice Lotus Bead', 'rare', { luck: 0.1, cdr: 0.06 }, { ...ACT4, set: 'frostlotus', colors: { p: LOTUS.p, s: LOTUS.t } });
+// Storm (heavy, Act 5)
+A('head', 'storm_kabuto', 'Storm Kabuto', 'rare', 'heavy', 3, { armor: 15, stunRes: 0.25, res: { shock: 0.1 } }, { ...ACT5, set: 'storm', shape: 'crest', colors: STORM });
+A('body', 'storm_do', 'Storm Dō', 'epic', 'heavy', 3, { armor: 23, kbRes: 0.3, res: { shock: 0.1 } }, { ...ACT5, set: 'storm', shape: 'plate', colors: STORM });
+A('legs', 'storm_haidate', 'Storm Haidate', 'rare', 'heavy', 3, { armor: 14, contact: 0.2 }, { ...ACT5, set: 'storm', shape: 'haidate', colors: STORM });
+A('feet', 'storm_boots', 'Storm Boots', 'rare', 'heavy', 3, { armor: 13, kbRes: 0.1, iceGrip: 1 }, { ...ACT5, set: 'storm', shape: 'boot', colors: STORM });
+I('blade', 'storm_blade', 'Stormcaller Blade', 'epic', { dmg: 25, reach: 30, el: 'shock' }, { ...ACT5, set: 'storm', colors: { p: '#d9f3ff', s: '#ffe95c', t: '#3a4a6a' } });
+I('kashira', 'kashira_storm', 'Thunderhead Cap', 'rare', { crit: 0.12, kb: 0.25 }, { ...ACT5, set: 'storm', colors: { p: STORM.p, s: STORM.t } });
+// Spirit (light, Act 6)
+A('head', 'spirit_eboshi', 'Spirit Eboshi', 'rare', 'light', 1, { armor: 5, cdr: 0.08, res: { blight: 0.1 } }, { ...ACT6, set: 'spirit', shape: 'band', colors: SPIRIT });
+A('body', 'spirit_robe', 'Spirit Robe', 'epic', 'light', 1, { move: 0.07, armor: 8, cdr: 0.06 }, { ...ACT6, set: 'spirit', shape: 'haori', colors: SPIRIT });
+A('legs', 'spirit_hakama', 'Spirit Hakama', 'rare', 'light', 1, { dash: 0.2, armor: 5, move: 0.03 }, { ...ACT6, set: 'spirit', shape: 'hakama', colors: SPIRIT });
+A('feet', 'spirit_geta', 'Spirit Geta', 'rare', 'light', 1, { jump: 0.05, move: 0.04 }, { ...ACT6, set: 'spirit', shape: 'geta', colors: SPIRIT });
+I('tsuka', 'tsuka_spirit', 'Spirit-thread Wrap', 'rare', { aspd: 0.15, crit: 0.03 }, { ...ACT6, set: 'spirit', colors: { p: SPIRIT.p, s: SPIRIT.t } });
+I('saya', 'saya_spirit', 'Spirit Saya', 'rare', { draw: 0.3, cdr: 0.1 }, { ...ACT6, set: 'spirit', colors: { p: SPIRIT.p, s: SPIRIT.t } });
+// Act 4-6 epics (fill out the late loot)
+I('blade', 'glacier_edge', 'Glacier Edge', 'epic', { dmg: 23, reach: 30, el: 'frost' }, { ...ACT4, colors: { p: '#bfe9ff', s: '#ffffff', t: '#3a7aa0' } });
+I('blade', 'rotbane', 'Rotbane', 'epic', { dmg: 27, reach: 29, el: 'fire', crit: 0.04 }, { ...ACT6, colors: { p: '#ffb27a', s: '#fff0c2', t: '#6a1a3a' } });
+A('head', 'yeti_hood', 'Yeti Hood', 'epic', 'heavy', 2, { armor: 10, res: { frost: 0.2 }, stunRes: 0.2 }, { ...ACT4, shape: 'jingasa', colors: { p: '#e8f0d8', s: '#a8b898', t: '#3a7aa0' } });
+A('feet', 'shoal_boots', 'Shoal Boots', 'epic', 'heavy', 3, { armor: 14, iceGrip: 1, kbRes: 0.2 }, { ...ACT5, shape: 'boot', colors: { p: '#2a5a6a', s: '#1a3a4a', t: '#ffe95c' } });
+A('legs', 'grove_wraps', 'Grove Wraps', 'epic', 'light', 1, { move: 0.06, dash: 0.15, res: { blight: 0.15 } }, { ...ACT6, shape: 'pants', colors: { p: '#3a5a3a', s: '#1a3a24', t: '#9b6bd6' } });
+// Act 4-6 legendaries
+I('blade', 'frostbloom', 'Frostbloom', 'legendary', { dmg: 27, reach: 31, el: 'frost' }, { ...ACT4, ability: 'frostNova', colors: { p: '#dff4ff', s: '#ffffff', t: '#d98fb0' } });
+I('tsuka', 'drum_wrap', 'Thunder Drum Wrap', 'legendary', { aspd: 0.17, crit: 0.03 }, { ...ACT5, ability: 'thunderDrum', colors: { p: '#c83a2a', s: '#ffe95c' } });
+I('saya', 'spirit_sheath', 'Sheath of Spirits', 'legendary', { draw: 0.4, cdr: 0.1 }, { ...ACT6, ability: 'spiritBlades', colors: { p: '#9fe8ff', s: '#f4f0ff' } });
+A('body', 'avalanche_do', 'Avalanche Dō', 'legendary', 'heavy', 3, { armor: 25, kbRes: 0.4, res: { frost: 0.2 } }, { ...ACT4, ability: 'ironShod', shape: 'plate', colors: { p: '#e8f0ff', s: '#7ab8d8', t: '#3a5a8a' } });
+// Secret mythical armour: each one has an active and a passive.
+A('head', 'sun_kabuto', 'Kabuto of a Thousand Suns', 'mythical', 'heavy', 2, { armor: 16, stunRes: 0.4, res: { fire: 0.2 } }, { ability: 'solarFlare', ability2: 'sunWard', drop: false, mythical: true, secret: true, shape: 'crest', colors: { p: '#ffd04a', s: '#c0283a', t: '#ffffff' }, desc: 'Hidden in a spirit chest in the Rotten Grove. It remembers the sun.' });
+A('body', 'dragon_do', 'Dragon-scale Dō', 'mythical', 'heavy', 3, { armor: 26, kbRes: 0.4, res: { fire: 0.2 } }, { ability: 'magmaBurst', ability2: 'dragonScale', drop: false, mythical: true, secret: true, shape: 'plate', colors: { p: '#2f6b4a', s: '#ffd04a', t: '#c0283a' }, desc: 'Given to whoever earns three stars on every level of an act.' });
+A('legs', 'phantom_hakama', 'Phantom Hakama', 'mythical', 'light', 1, { dash: 0.25, move: 0.06, armor: 6 }, { ability: 'shadowstep', ability2: 'phantom', drop: false, mythical: true, secret: true, shape: 'hakama', colors: { p: '#3a2b52', s: '#9fe8ff', t: '#f4f0ff' }, desc: 'The dojo master\'s own, for surviving fifty waves.' });
+A('feet', 'cloud_geta', 'Cloud-walker Geta', 'mythical', 'light', 1, { jump: 0.08, move: 0.06 }, { ability: 'echoStep', ability2: 'cloudWalk', drop: false, mythical: true, secret: true, shape: 'geta', colors: { p: '#f4f0ff', s: '#bfd4ff', t: '#ff3f5e' }, desc: 'Only found on the second road (New Game+).' });
 
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
 export const ITEM_LIST = list;

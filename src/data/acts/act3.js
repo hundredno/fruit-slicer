@@ -196,7 +196,7 @@ export const ACT3 = {
       captain: 'captain_enma', dusk: true },
     { id: '3-10', n: 10, name: "Wyrm's Lake", seed: 4010, length: 12, pool: { chili: 3, pomegranate: 2, dragonfruit: 3 }, elite: 0.12,
       captain: 'dragonfruit_wyrm', arena: 'wyrmArena', music: 'keep',
-      reward: [{ item: 'mythic_tsuba', mythical: true }] },
+      reward: [{ item: 'gale_sheath', key: true }, { item: 'mythic_tsuba', mythical: true }] },
   ],
 };
 for (const l of ACT3.levels) l.secretKinds = l.secretKinds || ['secretWall', 'secretShaft'];

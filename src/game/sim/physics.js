@@ -53,7 +53,7 @@ export function moveY(b, level, dy, dropThrough = false) {
       const top = ty * TS;
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = level.tile(tx, ty);
-        if (isSolidTile(t) || (t === T.ONEWAY && !dropThrough && oldB <= top + EPS)) {
+        if (isSolidTile(t) || (!dropThrough && oldB <= top + EPS && level.plat(t, tx))) {
           b.y = top;
           return 1;
         }
@@ -88,7 +88,7 @@ export function supportTile(b, level, dropThrough = false) {
     if (t === T.SPRING) return t;
     if (isSolidTile(t)) {
       if (best === -1 || best === T.ONEWAY || t === T.CRUMBLE) best = t;
-    } else if (t === T.ONEWAY && !dropThrough && best === -1) best = t;
+    } else if (!dropThrough && best === -1 && level.plat(t, tx)) best = T.ONEWAY;
   }
   return best;
 }

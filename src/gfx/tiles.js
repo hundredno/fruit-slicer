@@ -37,7 +37,39 @@ const MOLTEN = {
   bamboo: '#7a5a4a', bambooD: '#4a3428', bambooL: '#b08a6a',
   vine: '#6a4a2a', vineL: '#c08a3a',
 };
-const BIOMES = { orchard: ORCHARD, caverns: CAVERNS, molten: MOLTEN };
+// Act 4: Frost Peaks (snow over blue-grey rock)
+const FROST = {
+  ...ORCHARD,
+  grass: '#e8f4ff', grassD: '#a8c8e0', grassL: '#ffffff',
+  dirt: '#5a6a80', dirtD: '#3e4a5e', dirtL: '#7a8aa0',
+  stone: '#7a8aa0', stoneD: '#56647a', stoneL: '#a8b8cc',
+  bark: '#5a4a44', barkD: '#3a2e2a', barkL: '#8a7a70',
+  bamboo: '#a8c0d0', bambooD: '#7890a4', bambooL: '#e0f0ff',
+  vine: '#6a8aa0', vineL: '#bfe0f0',
+};
+// Act 5: Storm Coast (wet slate, sea grass)
+const STORM = {
+  ...ORCHARD,
+  grass: '#4a8a6a', grassD: '#2e5e48', grassL: '#8ad0a8',
+  dirt: '#3e4652', dirtD: '#2a303a', dirtL: '#5a6472',
+  stone: '#525c6a', stoneD: '#363e4a', stoneL: '#7a8696',
+  bark: '#4a3a30', barkD: '#2e241e', barkL: '#7a6450',
+  bamboo: '#8a7a5a', bambooD: '#5a4e38', bambooL: '#c0b088',
+  vine: '#3a7a5a', vineL: '#7ac0a0',
+};
+// Act 6: Rotten Grove (bruised soil, sickly moss)
+const GROVE = {
+  ...ORCHARD,
+  grass: '#5a6a3a', grassD: '#3a4626', grassL: '#9aa860',
+  dirt: '#3e2a3a', dirtD: '#2a1a28', dirtL: '#5a3e54',
+  stone: '#4e4456', stoneD: '#342c3c', stoneL: '#6e6276',
+  bark: '#3e2e2a', barkD: '#261a18', barkL: '#6a524a',
+  bamboo: '#6a6a4a', bambooD: '#44442e', bambooL: '#9a9a6a',
+  vine: '#5a4a6a', vineL: '#9b6bd6',
+};
+const BIOMES = { orchard: ORCHARD, caverns: CAVERNS, molten: MOLTEN, frost: FROST, storm: STORM, grove: GROVE };
+// Accent colour for flowers on exposed ground, per biome.
+const ACCENT = { caverns: '#7fe0ff', molten: '#ff8a2a', frost: '#bfe9ff', storm: '#ffe95c', grove: '#9b6bd6' };
 let PAL = ORCHARD;
 
 function tileGround(top, v) {
@@ -259,6 +291,57 @@ function tileBlight(f) {
   return pb.toCanvas();
 }
 
+// Rockfall: heaped boulders with a pale crack line (Stonebreaker breaks it).
+function tileRock(v) {
+  const pb = new PixelBuf(TS, TS);
+  pb.rect(0, 0, TS, TS, '#5a5048');
+  for (let k = 0; k < 4; k++) {
+    const cx = 3 + ((k * 7 + v * 5) % 11), cy = 3 + ((k * 5 + v * 3) % 11), r = 3 + ((k + v) % 3);
+    pb.ellipse(cx, cy, r, r - 1, (x, y, dx, dy) => (dy < -0.3 ? '#8a7e70' : dy > 0.4 ? '#3a322c' : '#6e6258'));
+  }
+  pb.line(2, 2 + v, 7, 6, '#c9b89a');
+  pb.line(9, 9, 13, 12 - v, '#c9b89a');
+  pb.rect(0, 0, TS, 1, '#9a8e7e');
+  return pb.toCanvas();
+}
+// Updraft: drifting streaks of air, animated in 4 frames.
+function tileUpdraft(f) {
+  const pb = new PixelBuf(TS, TS);
+  for (let k = 0; k < 4; k++) {
+    const x = 1 + k * 4 + (k % 2);
+    const y0 = (TS - ((f * 4 + k * 7) % TS)) % TS;
+    for (let i = 0; i < 4; i++) pb.set(x, (y0 + i) % TS, i === 0 ? '#ffffff' : '#d8f4ff');
+  }
+  return pb.toCanvas();
+}
+// Spirit bridge: a pale ghostly plank. a: 'on' | 'warn' | 'off'
+function tileSpirit(state) {
+  const pb = new PixelBuf(TS, 6);
+  const body = state === 'off' ? null : state === 'warn' ? '#7ab0d0' : '#bfefff';
+  if (body) {
+    pb.rect(0, 1, TS, 4, body);
+    pb.rect(0, 0, TS, 1, '#ffffff');
+    pb.rect(0, 5, TS, 1, '#5a8ab0');
+    for (let x = 2; x < TS; x += 5) pb.set(x, 2, '#ffffff');
+  } else {
+    for (let x = 0; x < TS; x += 3) pb.set(x, 0, '#7ab0d0');
+  }
+  return pb.toCanvas();
+}
+// Lightning platform: charged metal, crackling when about to vanish.
+function tileZap(state) {
+  const pb = new PixelBuf(TS, 6);
+  if (state === 'off') {
+    for (let x = 1; x < TS; x += 4) pb.set(x, 1, '#5a6a8a');
+    return pb.toCanvas();
+  }
+  pb.rect(0, 0, TS, 6, state === 'warn' ? '#6a6a5a' : '#3a4a6a');
+  pb.rect(0, 0, TS, 1, state === 'warn' ? '#fff3a0' : '#ffe95c');
+  pb.rect(0, 5, TS, 1, '#1a2238');
+  for (let x = 3; x < TS; x += 6) pb.rect(x, 2, 2, 2, state === 'warn' ? '#ffffff' : '#9fd0ff');
+  return pb.toCanvas();
+}
+
 const SPC = new Map();
 let SP = null;
 export function setBiome(biome = 'orchard') {
@@ -299,6 +382,10 @@ export function tileSprites() {
     spring: tileSpring(false),
     springDown: tileSpring(true),
     gate: tileGate(),
+    rock: [0, 1, 2].map(tileRock),
+    updraft: [0, 1, 2, 3].map(tileUpdraft),
+    spirit: { on: tileSpirit('on'), warn: tileSpirit('warn'), off: tileSpirit('off') },
+    zap: { on: tileZap('on'), warn: tileZap('warn'), off: tileZap('off') },
   };
   return SP;
 }
@@ -336,12 +423,13 @@ export function bakeLevel(level, biome = 'orchard') {
         if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 2) {
           g.fillStyle = PAL.grassL;
           if (biome === 'molten') g.fillStyle = '#5a3a32';
+          else if (biome === 'frost') g.fillStyle = '#a8c8e0';
           g.fillRect((tx - tx0) * TS + 3, ty * TS - 2, 1, 2);
           g.fillRect((tx - tx0) * TS + 5, ty * TS - 3, 1, 3);
           g.fillRect((tx - tx0) * TS + 7, ty * TS - 2, 1, 2);
         }
         if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 4) {
-          g.fillStyle = biome === 'caverns' ? '#7fe0ff' : biome === 'molten' ? '#ff8a2a' : '#f29ac0';
+          g.fillStyle = ACCENT[biome] || '#f29ac0';
           g.fillRect((tx - tx0) * TS + 10, ty * TS - 2, 2, 2);
           g.fillStyle = PAL.grassD;
           g.fillRect((tx - tx0) * TS + 10, ty * TS, 2, 1);
@@ -410,7 +498,60 @@ function skyGrad(stops) {
   stops.forEach(([k, c]) => grad.addColorStop(k, c));
   sg.fillStyle = grad;
   sg.fillRect(0, 0, 1, 256);
+  sky.stops = stops;
   return sky;
+}
+
+// Retro sky: the gradient reduced to a few colour bands, blended with a 4x4
+// ordered (Bayer) dither, baked at the exact view size so every dot is one
+// game pixel. Rebuilt only when the view size or biome changes.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function gradAt(stops, t) {
+  let i = 0;
+  while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+  const [k0, c0] = stops[i], [k1, c1] = stops[i + 1];
+  const f = k1 > k0 ? Math.max(0, Math.min(1, (t - k0) / (k1 - k0))) : 0;
+  const a = hexRgb(c0), b = hexRgb(c1);
+  return a.map((v, j) => Math.round(v + (b[j] - v) * f));
+}
+const SKYC = new Map();
+export function ditherSky(sky, vw, vh) {
+  const stops = sky.stops;
+  if (!stops) return null;
+  const key = stops.map((s) => s.join()).join('|') + '@' + vw + 'x' + vh;
+  let c = SKYC.get(key);
+  if (c) return c;
+  const bands = Math.max(6, Math.min(12, Math.round(vh / 26)));
+  const pal = [];
+  for (let i = 0; i < bands; i++) pal.push(gradAt(stops, i / (bands - 1)));
+  c = makeCanvas(vw, vh);
+  const g = ctx2d(c);
+  const img = g.createImageData(vw, vh);
+  const d = img.data;
+  for (let y = 0; y < vh; y++) {
+    const f = (y / Math.max(1, vh - 1)) * (bands - 1);
+    const i0 = Math.min(bands - 2, Math.floor(f));
+    const frac = f - i0;
+    const A = pal[i0], B = pal[i0 + 1];
+    for (let x = 0; x < vw; x++) {
+      const P = frac > (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? B : A;
+      const o = (y * vw + x) * 4;
+      d[o] = P[0];
+      d[o + 1] = P[1];
+      d[o + 2] = P[2];
+      d[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  if (SKYC.size > 4) SKYC.delete(SKYC.keys().next().value);
+  SKYC.set(key, c);
+  return c;
+}
+export function drawSky(g, sky, vw, vh) {
+  const d = ditherSky(sky, vw, vh);
+  if (d) g.drawImage(d, 0, 0);
+  else g.drawImage(sky, 0, 0, 1, 256, 0, 0, vw, vh);
 }
 
 // Hanging rock (stalactites) for the caverns: a ceiling band at the top.
@@ -431,6 +572,62 @@ function stalactiteLayer(w, h, color, seed, crystals) {
       g.fillStyle = crystals;
       g.fillRect(x - 1, 14 + len - 2, 2, 3);
       g.fillStyle = color;
+    }
+  }
+  return c;
+}
+
+// Snow-capped peaks.
+function peakLayer(w, h, base, amp, color, snow, seed) {
+  const c = makeCanvas(w, h);
+  const g = ctx2d(c);
+  const n = 6;
+  const top = new Array(w).fill(h);
+  for (let i = 0; i <= n; i++) {
+    const px = Math.floor(((i + hash(i, seed) * 0.6) / n) * w);
+    const ph = base - amp * (0.5 + hash(seed, i) * 0.5);
+    const half = 30 + hash(i + 2, seed) * 40;
+    for (let x = Math.floor(px - half); x < px + half; x++) {
+      const xx = ((x % w) + w) % w;
+      const y = Math.round(ph + Math.abs(x - px) * (amp / half) * 1.3);
+      if (y < top[xx]) top[xx] = y;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    const y = Math.min(top[x], h - 1);
+    g.fillStyle = color;
+    g.fillRect(x, y, 1, h - y);
+    g.fillStyle = snow;
+    const cap = 3 + Math.floor(hash(x >> 2, seed) * 5);
+    if (y < base - amp * 0.25) g.fillRect(x, y, 1, cap);
+  }
+  return c;
+}
+// Rolling sea with white crests.
+function seaLayer(w, h, color, crest) {
+  const c = makeCanvas(w, h);
+  const g = ctx2d(c);
+  g.fillStyle = color;
+  g.fillRect(0, 10, w, h - 10);
+  g.fillStyle = crest;
+  for (let row = 0; row < 5; row++) for (let x = 0; x < w; x += 2) if (Math.sin(x * 0.07 + row * 1.7) > 0.6) g.fillRect(x, 12 + row * 9 + Math.round(Math.sin(x * 0.11 + row) * 2), 2, 1);
+  return c;
+}
+// Gnarled dead trees.
+function deadTreeLayer(w, h, color, seed) {
+  const c = makeCanvas(w, h);
+  const g = ctx2d(c);
+  g.fillStyle = color;
+  for (let i = 0; i < 9; i++) {
+    const x = Math.floor(((i + 0.5) / 9) * w + (hash(i, seed) - 0.5) * 30);
+    const th = 90 + Math.floor(hash(seed, i) * 90);
+    for (let y = 0; y < th; y++) {
+      const ww = Math.max(2, Math.round(7 - (y / th) * 5));
+      g.fillRect(x - (ww >> 1) + Math.round(Math.sin(y * 0.05 + i) * 3), h - y, ww, 1);
+    }
+    for (let b = 0; b < 4; b++) {
+      const by = h - th * (0.45 + b * 0.13), dir = b % 2 ? 1 : -1, len = 14 + hash(b, i) * 16;
+      for (let k = 0; k < len; k++) g.fillRect(Math.round(x + dir * k), Math.round(by - k * 0.6 - Math.abs(Math.sin(k * 0.3)) * 2), 2, 1);
     }
   }
   return c;
@@ -474,6 +671,40 @@ export function backdrop(biome = 'orchard', dusk = false) {
         { img: smokeLayer(W, 140, 'rgba(40,20,20,0.6)'), k: 0.1, y: 0.05, minTier: 2, alpha: 0.7 },
         { img: hillLayer(W, 160, 84, 16, 3, '#3a1414', 3.3), k: 0.2, y: 0.5, minTier: 1 },
         { img: hillLayer(W, 160, 100, 10, 5, '#221010', 1.7, { n: 8, r: 3, trunk: '#1a0a0a', leaf: '#2a1414', fruit: '#ff8a2a' }), k: 0.4, y: 0.6, minTier: 0 },
+      ],
+    };
+  } else if (biome === 'frost') {
+    const tint = (c) => (dusk ? shade(c, -0.3) : c);
+    BG = {
+      sky: dusk ? skyGrad([[0, '#0a1030'], [0.5, '#2a3a6a'], [0.85, '#7a6aa8'], [1, '#d8a8c8']]) : skyGrad([[0, '#3a5a9a'], [0.5, '#7aa8d8'], [0.85, '#c8e0f4'], [1, '#f4fbff']]),
+      sun: dusk ? '#e8d8f0' : '#fff8e0',
+      layers: [
+        { img: peakLayer(W, 170, 60, 50, tint('#8aa8c8'), tint('#f4fbff'), 1.1), k: 0.06, y: 0.34, minTier: 0 },
+        { img: peakLayer(W, 160, 80, 34, tint('#6a88aa'), tint('#e0f0ff'), 3.7), k: 0.16, y: 0.46, minTier: 1 },
+        { img: hillLayer(W, 160, 96, 10, 4, tint('#4a6080'), 2.6, { n: 12, r: 5, trunk: '#2a3040', leaf: tint('#3a5a6a'), fruit: '#ffffff' }), k: 0.34, y: 0.58, minTier: 0 },
+        { img: hillLayer(W, 160, 112, 6, 5, tint('#3a4a66'), 0.5), k: 0.48, y: 0.64, minTier: 1 },
+      ],
+    };
+  } else if (biome === 'storm') {
+    BG = {
+      sky: skyGrad([[0, '#0e121e'], [0.45, '#2a3346'], [0.8, '#4a5466'], [1, '#6a7484']]),
+      sun: null,
+      layers: [
+        { img: smokeLayer(W, 140, 'rgba(20,24,36,0.85)'), k: 0.05, y: 0.02, minTier: 0, top: true },
+        { img: hillLayer(W, 160, 70, 26, 2, '#1e2634', 1.9), k: 0.1, y: 0.4, minTier: 0 },
+        { img: seaLayer(W, 120, '#1a2a3a', '#3a5a6a'), k: 0.2, y: 0.62, minTier: 1 },
+        { img: hillLayer(W, 160, 100, 12, 4, '#141a26', 3.1, { n: 8, r: 4, trunk: '#0e1018', leaf: '#1e3a30', fruit: '#ffe95c' }), k: 0.4, y: 0.6, minTier: 0 },
+      ],
+    };
+  } else if (biome === 'grove') {
+    BG = {
+      sky: skyGrad([[0, '#0e0814'], [0.5, '#2a1a30'], [0.85, '#4a3048'], [1, '#6a4a5a']]),
+      sun: '#8a5a7a',
+      layers: [
+        { img: hillLayer(W, 160, 64, 20, 2, '#1e1424', 2.8), k: 0.07, y: 0.38, minTier: 0 },
+        { img: deadTreeLayer(W, 200, '#24182a', 4.4), k: 0.16, y: 0.3, minTier: 1 },
+        { img: smokeLayer(W, 140, 'rgba(90,60,120,0.35)'), k: 0.12, y: 0.4, minTier: 2, alpha: 0.6 },
+        { img: hillLayer(W, 160, 98, 10, 4, '#160e1a', 1.4, { n: 10, r: 5, trunk: '#0e0810', leaf: '#2a2034', fruit: '#9b6bd6' }), k: 0.38, y: 0.6, minTier: 0 },
       ],
     };
   } else {

@@ -255,7 +255,7 @@ export const ACT2 = {
       captain: 'captain_sanmi' },
     { id: '2-10', n: 10, name: "Daimyo's Hall", seed: 3010, length: 12, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 3, pineapple: 2 }, elite: 0.12,
       captain: 'durian_daimyo', arena: 'daimyoArena', secretKinds: ['secretWall', 'secretShaft'], music: 'keep',
-      reward: [{ item: 'flame_guard', key: true }] },
+      reward: [{ item: 'flame_guard', key: true }, { item: 'mythic_tsuka', mythical: true }] },
   ],
 };
 // every Act 2 level hides one secret behind a wall and one up a shaft

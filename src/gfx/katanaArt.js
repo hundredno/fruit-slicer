@@ -17,7 +17,8 @@ function col(id, dye) {
 }
 
 // Horizontal katana with the grip point at (G, mid). Returns {pb, G, mid, len}.
-function paintKatana(eq, dyes = {}) {
+// frac < 1 paints only that much of the blade (the rest is inside the saya).
+function paintKatana(eq, dyes = {}, frac = 1) {
   const blade = col(eq.blade || 'iron_blade');
   const tsuba = col(eq.tsuba || 'tsuba_iron');
   const tsuka = col(eq.tsuka || 'tsuka_cotton', dyes.tsuka);
@@ -62,12 +63,13 @@ function paintKatana(eq, dyes = {}) {
   pb.rect(G + 5, mid - 1, 1, 2, '#e0b040');
   // blade with a slight curve (sori)
   const bp = blade.c.p, bs = blade.c.s || '#ffffff', bt = blade.c.t || shade(bp, -0.4);
-  for (let i = 0; i < bladeLen; i++) {
+  const shown = frac >= 1 ? bladeLen : Math.round(bladeLen * frac);
+  for (let i = 0; i < shown; i++) {
     const x = G + 6 + i;
     const k = i / bladeLen;
     const lift = k > 0.55 ? Math.round((k - 0.55) * 4) : 0;
     const y = mid - 1 - lift;
-    if (i >= bladeLen - 2) {
+    if (frac >= 1 && i >= bladeLen - 2) {
       pb.set(x, y + (i === bladeLen - 1 ? 0 : 0), bs);
       continue;
     }
@@ -75,48 +77,71 @@ function paintKatana(eq, dyes = {}) {
     pb.set(x, y + 1, i % 5 === 2 ? bt : bp);
   }
   pb.outline(OUT);
-  return { pb, G, mid, len };
+  return { pb, G, mid, len, bladeLen };
 }
 
 // Square canvas with the grip at its centre, ready for rotation.
-function centred(eq, dyes) {
-  const { pb, G, mid } = paintKatana(eq, dyes);
+function centred(eq, dyes, frac = 1, Rfix = 0) {
+  const { pb, G, mid, bladeLen } = paintKatana(eq, dyes, frac);
   const src = pb.toCanvas();
-  const R = Math.ceil(Math.max(G + 2, src.width - G) + 2);
+  const R = Rfix || Math.ceil(Math.max(G + 2, src.width - G) + 2);
   const S = R * 2;
   const c = makeCanvas(S, S);
   ctx2d(c).drawImage(src, R - G, R - mid);
-  return { c, S };
+  return { c, S, bladeLen };
 }
 
 export function bakeKatana(eq, dyes = {}) {
   const key = ['blade', 'tsuba', 'tsuka', 'kashira', 'charm'].map((s) => eq[s] || '-').join('|') + '|' + (dyes.tsuka || '');
   let k = cache.get(key);
   if (k) return k;
-  const { c, S } = centred(eq, dyes);
-  const flipped = makeCanvas(S, S);
-  const fg = ctx2d(flipped);
-  fg.translate(0, S);
-  fg.scale(1, -1);
-  fg.drawImage(c, 0, 0);
+  const full = centred(eq, dyes);
+  const S = full.S;
   const size = S;
+  const flip = (c) => {
+    const flipped = makeCanvas(S, S);
+    const fg = ctx2d(flipped);
+    fg.translate(0, S);
+    fg.scale(1, -1);
+    fg.drawImage(c, 0, 0);
+    return flipped;
+  };
+  const fl = flip(full.c);
   const right = [], left = [];
   for (let i = 0; i < ANGLES; i++) {
     const a = (i / ANGLES) * Math.PI * 2;
-    right.push(rotateNN(c, a, size));
-    left.push(rotateNN(flipped, a, size));
+    right.push(rotateNN(full.c, a, size));
+    left.push(rotateNN(fl, a, size));
+  }
+  // half in the saya (sheathing) and just the hilt (sheathed): only a few
+  // angles are ever used, so each is rotated the first time it is drawn
+  const sets = {};
+  for (const [name, frac] of [['half', 0.45], ['hilt', 0]]) {
+    let src = null;
+    sets[name] = {
+      right: [], left: [],
+      get(i, facing) {
+        const list = facing < 0 ? this.left : this.right;
+        if (!list[i]) {
+          if (!src) { const c = centred(eq, dyes, frac, S / 2).c; src = { right: c, left: flip(c) }; }
+          list[i] = rotateNN(facing < 0 ? src.left : src.right, (i / ANGLES) * Math.PI * 2, size);
+        }
+        return list[i];
+      },
+    };
   }
   const blade = ITEMS[eq.blade];
-  k = { right, left, size, glow: blade && (blade.rarity === 'legendary' || blade.rarity === 'mythical') ? blade.colors.s : null, key };
+  k = { right, left, sets, size, bladeLen: full.bladeLen, glow: blade && (blade.rarity === 'legendary' || blade.rarity === 'mythical') ? blade.colors.s : null, key };
   if (cache.size > 6) cache.delete(cache.keys().next().value);
   cache.set(key, k);
   return k;
 }
 
-export function drawKatana(ctx, k, x, y, angle, facing) {
+// variant: 'full' | 'half' (blade sliding into the saya) | 'hilt' (sheathed)
+export function drawKatana(ctx, k, x, y, angle, facing, variant = 'full') {
   let i = Math.round((angle / (Math.PI * 2)) * ANGLES) % ANGLES;
   if (i < 0) i += ANGLES;
-  const img = (facing < 0 ? k.left : k.right)[i];
+  const img = variant === 'full' ? (facing < 0 ? k.left : k.right)[i] : k.sets[variant].get(i, facing);
   ctx.drawImage(img, Math.round(x - k.size / 2), Math.round(y - k.size / 2));
 }
 

@@ -1,5 +1,5 @@
 // Shared animated canvas backdrop for menu scenes (title, camp, forge).
-import { backdrop, tileSprites } from '../../gfx/tiles.js';
+import { backdrop, tileSprites, drawSky } from '../../gfx/tiles.js';
 import { disc } from '../../gfx/particles.js';
 import { quality } from '../../core/quality.js';
 import { settings } from '../../core/settings.js';
@@ -7,7 +7,7 @@ import { fruitSprite } from '../../gfx/fruitArt.js';
 
 export function drawMenuBackdrop(g, vw, vh, t, { scroll = 0.3, groundY = null } = {}) {
   const bg = backdrop();
-  g.drawImage(bg.sky, 0, 0, 1, 256, 0, 0, vw, vh);
+  drawSky(g, bg.sky, vw, vh);
   disc(g, Math.round(vw * 0.72), Math.round(vh * 0.3), 20, '#ffcf8a');
   disc(g, Math.round(vw * 0.72), Math.round(vh * 0.3), 15, '#fff0c0');
   const camX = t * scroll;

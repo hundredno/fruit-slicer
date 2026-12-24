@@ -44,7 +44,59 @@ export class Hud {
     this.lagHp = 100;
     this.goldShown = 0;
     this.comboPulse = 0;
+    this.crow = null;
   }
+  // Each hit in a combo stamps the next number across the upper screen; the
+  // fifth in a row shouts COMBO!!! and the next row (6 7 8 9 10) begins.
+  drawComboRow(g, world, vw, vh) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const n = world.combo.n;
+    const row = this.crow || (this.crow = { last: 0, born: [], shown: null, endAt: 0 });
+    if (n > row.last) for (let k = Math.max(2, row.last + 1); k <= n; k++) row.born[k] = now;
+    if (n < row.last && row.shown) row.endAt = now; // the combo dropped: fade out what was there
+    row.last = n;
+    if (n >= 2) {
+      const start = n <= 5 ? 2 : Math.floor((n - 1) / 5) * 5 + 1;
+      row.shown = { start, end: start === 2 ? 5 : start + 4, n };
+      row.endAt = 0;
+    }
+    const sh = row.shown;
+    if (!sh) return;
+    let alpha = 1;
+    if (row.endAt) {
+      alpha = 1 - (now - row.endAt) / 450;
+      if (alpha <= 0) { row.shown = null; return; }
+    }
+    const scale = vw > vh && vw >= 400 ? 3 : 2;
+    const gap = 4 * scale;
+    const words = [];
+    for (let k = sh.start; k <= sh.n; k++) words.push({ t: String(k), born: row.born[k] || now, k });
+    const done = sh.n >= sh.end;
+    if (done) words.push({ t: 'COMBO!!!', born: row.born[sh.n] || now, combo: true });
+    // lay the full row out so numbers don't shift as new ones land
+    const slots = [];
+    for (let k = sh.start; k <= sh.end; k++) slots.push(String(k));
+    slots.push('COMBO!!!');
+    const widths = slots.map((t) => font.measure(t) * scale);
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (slots.length - 1);
+    let x = Math.round((vw - total) / 2);
+    const y = Math.round(vh * 0.3); // below the banner stack
+    g.globalAlpha = Math.max(0, alpha);
+    for (let i = 0; i < words.length; i++) {
+      const wd = words[i];
+      const age = now - wd.born;
+      const pop = age < 110 ? 1 : 0;
+      const sc = scale + pop;
+      const newest = i === words.length - 1 || (done && i === words.length - 2);
+      const col = wd.combo ? (Math.floor(now / 90) % 2 ? '#ff5b5b' : '#ffcf4a') : newest ? '#ffffff' : '#ffcf4a';
+      const jx = wd.combo && age < 400 ? Math.round(Math.sin(now * 0.08) * 2) : 0;
+      const cx = x + widths[i] / 2;
+      font.draw(g, wd.t, Math.round(cx) + jx, y - (pop ? scale * 2 : 0), col, { align: 'center', scale: sc });
+      x += widths[i] + gap;
+    }
+    g.globalAlpha = 1;
+  }
+
   reset(world) {
     this.shownHp = this.lagHp = world.player.hp;
     this.goldShown = 0;
@@ -242,6 +294,9 @@ export class Hud {
     // ---- banners and title cards
     if (r.levelBanner) this.drawCard(g, vw, vh, r.levelBanner.t, r.levelBanner.text, 'SLICE A PATH THROUGH', '#ffcf4a');
     if (r.titleCard) this.drawCard(g, vw, vh, r.titleCard.t, r.titleCard.name.toUpperCase(), r.titleCard.title.toUpperCase(), '#ff5b5b');
+    // ---- the big combo count across the screen: 2 3 4 5 COMBO!!! (over the cards)
+    if (world.state === 'play') this.drawComboRow(g, world, vw, vh);
+    else this.crow = null;
     if (world.state === 'clearing') {
       const t = 300 - world.stateT;
       if (t > 40) {

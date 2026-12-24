@@ -155,7 +155,147 @@ export const CUTSCENES = {
       ['music', 'victory'],
       ['title', 'Mythical Tsuba', 'The guard awakens', '#ff3f5e', 120],
       ['say', 'swordsmith', 'Two parts awake. The blade hums now, if you listen.'],
-      ['say', 'swordsmith', 'The Frost Peaks lie beyond. That is a story for another day.'],
+      ['say', 'swordsmith', 'Two parts awake. The blade hums now, if you listen.'],
+      ['title', 'Gale Sheath', 'Key part found', '#6fd9c9', 110],
+      ['say', 'dojo', 'The Wyrm\'s sheath holds a wind of its own. Jump, then jump again on the air itself.'],
+      ['say', 'dojo', 'The cliffs west of the lake rise into the Frost Peaks. Ride the updrafts up.'],
+    ],
+  },
+  // ---------------- Act 4 ----------------
+  act4_start: {
+    steps: [
+      ['music', 'frost'],
+      ['title', 'Frost Peaks', 'Act 4', '#bfe9ff', 120],
+      ['say', 'swordsmith', 'Cold steel and colder fruit. The plums up here grow shells of ice: fire, or one heavy cut.'],
+      ['say', 'dojo', 'The wind blows in gusts up here. Lean into it, or wait for it to pass.'],
+    ],
+  },
+  rival_duel2: {
+    important: true,
+    steps: [
+      ['music', 'rival'],
+      ['say', 'rival', 'You again. Two parts awake, I hear. I have been climbing too.'],
+      ['title', 'Kage', 'Frost Stance', '#c0283a', 100],
+      ['say', 'rival', 'The ice taught me patience. Let us see what the lava taught you!'],
+    ],
+  },
+  matriarch_intro: {
+    important: true,
+    steps: [
+      ['music', 'boss'],
+      ['shake', 6, 40],
+      ['say', 'narrator', 'The snowfield cracks open. Something vast and blue rises from beneath it.'],
+      ['title', 'Frost Melon Matriarch', 'Queen of the White Peaks', '#bfe9ff', 110],
+      ['say', 'narrator', 'Her shell turns any blade. Parry her blows perfectly to crack it; when it shatters, the blizzard comes.'],
+    ],
+  },
+  act4_end: {
+    important: true,
+    steps: [
+      ['music', 'victory'],
+      ['title', 'Mythical Saya', 'The sheath awakens', '#ff3f5e', 120],
+      ['say', 'swordsmith', 'Three parts awake. I can hear it singing from here.'],
+      ['title', 'Stonebreaker', 'Key part found', '#c9a26b', 110],
+      ['say', 'dojo', 'A pommel heavy as a mountain. Rockfalls that clang off your blade will split for it now.'],
+      ['say', 'dojo', 'The rockfall below the peaks hides the road to the Storm Coast.'],
+    ],
+  },
+  // ---------------- Act 5 ----------------
+  act5_start: {
+    steps: [
+      ['music', 'storm'],
+      ['title', 'Storm Coast', 'Act 5', '#ffe95c', 120],
+      ['say', 'merchant', 'Storms every day, they say. Thunder Mangoes call it down on purpose. Mind your head!'],
+      ['say', 'dojo', 'Ropes hang from the cliffs. Grab one, swing, and let go at the top of the arc.'],
+    ],
+  },
+  oni_intro: {
+    important: true,
+    steps: [
+      ['music', 'boss'],
+      ['shake', 8, 40],
+      ['say', 'narrator', 'Thunder rolls like a drum. A horned shape beats the storm out of the sky.'],
+      ['title', 'Thunder Jackfruit Oni', 'Demon of the Storm Coast', '#ff5b3a', 110],
+      ['say', 'narrator', 'Its lightning falls in lines. One gap is always left open: find it.'],
+    ],
+  },
+  act5_end: {
+    important: true,
+    steps: [
+      ['music', 'victory'],
+      ['title', 'Mythical Kashira', 'The pommel awakens', '#ff3f5e', 120],
+      ['say', 'swordsmith', 'Four parts awake. One more, and then the charm the Rotten Heart guards.'],
+      ['title', 'Spirit Charm', 'Key part found', '#9fe8ff', 110],
+      ['say', 'dojo', 'With the Spirit Charm you will see the bridges the old spirits left, and the blight will not choke you.'],
+      ['say', 'dojo', 'South, through the fog, is the Rotten Grove. Where all of this began.'],
+    ],
+  },
+  // ---------------- Act 6 ----------------
+  act6_start: {
+    steps: [
+      ['music', 'grove'],
+      ['title', 'Rotten Grove', 'Act 6', '#9b6bd6', 120],
+      ['say', 'swordsmith', 'The blight is thickest here. Even the platforms rot under your feet.'],
+      ['say', 'dojo', 'Spirit bridges come and go with the spirits\' breath. Watch them flicker before they fade.'],
+    ],
+  },
+  rival_duel3: {
+    important: true,
+    steps: [
+      ['music', 'rival'],
+      ['say', 'rival', 'This is as far as I go without knowing which of us is stronger.'],
+      ['say', 'player', 'Then let us find out. No holding back.'],
+      ['title', 'Kage', 'Last Stand', '#c0283a', 100],
+      ['say', 'rival', 'All or nothing!'],
+    ],
+  },
+  heart_intro: {
+    important: true,
+    steps: [
+      ['music', 'heart'],
+      ['shake', 5, 60],
+      ['say', 'narrator', 'Under the oldest tree, something beats. Slow. Rotten. Enormous.'],
+      ['title', 'The Rotten Heart', 'Source of the Blight', '#ff3f6a', 120],
+      ['say', 'rival', 'I will hold the fruit back. Cut it out, {name}!'],
+      ['say', 'narrator', 'It cannot move. Everything else moves for it. Watch the ground for tendrils.'],
+    ],
+  },
+  ending: {
+    important: true,
+    steps: [
+      ['music', 'awaken'],
+      ['flash', '#ffffff', 30],
+      ['say', 'narrator', 'The heart splits like an old peach. Inside, wrapped in roots, lies a charm of red jade.'],
+      ['title', 'Mythical Charm', 'The last part', '#ff3f5e', 120],
+      ['say', 'narrator', 'Blade, guard, grip, sheath, pommel, charm. Six parts in one sword, awake at last.'],
+      ['title', 'The Mythical Blade', 'Awakened', '#ffffff', 140],
+      ['say', 'rival', 'So that is what it looks like awake. Fine. It chose well.'],
+      ['say', 'rival', 'I will walk the other road for a while. Maybe it leads somewhere too.'],
+      ['music', 'ending'],
+      ['fade', 'out', 60],
+      ['say', 'swordsmith', 'The orchard is greening again. The fruit are just fruit now: sweet, and quiet.'],
+      ['say', 'swordsmith', 'The village will sing about you, {name}. Badly, I expect. But loudly.'],
+      ['credits', [
+        'FRUIT SLICER', '',
+        'A TALE OF THE BLIGHTED ORCHARD', '', '',
+        'DESIGN, CODE AND PIXELS', 'GENERATED PIXEL BY PIXEL', '',
+        'MUSIC', 'ORIGINAL SCORE FOR', 'SHAKUHACHI, HORNS AND KOTO', '',
+        'SPECIAL THANKS', 'THE VILLAGE', 'KURO THE MERCHANT', 'THE DOJO MASTER', 'KAGE', '', '',
+        'THE BLADE SLEEPS NO MORE', '', '',
+        'THANK YOU FOR PLAYING',
+      ]],
+      ['fade', 'in', 40],
+      ['say', 'dojo', 'The road does not end, ronin. A second road opens for those who want it: New Game+.'],
+      ['say', 'dojo', 'Your gear goes with you. The fruit will be stronger, and the loot richer. Speak to me in the village.'],
+      ['call', 'ended'],
+    ],
+  },
+  ng_start: {
+    important: true,
+    steps: [
+      ['music', 'title'],
+      ['title', 'New Game+', 'The second road', '#ff3f5e', 120],
+      ['say', 'dojo', 'The orchard has forgotten you. The fruit have not forgotten your blade: they have sharpened.'],
     ],
   },
 };

@@ -29,11 +29,13 @@ function addStats(s, stats) {
 // equipped: { slot: itemDef | itemId }
 // keys: key-ability ids the player has earned (they work from the bag once
 // owned, so a gate part never has to be swapped in).
+export const MYTHIC_GROWTH = 2.5;
 export function computeStats(equipped, { keys = [] } = {}) {
   const s = {
     dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
     dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0, crystalParry: 0, flyDmg: 0, heatRes: 0, burnDmg: 0,
+    chillDmg: 0, windRes: 0, awakened: 0,
     actives: [], passives: [], sets: {}, setBonuses: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
@@ -44,9 +46,10 @@ export function computeStats(equipped, { keys = [] } = {}) {
     addStats(s, def.stats || {});
     if (def.weight) s.weight += def.weight;
     if (def.set) s.sets[def.set] = (s.sets[def.set] || 0) + 1;
-    if (def.ability && ABILITIES[def.ability]) {
-      const a = ABILITIES[def.ability];
-      (a.type === 'active' ? s.actives : s.passives).push(def.ability);
+    for (const id of [def.ability, def.ability2]) {
+      if (!id || !ABILITIES[id]) continue;
+      const list = ABILITIES[id].type === 'active' ? s.actives : s.passives;
+      if (!list.includes(id)) list.push(id);
     }
   }
   for (const k of keys) {
@@ -55,6 +58,10 @@ export function computeStats(equipped, { keys = [] } = {}) {
     const list = a.type === 'active' ? s.actives : s.passives;
     if (!list.includes(k)) list.push(k);
   }
+  // The Sleeping Mythical Blade wakes as its family gathers: +2.5 damage for
+  // every other mythical katana part worn beside it.
+  const bladeDef = typeof equipped.blade === 'string' ? ITEMS[equipped.blade] : equipped.blade;
+  if (bladeDef && bladeDef.id === 'mythic_blade') s.dmg += MYTHIC_GROWTH * Math.max(0, (s.sets.mythic || 0) - 1);
   for (const id in s.sets) {
     const set = SETS[id];
     if (!set) continue;
@@ -62,6 +69,10 @@ export function computeStats(equipped, { keys = [] } = {}) {
       if (s.sets[id] >= b.n) {
         addStats(s, b.stats);
         s.setBonuses.push({ set: id, n: b.n, desc: b.desc });
+        if (b.ability && ABILITIES[b.ability]) {
+          const list = ABILITIES[b.ability].type === 'active' ? s.actives : s.passives;
+          if (!list.includes(b.ability)) list.push(b.ability);
+        }
       }
     }
   }
@@ -74,6 +85,9 @@ export function computeStats(equipped, { keys = [] } = {}) {
     s.kbRes += 0.5;
   }
   if (s.passives.includes('ironShod')) s.kbRes = 1;
+  if (s.passives.includes('ironShod')) s.windRes = Math.max(s.windRes, 0.6);
+  if (s.passives.includes('heartCharm')) s.res.blight = 1;
+  if (s.passives.includes('dragonScale')) s.res.fire += 0.3;
   // derived values used by the simulation
   s.damage = Math.max(1, s.dmg) * (1 + s.dmgPct);
   s.reachPx = 14 + Math.max(10, s.reach);
@@ -88,7 +102,8 @@ export function computeStats(equipped, { keys = [] } = {}) {
   s.kbResist = clamp(s.kbRes, 0, 1);
   s.contactDR = Math.min(0.5, s.contact);
   s.dashMult = 1 + s.dash;
-  for (const r of RES_KEYS) s.res[r] = Math.min(0.75, s.res[r]);
+  for (const r of RES_KEYS) s.res[r] = Math.min(r === 'blight' && s.passives.includes('heartCharm') ? 1 : 0.75, s.res[r]);
+  s.windRes = Math.min(0.8, s.windRes + (s.weightClass === 'heavy' ? 0.3 : 0));
   s.noFlinch = s.weightClass === 'heavy';
   return s;
 }

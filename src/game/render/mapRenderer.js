@@ -1,7 +1,7 @@
 // World map renderer: ground baked lazily in 256px chunks (LRU), trees,
 // rocks, buildings, nodes and sprites drawn y-sorted per tile row so the
 // samurai walks behind canopies (3/4 view).
-import { MT, MTS } from '../../data/worldmap.js';
+import { MT, MTS, crossing } from '../../data/worldmap.js';
 import { PixelBuf, makeCanvas, ctx2d } from '../../gfx/canvas.js';
 import { font } from '../../gfx/font.js';
 import { npcSprite } from '../../gfx/npcArt.js';
@@ -34,6 +34,18 @@ const GROUND = {
   [MT.BUILDING]: ['#b8b0a0', '#a8a090', '#c8c0b0'],
   [MT.FENCE]: ['#5fae3a', '#559f33', '#6fbe48'],
   [MT.SAND]: ['#e8d8a0', '#d8c890', '#f0e0b0'],
+  [MT.SNOW]: ['#e8f0f8', '#d8e4f0', '#ffffff'],
+  [MT.SNOWROAD]: ['#a8b8c8', '#98a8b8', '#b8c8d8'],
+  [MT.PINE]: ['#c8d8e8', '#b8c8d8', '#d8e4f0'],
+  [MT.CLIFF]: ['#6a7890', '#5a687e', '#7a88a0'],
+  [MT.SHORE]: ['#c8b888', '#b8a878', '#d8c898'],
+  [MT.STORMROAD]: ['#8a8478', '#7a7468', '#9a9488'],
+  [MT.RUBBLE]: ['#5a5048', '#4e4640', '#6a6058'],
+  [MT.GROVE]: ['#4a4a3a', '#42422f', '#565644'],
+  [MT.GROVEROAD]: ['#6a5a5a', '#5e4e4e', '#766666'],
+  [MT.DEADTREE]: ['#3a2e3a', '#342834', '#443644'],
+  [MT.FOG]: ['#4a3a5a', '#54446a', '#3e3050'],
+  [MT.SPIRITTREE]: ['#3a2e3a', '#342834', '#443644'],
 };
 
 function treeSprite(v, palette) {
@@ -63,11 +75,52 @@ function basaltSprite(v) {
   return pb.toCanvas();
 }
 
+// A snow-laden pine.
+function pineSprite(v) {
+  const pb = new PixelBuf(18, 28);
+  pb.rect(8, 21, 3, 6, '#4a3020');
+  for (let k = 0; k < 3; k++) {
+    const y0 = 2 + k * 6, hw = 3 + k * 2 + (v % 2);
+    for (let y = 0; y < 8; y++) {
+      const w2 = Math.round((y / 7) * hw);
+      pb.rect(9 - w2, y0 + y, w2 * 2 + 1, 1, y < 2 ? '#ffffff' : y % 3 === 0 ? '#2e5a4a' : '#3a6a56');
+    }
+  }
+  pb.outline(OUT);
+  return pb.toCanvas();
+}
+// A gnarled dead tree for the grove.
+function deadTreeSprite(v) {
+  const pb = new PixelBuf(20, 28);
+  pb.rect(8, 10, 4, 17, '#3a2a2a');
+  pb.rect(8, 10, 1, 17, '#5a4040');
+  for (const [x0, y0, x1, y1] of [[10, 12, 3, 4 + v], [10, 10, 17, 3], [10, 16, 16, 11], [9, 18, 4, 13]]) pb.line(x0, y0, x1, y1, '#3a2a2a');
+  if (v === 1) for (let k = 0; k < 3; k++) pb.set(4 + k * 6, 3 + k * 2, '#9b6bd6');
+  pb.outline(OUT);
+  return pb.toCanvas();
+}
+// A boulder heap (the rockfall gate) and a cliff face (the cliffs gate).
+function rubbleSprite(v) {
+  const pb = new PixelBuf(18, 18);
+  for (let k = 0; k < 3; k++) pb.ellipse(4 + ((k * 5 + v * 3) % 10), 8 + ((k * 3) % 6), 4 + (k % 2), 3.5, (x, y, dx, dy) => (dy < -0.3 ? '#9a8e7e' : dx > 0.4 ? '#3a322c' : '#6e6258'));
+  pb.outline(OUT);
+  return pb.toCanvas();
+}
+function cliffSprite(v) {
+  const pb = new PixelBuf(16, 22);
+  pb.rect(0, 2, 16, 20, '#5a687e');
+  pb.rect(0, 2, 16, 3, '#ffffff');
+  pb.rect(0, 5, 16, 1, '#a8b8cc');
+  for (let k = 0; k < 4; k++) pb.rect(1 + ((k * 5 + v * 3) % 14), 7 + k * 4, 2, 3, '#3e4a5e');
+  pb.outline(OUT);
+  return pb.toCanvas();
+}
+
 function nodeIcon(state, act) {
   const pb = new PixelBuf(18, 18);
   const c = state === 'done' ? '#c0283a' : state === 'next' ? '#ff5b3a' : '#5a5560';
   const k = state === 'done' ? '#1a0f14' : state === 'next' ? '#3a1414' : '#3a3540';
-  pb.ellipse(9, 14, 8, 3, act === 2 ? '#3a4258' : act === 3 ? '#2e2428' : '#8a8070');
+  pb.ellipse(9, 14, 8, 3, { 2: '#3a4258', 3: '#2e2428', 4: '#a8b8c8', 5: '#7a7468', 6: '#3a2e3a' }[act] || '#8a8070');
   // torii gate
   pb.rect(2, 3, 14, 2, c);
   pb.rect(1, 2, 16, 1, k);
@@ -79,7 +132,7 @@ function nodeIcon(state, act) {
 }
 
 function chestIcon(tier, open) {
-  const C = { wood: ['#9a6a44', '#6b4428'], iron: ['#6b6f78', '#3a3e47'], gold: ['#f2c230', '#a87a10'] }[tier];
+  const C = { wood: ['#9a6a44', '#6b4428'], iron: ['#6b6f78', '#3a3e47'], gold: ['#f2c230', '#a87a10'], spirit: ['#bfefff', '#5a8ab0'] }[tier];
   const pb = new PixelBuf(12, 10);
   pb.rect(1, 3, 10, 7, C[0]);
   pb.rect(1, open ? 0 : 3, 10, open ? 2 : 3, open ? C[1] : C[0]);
@@ -148,6 +201,12 @@ export class MapRenderer {
     this.trees = [0, 1, 2].map((v) => treeSprite(v, ['#2f5a2f', '#3f7f3a', '#6fbe48']));
     this.rocks = [0, 1, 2].map((v) => rockSprite(v, '#4e5872'));
     this.basalt = [0, 1].map(basaltSprite);
+    this.pines = [0, 1].map(pineSprite);
+    this.dead = [0, 1].map(deadTreeSprite);
+    this.rubble = [0, 1].map(rubbleSprite);
+    this.cliff = [0, 1].map(cliffSprite);
+    this.spiritSight = false; // set by the map scene: the Spirit Charm reveals hidden paths
+    this.keys = {}; // gale / stone / spirit owned: the gate crossings show it
     this.thicket = [0, 1].map(thicketSprite);
     this.nodeImg = {};
     this.chestImg = {};
@@ -184,7 +243,9 @@ export class MapRenderer {
       for (let tx = tx0; tx < tx0 + CH / MTS; tx++) {
         if (tx >= m.w || ty >= m.h) continue;
         const t = m.tiles[ty * m.w + tx];
-        const pal = GROUND[t] || GROUND[MT.GRASS];
+        // spirit trees sit on the ground of the blockers around them
+        const gt = t === MT.SPIRITTREE ? (ty < 78 ? MT.PINE : ty < 105 ? MT.ROCK : MT.DEADTREE) : t;
+        const pal = GROUND[gt] || GROUND[MT.GRASS];
         const px = (tx - tx0) * MTS, py = (ty - ty0) * MTS;
         g.fillStyle = pal[0];
         g.fillRect(px, py, MTS, MTS);
@@ -244,6 +305,9 @@ export class MapRenderer {
       if (t === MT.LAVA && (tx * 3 + ty * 5 + (this.time >> 3)) % 7 === 0) {
         g.fillStyle = '#ffe28a';
         g.fillRect(tx * MTS - cam.x + 5, ty * MTS - cam.y + 7, 4, 2);
+      } else if (t === MT.FOG && (tx * 5 + ty * 3 + (this.time >> 4)) % 5 === 0) {
+        g.fillStyle = '#9b6bd6';
+        g.fillRect(tx * MTS - cam.x + ((tx * 7 + (this.time >> 2)) % 12), ty * MTS - cam.y + ((ty * 5 + (this.time >> 3)) % 12), 3, 2);
       }
     }
     // y-sorted rows: static props then dynamic sprites
@@ -259,15 +323,59 @@ export class MapRenderer {
           const v = Math.floor(hash(tx, ty) * 3);
           g.drawImage(this.trees[v], x - 2, y - 10);
         } else if (t === MT.ROCK) {
-          if (ty * MTS > 51 * MTS) g.drawImage(this.basalt[(tx + ty) % 2], x, y - 4);
+          if (ty > 51 && ty < 78 && tx >= 86) g.drawImage(this.basalt[(tx + ty) % 2], x, y - 4);
           else g.drawImage(this.rocks[Math.floor(hash(tx, ty) * 2)], x - 1, y - 2);
         } else if (t === MT.CRYSTAL) {
           g.drawImage(this.rocks[2], x - 1, y - 2);
+        } else if (t === MT.PINE) {
+          g.drawImage(this.pines[Math.floor(hash(tx, ty) * 2)], x - 1, y - 12);
+        } else if (t === MT.DEADTREE || t === MT.SPIRITTREE) {
+          // spirit trees look like their neighbours; Spirit Sight makes them shimmer
+          const ghost = t === MT.SPIRITTREE && this.spiritSight;
+          const img = ty < 78 ? this.pines[Math.floor(hash(tx, ty) * 2)] : ty < 105 ? this.rocks[Math.floor(hash(tx, ty) * 2)] : this.dead[Math.floor(hash(tx, ty) * 2)];
+          if (ghost) g.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 0.1 + tx);
+          g.drawImage(img, x - 2, y - (ty < 78 ? 12 : ty < 105 ? 2 : 12));
+          if (ghost) {
+            g.globalAlpha = 1;
+            if ((this.time + tx * 7) % 30 < 2) { g.fillStyle = '#e8fbff'; g.fillRect(x + 7, y + 4, 2, 2); }
+          }
+        } else if (t === MT.CLIFF) {
+          if (crossing(t, tx, ty)) this.drawUpdraft(g, x, y, tx);
+          else g.drawImage(this.cliff[(tx + ty) % 2], x, y - 6);
+        } else if (t === MT.RUBBLE) {
+          if (crossing(t, tx, ty) && this.keys.stone) this.drawGravel(g, x, y, tx, ty);
+          else g.drawImage(this.rubble[Math.floor(hash(tx, ty) * 2)], x - 1, y - 2);
+          if (crossing(t, tx, ty) && !this.keys.stone && (this.time + tx * 9) % 90 < 45) { g.fillStyle = '#ffcf4a'; g.fillRect(x + 7, y + 3, 1, 5); }
+        } else if (t === MT.FOG && crossing(t, tx, ty) && this.keys.spirit) {
+          // spirit lanterns mark the way through
+          if (ty % 2 === 0 && tx % 2 === 1) {
+            g.fillStyle = '#3a2a3a';
+            g.fillRect(x + 7, y + 4, 2, 10);
+            g.fillStyle = (this.time >> 4) % 2 ? '#bfefff' : '#e8fbff';
+            g.fillRect(x + 6, y + 1, 4, 4);
+          }
+          g.fillStyle = 'rgba(191,239,255,0.25)';
+          g.fillRect(x, y, MTS, MTS);
         }
       }
       while (si < sprites.length && sprites[si].y <= rowBase + 8) sprites[si++].draw(g, cam);
     }
     while (si < sprites.length) sprites[si++].draw(g, cam);
+  }
+
+  // the cliff crossing: a wind channel whose gusts streak upward
+  drawUpdraft(g, x, y, tx) {
+    g.fillStyle = '#7a88a0';
+    g.fillRect(x, y, MTS, MTS);
+    g.fillStyle = '#e8f4ff';
+    for (let k = 0; k < 3; k++) {
+      const yy = (MTS - ((this.time + k * 11 + tx * 5) % (MTS + 6))) | 0;
+      g.fillRect(x + 2 + k * 5, y + yy, 1, 4);
+    }
+  }
+  drawGravel(g, x, y, tx, ty) {
+    g.fillStyle = '#7a6e62';
+    for (let k = 0; k < 4; k++) g.fillRect(x + Math.floor(hash(tx + k, ty) * 13), y + 4 + Math.floor(hash(tx, ty + k) * 10), 3, 2);
   }
 
   drawThicket(g, cam, x, y, k = 1) {

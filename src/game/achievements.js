@@ -59,6 +59,23 @@ export const ACHIEVEMENTS = [
   { id: 'dojo_25', name: 'Dojo Master', desc: 'Survive 25 waves in the Dojo Trials.', test: (s) => (s.dojo && s.dojo.best) >= 25 },
   { id: 'hard', name: 'The Hard Road', desc: 'Clear a level on Hard.', test: (s, c) => c && c.outcome === 'clear' && s.difficulty === 'hard' },
   { id: 'time_1h', name: 'Dedicated', desc: 'Play for an hour.', test: (s) => s.stats.playTime >= 3600 },
+  // Acts 4-6, the ending and New Game+
+  { id: 'clear_act4', name: 'Thaw', desc: 'Defeat the Frost Matriarch.', test: (s) => cleared(s, '4-10') },
+  { id: 'clear_act5', name: 'Eye of the Storm', desc: 'Defeat the Thunder Oni.', test: (s) => cleared(s, '5-10') },
+  { id: 'rival_duel2', name: 'Cold Steel', desc: 'Win the duel with Kage on the Frost Peaks.', test: (s) => cleared(s, '4-5') },
+  { id: 'rival_duel3', name: 'Brothers in Steel', desc: 'Win the last duel with Kage.', test: (s) => cleared(s, '6-5') },
+  { id: 'ending', name: 'Heart of the Orchard', desc: 'Cut the Rotten Heart and see the ending.', test: (s) => !!s.flags.ended },
+  { id: 'key_gale', name: 'Ride the Wind', desc: 'Earn the Gale Sheath.', test: (s) => owns(s, (d) => d.id === 'gale_sheath') },
+  { id: 'key_stone', name: 'Rockbreaker', desc: 'Earn the Stonebreaker Pommel.', test: (s) => owns(s, (d) => d.id === 'stonebreaker') },
+  { id: 'key_spirit', name: 'Spirit Sight', desc: 'Earn the Spirit Charm.', test: (s) => owns(s, (d) => d.id === 'spirit_charm') },
+  { id: 'awakened', name: 'A Thousand Cuts', desc: 'Own all six Mythical katana parts and wake the blade.', test: (s) => ['mythic_blade', 'mythic_tsuba', 'mythic_tsuka', 'mythic_saya', 'mythic_kashira', 'mythic_charm'].every((id) => owns(s, (d) => d.id === id)) },
+  { id: 'spirit_chest', name: 'What the Spirits Hide', desc: 'Open a spirit chest on the map.', test: (s) => Object.keys(s.chests || {}).some((k) => k.startsWith('sp_')) },
+  { id: 'secret_armour', name: 'Hidden Arsenal', desc: 'Own a piece of secret mythical armour.', test: (s) => owns(s, (d) => d.secret) },
+  { id: 'secret_armour_all', name: 'Legend Clad', desc: 'Own all four pieces of secret mythical armour.', test: (s) => ['sun_kabuto', 'dragon_do', 'phantom_hakama', 'cloud_geta'].every((id) => owns(s, (d) => d.id === id)) },
+  { id: 'pedia_act456', name: 'Far Wanderer', desc: 'Record every Act 4, 5 and 6 fruit in the Fruitpedia.', test: (s) => Object.keys(FRUITS).filter((k) => FRUITS[k].act >= 4 && !FRUITS[k].captain && FRUITS[k].pedia !== false).every((k) => s.pedia && s.pedia[k]) },
+  { id: 'dojo_50', name: 'Dojo Legend', desc: 'Survive 50 waves in the Dojo Trials.', test: (s) => (s.dojo && s.dojo.best) >= 50 },
+  { id: 'ng_1', name: 'The Second Road', desc: 'Begin New Game+.', test: (s) => (s.ng || 0) >= 1 },
+  { id: 'ng_end', name: 'Twice Told', desc: 'See the ending in New Game+.', test: (s) => !!(s.flags.ended1 || s.flags.ended2 || s.flags.ended3) },
 ];
 
 export const achievements = {

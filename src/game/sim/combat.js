@@ -3,7 +3,22 @@
 import { slashEnvironment } from './hazards.js';
 
 export const ARC_HALF = [1.2, 1.2, 1.45];
-export const COMBO_MULT = [1, 1.1, 1.5];
+// Three-Cut string: slash, slash, slash = vertical cut, horizontal cut, stab.
+export const CUT_MOVES = ['vertical', 'horizontal', 'stab'];
+export const COMBO_MULT = [1, 1.15, 1.7];
+// Cutting combos: the harder the input, the harder the hit.
+export const MOVES = {
+  sweep: { name: 'Low Sweep', mult: 1.2 },
+  slam: { name: 'Back-flip Slam', mult: 1.6 },
+  stab: { name: 'Three-Cut', mult: 1.7, clean: 2.2 },
+};
+export const STAB_HALF = 0.4; // the stab is a narrow thrust...
+export const STAB_REACH = 1.35; // ...that reaches further
+export const QUICK_DRAW_MULT = 1.3; // a slash straight out of the saya
+export const SWEEP_KNOCK = 36, SWEEP_DIZZY = 120, SWEEP_DIZZY_BOSS = 36;
+// After a knockdown a fruit keeps its feet for a while (no stun-locking):
+// frames after the dizzy ends before it can be knocked down again.
+export const KNOCK_IMMUNE = 60, KNOCK_IMMUNE_BOSS = 240;
 export const PERFECT_PARRY_FRAMES = 5;
 
 export const wrapAngle = (a) => {
@@ -48,7 +63,8 @@ function segDist(px, py, s) {
   return Math.hypot(px - qx, py - qy);
 }
 
-export function startSlash(world, p, f) {
+// move: null for the slash string, or 'sweep' (down -> slash on the ground).
+export function startSlash(world, p, f, move = null) {
   const st = world.stats;
   const { x: sx, y: sy } = shoulder(p);
   let angle;
@@ -81,17 +97,71 @@ export function startSlash(world, p, f) {
       assisted = true;
     }
   }
-  const comboOk = world.frame - p.lastSlashEnd <= 20;
-  p.comboStep = comboOk ? (p.comboStep + 1) % 3 : 0;
-  const dur = Math.max(8, Math.round((p.comboStep === 2 ? 18 : 15) / st.aspdMult));
-  const draw = world.frame - p.lastSlashFrame > 90;
+  // Quick draw: slashing with the sword in its saya draws and cuts in one motion.
+  const quick = p.sheath === 'in';
+  p.sheath = 'out';
+  p.idleT = 0;
+  if (move === 'sweep') {
+    // a crouching cut along the ground, in front
+    angle = p.facing > 0 ? 0.15 : Math.PI - 0.15;
+    swipe = null;
+    p.comboStep = 0;
+    p.string = [false, false, false];
+  } else {
+    const comboOk = world.frame - p.lastSlashEnd <= 20 && p.lastMove !== 'sweep';
+    p.comboStep = comboOk ? (p.comboStep + 1) % 3 : 0;
+    if (p.comboStep === 0) p.string = [false, false, false];
+  }
+  const kind = move || (swipe ? 'swipe' : CUT_MOVES[p.comboStep]);
+  let dur = Math.max(8, Math.round((kind === 'stab' ? 17 : kind === 'sweep' ? 18 : 15) / st.aspdMult));
+  if (quick) dur = Math.max(7, dur - 3);
+  const draw = quick || world.frame - p.lastSlashFrame > 90;
   p.lastSlashFrame = world.frame;
-  p.slash = { id: ++world.slashSeq, angle, step: p.comboStep, t: 0, dur, hit: new Set(), swipe, kills: 0, draw, assisted, dir: p.comboStep === 1 ? -1 : 1 };
+  p.lastMove = kind;
+  p.slash = { id: ++world.slashSeq, angle, step: p.comboStep, move: kind, t: 0, dur, hit: new Set(), swipe, kills: 0, draw, quick, assisted, dir: p.comboStep === 1 ? -1 : 1 };
   p.slashCd = dur - 4;
   const c = Math.cos(angle);
   if (c > 0.2) p.facing = 1;
   else if (c < -0.2) p.facing = -1;
-  world.emit('slash', { x: sx, y: sy, angle, step: p.comboStep, swipe, draw, reach: st.reachPx, sweep: p.slash.dir });
+  world.emit('slash', { x: sx, y: sy, angle, step: p.comboStep, move: kind, swipe, draw, quick, reach: st.reachPx, sweep: p.slash.dir });
+}
+
+// Does a slash of this move touch fruit f? Returns the cut geometry or null.
+function moveHits(s, p, f, sx, sy, reach) {
+  const cx = f.x, cy = f.y - f.r;
+  const dx = cx - sx, dy = cy - sy;
+  const dist = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  if (s.swipe) {
+    const d = segDist(cx, cy, s.swipe);
+    if (d > f.r + 3) return null;
+    const cutAngle = Math.atan2(s.swipe.y1 - s.swipe.y0, s.swipe.x1 - s.swipe.x0);
+    const nx = -Math.sin(cutAngle), ny = Math.cos(cutAngle);
+    const offset = (cx - s.swipe.x0) * nx + (cy - s.swipe.y0) * ny;
+    return { cutAngle, offset, perfect: Math.abs(offset) < f.r * 0.25, ang };
+  }
+  if (s.move === 'sweep') {
+    // ankle height, in front: fruit standing on (about) our floor
+    const ahead = (f.x - p.x) * p.facing;
+    if (f.flying && f.y < p.y - 18) return null;
+    if (Math.abs(f.y - p.y) > 14 || ahead < -10 || ahead > reach + f.r + 6) return null;
+    return { cutAngle: 0.08, offset: 0, perfect: false, ang: p.facing > 0 ? 0 : Math.PI };
+  }
+  if (s.move === 'stab') {
+    const diff = wrapAngle(ang - s.angle);
+    if (dist - f.r > reach * STAB_REACH) return null;
+    if (dist > f.r + 6 && Math.abs(diff) > STAB_HALF + Math.asin(Math.min(1, f.r / Math.max(1, dist)))) return null;
+    return { cutAngle: s.angle + Math.PI / 2, offset: Math.max(-f.r * 0.8, Math.min(f.r * 0.8, Math.sin(diff) * dist)), perfect: !s.assisted && Math.abs(diff) < 0.09 && dist >= reach * 0.7, ang };
+  }
+  if (dist - f.r > reach) return null;
+  const diff = wrapAngle(ang - s.angle);
+  const allowed = ARC_HALF[s.step] + Math.asin(Math.min(1, f.r / Math.max(1, dist)));
+  if (dist > f.r + 6 && Math.abs(diff) > allowed) return null;
+  // the vertical cut splits fruit top to bottom, the horizontal one across
+  const cutAngle = s.move === 'horizontal' ? s.angle : ang + Math.PI / 2;
+  const offset = Math.max(-f.r * 0.8, Math.min(f.r * 0.8, Math.sin(diff) * dist));
+  // Perfect Cut: precise aim with the tip of the blade (spacing + aim).
+  return { cutAngle, offset, perfect: !s.assisted && Math.abs(diff) < 0.09 && dist >= reach * 0.6, ang };
 }
 
 export function updateSlash(world, p) {
@@ -105,34 +175,11 @@ export function updateSlash(world, p) {
     const reach = st.reachPx;
     for (const f of world.fruits) {
       if (f.dead || s.hit.has(f.id)) continue;
-      const cx = f.x, cy = f.y - f.r;
-      const dx = cx - sx, dy = cy - sy;
-      const dist = Math.hypot(dx, dy);
-      let hit = false, cutAngle, offset, perfect;
-      const ang = Math.atan2(dy, dx);
-      if (s.swipe) {
-        const d = segDist(cx, cy, s.swipe);
-        if (d <= f.r + 3) {
-          hit = true;
-          cutAngle = Math.atan2(s.swipe.y1 - s.swipe.y0, s.swipe.x1 - s.swipe.x0);
-          const nx = -Math.sin(cutAngle), ny = Math.cos(cutAngle);
-          offset = (cx - s.swipe.x0) * nx + (cy - s.swipe.y0) * ny;
-          perfect = Math.abs(offset) < f.r * 0.25;
-        }
-      } else if (dist - f.r <= reach) {
-        const diff = wrapAngle(ang - s.angle);
-        const allowed = ARC_HALF[s.step] + Math.asin(Math.min(1, f.r / Math.max(1, dist)));
-        if (dist <= f.r + 6 || Math.abs(diff) <= allowed) {
-          hit = true;
-          cutAngle = ang + Math.PI / 2;
-          offset = Math.max(-f.r * 0.8, Math.min(f.r * 0.8, Math.sin(diff) * dist));
-          // Perfect Cut: precise aim with the tip of the blade (spacing + aim).
-          perfect = !s.assisted && Math.abs(diff) < 0.09 && dist >= reach * 0.6;
-        }
-      }
-      if (!hit) continue;
+      const h = moveHits(s, p, f, sx, sy, reach);
+      if (!h) continue;
       s.hit.add(f.id);
-      slashHit(world, p, f, s, { cutAngle, offset, perfect, kbAngle: ang });
+      if (p.string && s.step < 3 && !s.swipe && s.move !== 'sweep') p.string[s.step] = true;
+      slashHit(world, p, f, s, { cutAngle: h.cutAngle, offset: h.offset, perfect: h.perfect, kbAngle: h.ang });
     }
     // Slashing also knocks enemy spikes and seeds out of the air.
     for (const pr of world.projectiles) {
@@ -179,10 +226,22 @@ function slashHit(world, p, f, s, hit) {
     world.hitstop(2);
     return;
   }
-  let dmg = st.damage * COMBO_MULT[s.step];
+  let dmg = st.damage;
+  if (s.move === 'sweep') dmg *= MOVES.sweep.mult;
+  else if (s.move === 'stab') {
+    // Three-Cut: the stab hits hardest when both earlier cuts landed
+    const clean = p.string && p.string[0] && p.string[1];
+    dmg *= clean ? MOVES.stab.clean : MOVES.stab.mult;
+    if (clean && !s.cleanShown) {
+      s.cleanShown = true;
+      world.emit('move', { id: 'threeCut', x: f.x, y: f.y - f.r - 12 });
+    }
+  } else dmg *= COMBO_MULT[s.step];
+  if (s.quick) dmg *= QUICK_DRAW_MULT;
   if (s.draw) dmg *= 1 + st.draw;
   if (st.lowHpDmg && p.hp < p.maxHp / 2) dmg *= 1 + st.lowHpDmg;
-  const crit = hit.perfect || world.rng.chance(st.critChance);
+  const grip = st.passives.includes('spiritGrip') && ++world.player.gripN % 5 === 0;
+  const crit = hit.perfect || grip || world.rng.chance(st.critChance);
   if (crit) dmg *= 1.5;
   if (hit.perfect) world.run.perfectCuts++;
   // Sleeping Edge (Mythical Blade): perfect cuts hit harder and mend you
@@ -199,8 +258,23 @@ function slashHit(world, p, f, s, hit) {
   world.damageFruit(f, dmg, {
     el: st.el, crit, perfect: hit.perfect, draw: s.draw,
     cut: { angle: hit.cutAngle, offset: hit.offset },
-    kb: { angle: hit.kbAngle, power: (s.step === 2 ? 2.8 : 1.5) * st.kbMult },
+    kb: { angle: hit.kbAngle, power: (s.move === 'stab' ? 3 : s.move === 'sweep' ? 0.6 : 1.5) * st.kbMult },
     slash: s,
   });
-  world.hitstop(crit || s.step === 2 ? 3 : 2);
+  // Low Sweep: knocked off their feet and seeing stars
+  if (s.move === 'sweep' && !f.dead) knockDown(world, f);
+  world.hitstop(crit || s.move === 'stab' ? 3 : 2);
+}
+
+export function knockDown(world, f, dizzy = f.boss ? SWEEP_DIZZY_BOSS : SWEEP_DIZZY, knock = SWEEP_KNOCK) {
+  if (world.frame < (f.knockImmune || 0)) return false;
+  f.knockImmune = world.frame + dizzy + (f.boss ? KNOCK_IMMUNE_BOSS : KNOCK_IMMUNE);
+  f.stun = Math.max(f.stun, dizzy);
+  f.dizzyT = Math.max(f.dizzyT || 0, dizzy);
+  if (!f.boss) {
+    f.knockT = knock;
+    f.attacking = false;
+  }
+  world.emit('knockdown', { id: f.id, x: f.x, y: f.y - f.r, boss: !!f.boss });
+  return true;
 }

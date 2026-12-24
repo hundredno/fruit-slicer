@@ -1,0 +1,1 @@
+start implementing m6 and m7 make the retro pixelised feel more promminent. make back ground music more japan styled and wind and brass based, include soundtracks in the style of lord of the rings and the hobbit music.

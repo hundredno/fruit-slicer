@@ -11,5 +11,9 @@ export const DYES = {
   ember: { name: 'Ember', color: '#e2682a' },
   forest: { name: 'Forest', color: '#3f6b3a' },
   ash: { name: 'Ash', color: '#8a8f99' },
+  // New Game+ only
+  moonlit: { name: 'Moonlit Silver', color: '#c8d4ff', ng: true },
 };
-export const DYE_IDS = Object.keys(DYES);
+// dyes that drop and sell normally (the NG+ dye only drops in New Game+)
+export const DYE_IDS = Object.keys(DYES).filter((k) => !DYES[k].ng);
+export const NG_DYE = 'moonlit';

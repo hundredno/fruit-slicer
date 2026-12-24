@@ -1,22 +1,33 @@
 // The simulation: one World per level attempt. Pure logic (no DOM), fixed
 // 60 Hz steps, seeded RNG. Emits events for the renderer and audio.
 import { bossIntercept } from './boss23.js';
-import { Level, TS, T } from './level.js';
+import { Level, TS, T, spiritState, isSolidTile } from './level.js';
 import { createPlayer, updatePlayerMovement, P } from './player.js';
 import { createFruit, updateFruit, resetFruitIds } from './fruit.js';
-import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle } from './combat.js';
+import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown } from './combat.js';
 import { useAbility, tickAbilities } from './abilities.js';
 import { crackPlate } from './boss.js';
 import { damageTaken } from './equipment.js';
 import { rollItem, rollDye } from './loot.js';
+import { RARITIES } from '../../data/rarity.js';
+import { NG_DYE } from '../../data/dyes.js';
 import { Camera } from './camera.js';
 import { Rng } from '../../core/rng.js';
 import { elementFactor } from '../../data/elements.js';
 import { ITEMS } from '../../data/items.js';
-import { FRUITS } from '../../data/fruits.js';
+import { FRUITS, ACT_DMG_SCALE } from '../../data/fruits.js';
 import { FOOD, BUFFS, ORB_IDS } from '../../data/food.js';
 import { bodyOverlapsSolid } from './physics.js';
 import { updateHazards, initHazards, inWater } from './hazards.js';
+import { pool as poolAt } from './fruitCore.js';
+
+// Projectiles a parry can't send back: ground waves, flames, pools, strikes.
+const NO_REFLECT = new Set(['shockwave', 'flame', 'pool', 'bolt', 'tendril', 'blightwave']);
+
+// Sheathing timings (frames): stand still this long, then the sheathing motion.
+export const SHEATH_AFTER = 45, SHEATH_FRAMES = 22;
+// Back-flip Slam: slash this soon after a jump (a quick, deliberate follow-up).
+export const SLAM_WINDOW = 14;
 
 export const DIFFICULTY = {
   easy: { id: 'easy', name: 'Easy', fruitHp: 0.8, fruitSpeed: 0.95, dmgTaken: 0.6, lanterns: 5, smart: false, desc: 'Fruit hit softer and have less health. 5 lanterns.' },
@@ -30,15 +41,26 @@ const CHEST_LOOT = {
   gold: { gold: [50, 80], item: 1, minRarity: 'epic', food: ['dragon_roll', 'ramen'], foodChance: 0.3, dye: 0.5 },
 };
 
+// New Game+ tuning: elite chance, fruit HP, damage taken, extra rarity roll.
+const NG_MODS = ['swift', 'armoured', 'spiked', 'regen', 'golden', 'shielded'];
+export function ngTuning(ng = 0) {
+  const n = Math.min(4, Math.max(0, ng | 0));
+  return { elite: n ? Math.min(0.6, 0.25 + 0.1 * n) : 0, hp: 1 + 0.3 * n, dmg: 1 + 0.15 * n, extraRoll: n > 0 };
+}
+
 export class World {
   constructor({
     levelData, stats, name = 'RONIN', seed = 1, difficulty = 'normal', viewW = 480, viewH = 270, bars = 1, bossRewards = [],
-    aimAssist = false, food = {}, quick = [], foundSecrets = [], keyParts = [],
+    aimAssist = false, food = {}, quick = [], foundSecrets = [], keyParts = [], ng = 0,
   }) {
     resetFruitIds();
     this.level = new Level(levelData);
     this.rng = new Rng(seed);
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.normal;
+    this.ng = ng;
+    this.ngT = ngTuning(ng);
+    this.actDmg = ACT_DMG_SCALE[(levelData.meta && levelData.meta.act) || 1] || 1;
+    if (ng) this.diff = { ...this.diff, fruitHp: this.diff.fruitHp * this.ngT.hp, dmgTaken: this.diff.dmgTaken * this.ngT.dmg };
     this.frame = 0;
     this.events = [];
     this.fruits = [];
@@ -53,7 +75,8 @@ export class World {
     this.slowmoScale = 1;
     this.slashSeq = 0;
     this.combo = { n: 0, t: 0 };
-    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null };
+    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null, drum: null, blades: null, timestop: null, awakened: 0 };
+    this.blizzard = 0;
     this.state = 'play'; // play | clearing | cleared | dead | escaping | escaped
     this.stateT = 0;
     this.lanterns = this.diff.lanterns;
@@ -86,7 +109,10 @@ export class World {
       const x = s.x * TS + 8, y = (s.y + 1) * TS;
       const def = FRUITS[s.type];
       if (def) {
-        const opts = { mods: s.mods, glowing: s.glowing };
+        let mods = s.mods;
+        // New Game+: regular fruit gain elite modifiers
+        if (this.ngT.elite && !def.boss && !def.captain && !def.npc && !(mods && mods.length) && this.rng.chance(this.ngT.elite)) mods = [this.rng.pick(NG_MODS)];
+        const opts = { mods, glowing: s.glowing };
         const f = this.addFruit(s.type, x, y, opts);
         if (def.pair) {
           const g = this.addFruit(s.type, x + 12, y, { mods: s.mods });
@@ -127,7 +153,7 @@ export class World {
   }
 
   emit(type, data = {}) {
-    this.events.push({ type, f: this.frame, ...data });
+    this.events.push({ ...data, type, f: this.frame });
     if (this.events.length > 600) this.events.splice(0, this.events.length - 600);
   }
   drainEvents() {
@@ -153,6 +179,15 @@ export class World {
     if (f && f.aim) return Math.atan2(f.aim.y - sy, f.aim.x - sx);
     if (f && f.aimAngle != null) return f.aimAngle;
     return p.facing > 0 ? 0 : Math.PI;
+  }
+
+  // A gear drop; New Game+ rolls twice and keeps the rarer.
+  rollGear(opts) {
+    const a = rollItem(this.rng, opts);
+    if (!this.ngT.extraRoll) return a;
+    const b = rollItem(this.rng, opts);
+    const r = (id) => (id ? RARITIES.indexOf(ITEMS[id].rarity) : -1);
+    return r(b) > r(a) ? b : a;
   }
 
   addFruit(type, x, y, opts = {}) {
@@ -263,6 +298,96 @@ export class World {
     return true;
   }
 
+  // ---------- cutting combos ----------
+  // jump -> slash (not aimed upward)       = Back-flip Slam
+  // S (down) -> slash on the ground / slide = Low Sweep
+  // slash -> slash -> slash                 = Three-Cut (handled by the slash string)
+  comboMove(p, f) {
+    if (f.swipe) return null;
+    if (p.state === 'normal' && !p.grounded && !p.rope && this.frame - (p.jumpFrame ?? -99) <= SLAM_WINDOW) {
+      const { x: sx, y: sy } = shoulder(p);
+      let up;
+      if (f.aim) up = (f.aim.y - sy) / Math.max(1, Math.hypot(f.aim.x - sx, f.aim.y - sy));
+      else if (f.aimAngle != null) up = Math.sin(f.aimAngle);
+      else up = f.moveY < -0.5 ? -1 : 0;
+      // only with ground to land on: never flip back and dive into a pit
+      if (up > -0.55 && this.slamLandingOk(p)) return 'slam';
+    }
+    if ((p.grounded || p.state === 'slide') && (f.moveY > 0.5 || this.frame - (p.downFrame ?? -99) <= 12 || p.state === 'slide')) return 'sweep';
+    return null;
+  }
+
+  // Ground within reach below where the flip comes down (flip drift is ~21 px).
+  slamLandingOk(p) {
+    const L = this.level;
+    for (const x of [p.x - p.facing * 21, p.x - p.facing * 12]) {
+      const tx = Math.floor(x / TS);
+      let ok = false;
+      for (let ty = Math.floor(p.y / TS); ty <= Math.floor(p.y / TS) + 7 && !ok; ty++) {
+        const t = L.tile(tx, ty);
+        if (isSolidTile(t) || L.plat(t, tx)) ok = true;
+      }
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  // Back-flip Slam: flip backwards (untouchable), then drive the sword down.
+  startFlip(p) {
+    p.state = 'flip';
+    p.flip = { phase: 'flip', t: 0, dir: p.facing };
+    p.vy = Math.min(p.vy, -2.6);
+    p.slash = null;
+    p.slashCd = 30;
+    p.sheath = 'out';
+    p.comboStep = 0;
+    p.lastMove = 'slam';
+    this.emit('flip', { x: p.x, y: p.y, dir: p.facing });
+  }
+
+  groundSlam(p) {
+    const st = this.stats;
+    const R = 46;
+    let n = 0;
+    for (const f of this.fruits) {
+      if (f.dead) continue;
+      const dx = f.x - p.x;
+      const dy = p.y - f.y; // > 0: the fruit stands above our feet
+      if (Math.abs(dx) > R + f.r || dy < -18 || dy > 30) continue;
+      const crit = this.rng.chance(st.critChance);
+      const dmg = st.damage * MOVES.slam.mult * (crit ? 1.5 : 1);
+      this.damageFruit(f, dmg, {
+        el: st.el, crit, player: true, cut: { angle: Math.PI / 2, offset: 0 },
+        kb: { angle: dx >= 0 ? -0.9 : -Math.PI + 0.9, power: 2.4 * st.kbMult },
+      });
+      if (!f.dead && !f.boss && knockDown(this, f, 40, 30)) f.vy = Math.min(f.vy, -3);
+      n++;
+    }
+    this.emit('groundSlam', { x: p.x, y: p.y, r: R, n });
+    this.hitstop(n ? 5 : 3);
+  }
+
+  // Sheathing: stand still for a moment and the samurai puts the sword away.
+  // Moving, jumping, parrying or being hit draws it again.
+  updateSheath(p, f) {
+    const still = p.state === 'normal' && p.grounded && Math.abs(p.vx) < 0.25 && !p.slash && p.parry.t === 0 && !p.cast
+      && !(Math.abs(f.moveX || 0) > 0.3) && !f.jump && !(f.moveY < -0.5);
+    if (!still) {
+      if (p.sheath === 'in') this.emit('unsheath', { x: p.x, y: p.y - 10 });
+      p.sheath = 'out';
+      p.idleT = 0;
+      p.sheathT = 0;
+      return;
+    }
+    p.idleT = (p.idleT || 0) + 1;
+    if ((p.sheath || 'out') === 'out' && p.idleT >= SHEATH_AFTER) {
+      p.sheath = 'sheathing';
+      p.sheathT = 0;
+    } else if (p.sheath === 'sheathing' && ++p.sheathT >= SHEATH_FRAMES) {
+      p.sheath = 'in';
+      this.emit('sheathed', { x: p.x, y: p.y - 10 });
+    }
+  }
   // ---------- combo ----------
   addCombo() {
     const c = this.combo;
@@ -286,6 +411,13 @@ export class World {
   damageFruit(f, raw, opts = {}) {
     if (f.dead) return 0;
     if (f.boss && bossIntercept(this, f, opts)) return 0;
+    // a Passionfruit Mage's bubble eats one hit
+    if (f.bubble && !opts.dot) {
+      f.bubble = 0;
+      f.hurtT = 6;
+      this.emit('bubblePop', { x: f.x, y: f.y - f.r, r: f.r });
+      return 0;
+    }
     const st = this.stats;
     if (!opts.dot) raw *= this.mods.dmg;
     let dmg = raw * elementFactor(opts.el, f.def);
@@ -298,7 +430,21 @@ export class World {
       this.emit('stagger', { x: f.x, y: f.y - f.r });
     }
     if (f.mods.includes('armoured')) dmg *= 0.65;
+    // ice shell (Frozen Plum and friends): fire or a heavy blow cracks it
+    if (f.iceShell > 0 && !opts.dot) {
+      if (opts.el === 'fire' || raw >= 22) f.iceShell = 0;
+      else {
+        f.iceShell -= raw;
+        dmg *= 0.35;
+      }
+      if (f.iceShell <= 0) {
+        f.iceShell = 0;
+        this.emit('shellBreak', { x: f.x, y: f.y - f.r, r: f.r });
+      }
+    }
+    if (this.fx.awakened) dmg *= 2.2;
     if (st.flyDmg && f.flying) dmg *= 1 + st.flyDmg;
+    if (st.chillDmg && (f.chill > 0 || f.frozen > 0)) dmg *= 1 + st.chillDmg;
     if (st.burnDmg && f.burn) dmg *= 1 + st.burnDmg;
     if (f.plates > 0) {
       if (f.state === 'dizzy' && !opts.dot) crackPlate(this, f);
@@ -323,6 +469,26 @@ export class World {
         this.emit('freeze', { x: f.x, y: f.y - f.r, r: f.r });
       }
       f.chill = edge ? 150 : 90;
+    }
+    // Thunder Pommel / Storm Call: crits throw lightning
+    if (opts.crit && !opts.chain && !opts.dot) {
+      if (st.passives.includes('thunderPommel')) {
+        let best = null, bd = 80;
+        for (const o of this.fruits) {
+          if (o === f || o.dead) continue;
+          const d = Math.hypot(o.x - f.x, o.y - f.y);
+          if (d < bd) { bd = d; best = o; }
+        }
+        if (best) {
+          this.emit('chain', { x0: f.x, y0: f.y - f.r, x1: best.x, y1: best.y - best.r });
+          this.damageFruit(best, raw * 0.5, { el: 'shock', chain: true });
+        }
+      }
+      if (st.passives.includes('stormCall') && this.rng.chance(0.3)) {
+        this.emit('playerBolt', { x: f.x, y: f.y, top: f.y - 140 });
+        this.damageFruit(f, raw * 0.6, { el: 'shock', chain: true });
+        if (f.dead) return dmg;
+      }
     }
     if (opts.el === 'shock' && !opts.chain) {
       let best = null, bd = 60;
@@ -354,7 +520,10 @@ export class World {
     f.dead = true;
     f.hp = 0;
     const cut = opts.cut || { angle: this.rng.range(0, Math.PI), offset: 0 };
-    this.emit('kill', { id: f.id, type: f.type, x: f.x, y: f.y - f.r, r: f.r, cutAngle: cut.angle, offset: cut.offset, vx: f.vx, vy: f.vy, facing: f.facing, boss: f.boss, perfect: !!opts.perfect, shield: f.shield, phase: f.phase, golden: f.mods.includes('golden') });
+    // byPlayer + slashKills let the finisher close-up know a Perfect Cut or a
+    // triple cut just happened (slashKills counts this kill too).
+    // (the fruit's type is `fruit`: a `type` field would overwrite the event's own)
+    this.emit('kill', { id: f.id, fruit: f.type, x: f.x, y: f.y - f.r, r: f.r, cutAngle: cut.angle, offset: cut.offset, vx: f.vx, vy: f.vy, facing: f.facing, boss: f.boss, actBoss: !!f.def.actBoss, perfect: !!opts.perfect, shield: f.shield, phase: f.phase, golden: f.mods.includes('golden'), byPlayer: !!opts.slash || !!opts.player, slashKills: opts.slash ? opts.slash.kills + 1 : 0, summoned: !!f.summoned });
     this.run.kills++;
     this.run.killsBy[f.type] = (this.run.killsBy[f.type] || 0) + 1;
     const el = opts.el || this.stats.el;
@@ -365,11 +534,13 @@ export class World {
     const goldMult = f.mods.includes('golden') ? 3 : 1;
     this.spawnCoins(f.x, f.y - f.r, Math.round(this.rng.int(g0, g1) * goldMult));
     if (st.passives.includes('vampiric')) this.heal(3);
+    if (st.passives.includes('moonSheath')) for (const id in this.ab) this.ab[id].cd = Math.max(0, this.ab[id].cd - 30);
     if (st.killHeal) this.heal(st.killHeal);
     if (f.partner) {
       const o = this.fruits.find((x) => x.id === f.partner && !x.dead);
       if (o) o.partnerDead = true;
     }
+    if (f.def.deathPool && !f.fellOut) poolAt(this, f.x, f.y - 4, { dmg: 6, r: 12, life: 200, el: 'blight', color: '#9b6bd6', src: f.id });
     if (f.def.splits && !f.fellOut) {
       for (let i = 0; i < 3; i++) {
         const m = this.addFruit(f.def.splits, f.x + (i - 1) * 6, f.y - 2);
@@ -386,10 +557,10 @@ export class World {
     } else {
       const eliteBonus = f.elite ? 2 : 1;
       if (this.rng.chance(f.def.drop * (1 + st.luck) * eliteBonus)) {
-        const id = rollItem(this.rng, { luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common', act: this.level.meta.act || 1 });
+        const id = this.rollGear({ luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common', act: this.level.meta.act || 1 });
         if (id) this.spawnItem(id, f.x, f.y - f.r);
       }
-      if (this.rng.chance(0.03 * (1 + st.luck))) this.spawnDye(rollDye(this.rng), f.x, f.y - f.r);
+      if (this.rng.chance(0.03 * (1 + st.luck))) this.spawnDye(this.ng && this.rng.chance(0.3) ? NG_DYE : rollDye(this.rng), f.x, f.y - f.r);
       if (f.glowing) this.spawnOrb(this.rng.pick(ORB_IDS), f.x, f.y - f.r);
       else if (this.rng.chance(0.012)) this.spawnFood(this.rng.pick(['sushi_salmon', 'sushi_tuna', 'tamago', 'maki']), f.x, f.y - f.r);
     }
@@ -405,15 +576,31 @@ export class World {
 
   damagePlayer(raw, opts = {}) {
     const p = this.player;
-    if (p.state === 'dead' || p.inv > 0 || p.state === 'mantle' || this.mods.inv) return false;
+    if (p.state === 'dead' || p.inv > 0 || p.state === 'mantle' || p.state === 'flip' || this.mods.inv) return false;
     const st = this.stats;
+    if (opts.el === 'blight' && st.res.blight >= 1) return false;
+    // Sun Ward: every 20 s the next hit is parried for you
+    if (st.passives.includes('sunWard') && !(p.sunT > 0)) {
+      p.sunT = 1200;
+      p.inv = 30;
+      this.emit('sunWard', { x: p.x, y: p.y - 12 });
+      this.emit('parry', { x: p.x + p.facing * 8, y: p.y - 14, perfect: true });
+      return false;
+    }
+    if (st.passives.includes('phantom') && this.rng.chance(0.2)) {
+      p.inv = 24;
+      this.emit('evade', { x: p.x, y: p.y - 14 });
+      return false;
+    }
+    if (opts.proj && st.passives.includes('dragonScale')) raw *= 0.7;
     if (st.passives.includes('ironbark') && p.ironbarkT <= 0) {
       p.ironbarkT = 600;
       p.inv = 30;
       this.emit('ironbark', { x: p.x, y: p.y - 12 });
       return false;
     }
-    const dmg = Math.max(1, Math.round(damageTaken(raw, st, { el: opts.el, pierce: opts.pierce, contact: opts.contact, diff: this.diff.dmgTaken }) * this.mods.def));
+    const diff = this.diff.dmgTaken * (opts.hazard ? 1 : this.actDmg);
+    const dmg = Math.max(1, Math.round(damageTaken(raw, st, { el: opts.el, pierce: opts.pierce, contact: opts.contact, diff }) * this.mods.def));
     p.hp -= dmg;
     this.run.damageTaken += dmg;
     if (this.bossActive) this.run.bossHurt += dmg;
@@ -480,6 +667,8 @@ export class World {
     p.state = 'normal';
     p.dash = null;
     p.cast = null;
+    if (p.rope) p.rope.held = false;
+    p.rope = null;
     p.grounded = true;
     p.inv = 60;
     this.camera.follow(p, this.level, true);
@@ -545,34 +734,42 @@ export class World {
       s.props.add(c.id);
       this.openChest(c);
     }
-    // cracked walls: break the whole connected patch
+    // cracked walls: break the whole connected patch; rockfalls need the
+    // Stonebreaker (otherwise the blade just clangs off)
     const L = this.level;
     const tx0 = Math.floor((sx - reach) / TS), tx1 = Math.floor((sx + reach) / TS);
     const ty0 = Math.floor((sy - reach) / TS), ty1 = Math.floor((sy + reach) / TS);
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        if (L.tile(tx, ty) !== T.CRACKED) continue;
+        const t = L.tile(tx, ty);
+        if (t !== T.CRACKED && t !== T.ROCK) continue;
         const cx = tx * TS + 8, cy = ty * TS + 8;
         if (Math.hypot(cx - sx, cy - sy) > reach + 8 || !inArc(cx, cy, 10)) continue;
-        this.breakWall(tx, ty);
+        if (t === T.CRACKED) this.breakWall(tx, ty);
+        else if (this.hasKey('stonebreaker')) this.breakWall(tx, ty, T.ROCK);
+        else if (!s.props.has('rock')) {
+          s.props.add('rock');
+          this.emit('rockClang', { x: cx, y: cy });
+        }
       }
     }
   }
-  breakWall(tx, ty) {
+  breakWall(tx, ty, kind = T.CRACKED) {
     const L = this.level;
     const stack = [[tx, ty]];
     const tiles = [];
-    while (stack.length) {
+    while (stack.length && tiles.length < 60) {
       const [x, y] = stack.pop();
-      if (L.tile(x, y) !== T.CRACKED) continue;
+      if (L.tile(x, y) !== kind) continue;
       L.set(x, y, T.EMPTY);
       tiles.push([x, y]);
       stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
     if (tiles.length) {
-      this.run.walls++;
-      this.emit('wallBreak', { tiles, x: tx * TS + 8, y: ty * TS + 8 });
-      this.hitstop(3);
+      if (kind === T.CRACKED) this.run.walls++;
+      else this.run.rocks = (this.run.rocks || 0) + 1;
+      this.emit(kind === T.ROCK ? 'rockBreak' : 'wallBreak', { tiles, x: tx * TS + 8, y: ty * TS + 8 });
+      this.hitstop(kind === T.ROCK ? 5 : 3);
     }
   }
   nearestChest(range = 22) {
@@ -597,7 +794,7 @@ export class World {
     if (first) {
       this.spawnCoins(x, y, this.rng.int(L.gold[0], L.gold[1]), 0.8);
       if (this.rng.chance(L.item)) {
-        const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: L.minRarity, act: this.level.meta.act || 1 });
+        const id = this.rollGear({ luck: this.stats.luck, minRarity: L.minRarity, act: this.level.meta.act || 1 });
         if (id) this.spawnItem(id, x, y, { vx: out * 1.2 });
       }
       if (this.rng.chance(L.foodChance)) this.spawnFood(this.rng.pick(L.food), x, y, out * 1.4);
@@ -622,6 +819,10 @@ export class World {
     this.run.frames++;
     const p = this.player;
     const st = this.stats;
+    // timed platforms: lightning platforms tick with the world; spirit
+    // bridges exist only for a Spirit Charm bearer, and phase in and out
+    this.level.frame = this.frame;
+    this.level.spiritOn = this.hasKey('spiritCharm') && spiritState(this.frame) !== 'off';
 
     // selector + special
     this.selectorOpen = !!f.selector && this.actives.length > 0;
@@ -658,20 +859,32 @@ export class World {
         const c = this.nearestChest();
         if (c && p.state !== 'climb') this.openChest(c);
       }
-      // slash
+      // slash, or a cutting combo (button sequences read from input edges)
       if (p.slashCd > 0) p.slashCd--;
       if ((f.slash || f.swipe) && p.slashCd <= 0) {
-        if (p.state === 'slide' && !bodyOverlapsSolid(this.level, p, P.h)) {
-          p.state = 'normal';
-          p.h = P.h;
-        }
-        if (p.state === 'normal') {
-          startSlash(this, p, f);
-          if (this.mods.twin && p.slash) this.twinWave(p);
+        const move = this.comboMove(p, f);
+        if (move === 'slam') this.startFlip(p);
+        else if (move === 'sweep' && p.state === 'slide') {
+          // slide -> slash: sweep along the ground without standing up
+          startSlash(this, p, f, 'sweep');
+        } else {
+          if (p.state === 'slide' && !bodyOverlapsSolid(this.level, p, P.h)) {
+            p.state = 'normal';
+            p.h = P.h;
+          }
+          if (p.state === 'normal') {
+            startSlash(this, p, f, move);
+            if (this.mods.twin && p.slash) this.twinWave(p);
+          }
         }
       }
     }
     updatePlayerMovement(this, p, live ? f : { moveX: 0, moveY: 0, jumpHeld: false });
+    if (p.slamLanded) {
+      p.slamLanded = false;
+      this.groundSlam(p);
+    }
+    this.updateSheath(p, live ? f : {});
     updateSlash(this, p);
     tickAbilities(this);
     this.tickBuffs();
@@ -679,10 +892,13 @@ export class World {
     // combo timer
     if (this.combo.t > 0 && --this.combo.t === 0) this.combo.n = 0;
 
-    // fruits
-    for (const fr of this.fruits) updateFruit(this, fr);
-    this.contacts();
-    this.updateProjectiles();
+    // fruits (frozen in place while Thousand Cuts stops time)
+    const stopped = !!this.fx.timestop;
+    if (!stopped) {
+      for (const fr of this.fruits) updateFruit(this, fr);
+      this.contacts();
+    }
+    this.updateProjectiles(stopped);
     this.updatePickups();
     this.updateCrumbles();
     updateHazards(this);
@@ -757,7 +973,8 @@ export class World {
     const pl = p.x - p.w / 2, pr = p.x + p.w / 2, pt = p.y - p.h, pb = p.y;
     const dashInv = p.state === 'dash';
     for (const f of this.fruits) {
-      if (f.dead || f.frozen > 0) continue;
+      // frozen or knocked off its feet: harmless to bump into
+      if (f.dead || f.frozen > 0 || f.knockT > 0) continue;
       const cx = f.x, cy = f.y - f.r;
       const nx = Math.max(pl, Math.min(cx, pr)), ny = Math.max(pt, Math.min(cy, pb));
       const r = f.r - 1;
@@ -806,11 +1023,11 @@ export class World {
     for (const f of this.fruits) if (f.shieldBack && this.frame > f.shieldBack && !f.dead) { f.shield = true; f.shieldBack = 0; }
   }
 
-  updateProjectiles() {
+  updateProjectiles(stopped = false) {
     const p = this.player;
     const level = this.level;
     for (const pr of this.projectiles) {
-      if (pr.dead) continue;
+      if (pr.dead || (stopped && pr.owner === 'fruit')) continue;
       pr.age++;
       pr.life--;
       if (pr.g) pr.vy += pr.g;
@@ -824,7 +1041,7 @@ export class World {
         if (!below || wall) pr.dead = true;
       } else if (!pr.passWalls && level.solidAt(pr.x, pr.y)) {
         pr.dead = true;
-        this.emit('pop', { x: pr.x, y: pr.y, type: pr.type });
+        this.emit('pop', { x: pr.x, y: pr.y, kind: pr.type });
         if (pr.onLand) pr.onLand(this, pr);
       }
       if (pr.life <= 0) pr.dead = true;
@@ -834,7 +1051,7 @@ export class World {
         const h = pr.h || pr.r * 2;
         const hit = pr.x + pr.r > p.x - p.w / 2 && pr.x - pr.r < p.x + p.w / 2 && pr.y + h / 2 > p.y - p.h && pr.y - h / 2 < p.y;
         if (!hit) continue;
-        if (pr.type !== 'shockwave' && pr.type !== 'flame' && (this.parryActive() || this.fx.mirror > 0)) {
+        if (!NO_REFLECT.has(pr.type) && (this.parryActive() || this.fx.mirror > 0)) {
           const perfect = this.parryActive() ? this.parrySuccess(pr.x, pr.y) : false;
           const src = this.fruits.find((o) => o.id === pr.src && !o.dead);
           let a = Math.atan2(-pr.vy, -pr.vx);
@@ -859,7 +1076,7 @@ export class World {
           continue;
         }
         if (p.inv > 0 || p.state === 'dash' || this.mods.inv) continue;
-        if (this.damagePlayer(pr.dmg, { x: pr.x, pierce: !!pr.pierce, el: pr.el })) pr.dead = !pr.lingers;
+        if (this.damagePlayer(pr.dmg, { x: pr.x, pierce: !!pr.pierce, el: pr.el, proj: true })) pr.dead = !pr.lingers;
       } else {
         for (const f of this.fruits) {
           if (f.dead || pr.hitSet.has(f.id)) continue;
@@ -1018,8 +1235,9 @@ export class World {
     this.slowmo(100, 0.25);
     this.spawnCoins(f.x, f.y - f.r, 12);
     for (const id of this.bossRewards) this.spawnItem(id, f.x, f.y - f.r - 10, { reward: true });
-    const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare', act: this.level.meta.act || 1 });
+    const id = this.rollGear({ luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare', act: this.level.meta.act || 1 });
     if (id) this.spawnItem(id, f.x + 10, f.y - f.r);
+    if (this.ng && f.def.actBoss) this.spawnDye(NG_DYE, f.x - 10, f.y - f.r);
     for (const o of this.fruits) if (o.summoned && !o.dead) this.killFruit(o, {});
     for (const pr of this.projectiles) if (pr.owner === 'fruit') pr.dead = true;
     const a = this.arena;
@@ -1035,7 +1253,8 @@ export class World {
     if (this.lanterns <= 0) return false;
     this.lanterns--;
     const p = this.player;
-    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, cast: null, dash: null, grounded: true });
+    if (p.rope) p.rope.held = false;
+    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, cast: null, dash: null, grounded: true, rope: null, airJumps: 0, flip: null, slamLanded: false, sheath: 'out', idleT: 0, sheathT: 0 });
     p.lastSafe = { ...this.respawnPoint };
     p.parry = { t: 0, recover: 0, start: -99, success: false };
     p.secondWindUsed = false;
@@ -1043,6 +1262,9 @@ export class World {
     this.fx.vortex = null;
     this.fx.whirl = null;
     this.fx.echoes = [];
+    this.fx.timestop = this.fx.drum = this.fx.blades = null;
+    this.fx.awakened = 0;
+    this.blizzard = 0;
     const a = this.arena;
     if (a && a.triggered && this.boss && !this.boss.dead) {
       this.boss.dead = true;
@@ -1077,7 +1299,13 @@ export class World {
       player: {
         x: p.x, y: p.y, vx: p.vx, vy: p.vy, w: p.w, h: p.h, hp: p.hp, maxHp: p.maxHp, grounded: p.grounded, facing: p.facing,
         state: p.state, wallDir: p.wallDir, parryReady: p.parry.t === 0 && p.parry.recover === 0, slashReady: p.slashCd <= 0, inv: p.inv,
+        airJumps: p.airJumps, inUpdraft: !!p.inUpdraft, rope: p.rope ? this.ropes.indexOf(p.rope) : -1,
+        sheath: p.sheath, flip: p.flip ? p.flip.phase : null, jumpAge: this.frame - (p.jumpFrame ?? -99),
+        // your own run speed and jump (a player learns these by feel)
+        runMax: P.run * this.stats.moveMult, jumpV: P.jumpV * Math.sqrt(this.stats.jumpHeightMult || 1),
       },
+      keys: ['dashSlice', 'flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm'].filter((k) => this.hasKey(k)),
+      spiritOn: !!this.level.spiritOn,
       fruits: this.fruits.filter((f) => !f.dead && vis(f.x, f.y - f.r)).map((f) => ({
         id: f.id, type: f.type, x: f.x, y: f.y, r: f.r, hp: f.hp, maxHp: f.maxHp, state: f.state, facing: f.facing,
         attacking: f.attacking, shield: f.shield, boss: f.boss, vx: f.vx, vy: f.vy, stun: f.stun, flying: f.flying,

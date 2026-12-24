@@ -4,12 +4,17 @@
 // a small share of parries and jumps are fumbled on purpose.
 // Output: { moveX, moveY, jump, jumpHeld, slash: {x,y}|null, parry, special }.
 
+// The timers of blinking platforms are visible to a player (they crackle and
+// fade on a fixed beat), so the bot may read them.
+import { T, zapState, spiritState } from '../../src/game/sim/level.js';
+
 const TS = 16;
-const T = {
-  EMPTY: 0, GROUND: 1, STONE: 2, BARK: 3, ONEWAY: 4, VINE: 5, CRUMBLE: 6, SPRING: 7, GATE: 8, CRACKED: 9, LAVA: 10, ICE: 11, WATER: 12,
-  DRYGRASS: 13, BAMBOOWALL: 14, CONVL: 15, CONVR: 16, CHASM: 17, GEYSER: 18, SINK: 19, COLLAPSE: 20, BLIGHT: 21,
-};
-const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE]);
+const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK]);
+// rope tip position (same maths as the sim: the swing is a visible pendulum)
+function ropeAt(r, frame, k = 0.92) {
+  const a = r.amp * Math.sin(((frame + r.phase) / r.period) * Math.PI * 2);
+  return { x: r.ax + Math.sin(a) * r.len * k, y: r.ay + Math.cos(a) * r.len * k, a };
+}
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -25,7 +30,7 @@ function mulberry(seed) {
 // Minimal terrain view over a tile array {w, h, tiles}.
 export class TerrainView {
   constructor(data) { this.set(data); }
-  set({ w, h, tiles }) { this.w = w; this.h = h; this.tiles = tiles; this.movers = []; }
+  set({ w, h, tiles }) { this.w = w; this.h = h; this.tiles = tiles; this.movers = []; this.frame = 0; this.spiritOn = false; this.ahead = 24; }
   tile(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;
     if (ty < 0 || ty >= this.h) return T.EMPTY;
@@ -33,11 +38,20 @@ export class TerrainView {
   }
   at(px, py) { return this.tile(Math.floor(px / TS), Math.floor(py / TS)); }
   solid(px, py) { return SOLID.has(this.at(px, py)); }
-  standable(px, py) {
+  standable(px, py, noMovers = false) {
     const t = this.at(px, py);
     if (SOLID.has(t) || t === T.ONEWAY) return true;
+    // blinking platforms only count if they'll still be there when we land
+    if (t === T.ZAP) return zapState(this.frame + this.ahead, Math.floor(px / TS)) === 'on' && zapState(this.frame, Math.floor(px / TS)) !== 'off';
+    if (t === T.SPIRIT) return this.spiritOn && spiritState(this.frame + this.ahead) === 'on';
+    if (noMovers) return false;
     for (const m of this.movers) if (px >= m.x && px <= m.x + m.w && py >= m.y - 2 && py <= m.y + 8) return true;
     return false;
+  }
+  // a blinking platform (zap / spirit) at (px, py), whatever its state
+  blinker(px, py) {
+    const t = this.at(px, py);
+    return t === T.ZAP || t === T.SPIRIT;
   }
   // the moving ledge under (px, py), if any
   moverAt(px, py) {
@@ -83,6 +97,9 @@ export class BotPolicy {
     this.downPrev = false;
     this.dashPlan = null;
     this.steer = null;
+    this.airPlan = null;
+    this.ropePlan = null;
+    this.land = null;
     this.frame = 0;
   }
 
@@ -159,7 +176,7 @@ export class BotPolicy {
         out.parry = true;
         this.lastParry = frame;
         threatened = true;
-      } else if (eta < 16 && p.slashReady) {
+      } else if (eta < 16 && p.slashReady && !this.slamRisk(p)) {
         out.slash = this.aim(sx, sy, pr.x, pr.y);
       }
     }
@@ -208,7 +225,7 @@ export class BotPolicy {
         if (inReach) {
           wantMove = shieldFront ? 0 : 0;
           const gap = this.slashGap;
-          if (p.slashReady && frame - this.lastSlash >= gap && !(shieldFront && f.state === 'walk' && this.rand() < 0.7)) {
+          if (p.slashReady && frame - this.lastSlash >= gap && !this.slamRisk(p) && !(shieldFront && f.state === 'walk' && this.rand() < 0.7)) {
             out.slash = this.aim(sx, sy, cx, cy);
             this.lastSlash = frame;
             this.slashGap = Math.round(this.r(8, 15));
@@ -241,9 +258,22 @@ export class BotPolicy {
     const moveDir = Math.sign(wantMove) || dir;
 
     // ---------- terrain (only when we intend to move) ----------
-    if (terrain) terrain.movers = (obs.hazards && obs.hazards.movers) || [];
+    if (terrain) {
+      terrain.movers = (obs.hazards && obs.hazards.movers) || [];
+      terrain.frame = frame;
+      terrain.spiritOn = !!obs.spiritOn;
+    }
     this.obs = obs;
+    this.keys = new Set(obs.keys || []);
+    if (p.grounded || p.state === 'rope') this.groundY = p.y;
+    // on a rope: let go on the forward swing
+    if (p.state === 'rope') {
+      this.ropeStep(out, p, frame, moveDir);
+      return this.finish(out, p);
+    }
     if (wantMove !== 0 && terrain) this.terrain(out, p, terrain, moveDir, frame);
+    if (this.airPlan) this.airStep(out, p, frame);
+    else if (this.land) this.landStep(out, p, frame);
     if (this.dashPlan) this.dashStep(out, p, frame);
     else if (this.steer) this.steerStep(out, p, frame, terrain);
     if (frame < this.unstickUntil && p.grounded && (this.unstickUntil - frame) % 25 < 3) this.press(out, 18);
@@ -276,6 +306,20 @@ export class BotPolicy {
         this.slideUntil = frame + 8;
         return;
       }
+      // a rockfall: the Stonebreaker cuts through it
+      const rockAhead = tv.at(front + dir * 12, feet - 8) === T.ROCK || tv.at(front + dir * 12, feet - 20) === T.ROCK;
+      if (rockAhead && this.keys.has('stonebreaker')) {
+        const rx = front + dir * 12;
+        if (p.slashReady && frame - this.lastSlash >= 8) {
+          out.slash = this.aim(p.x, p.y - 14, rx, feet - 10);
+          this.lastSlash = frame;
+        }
+        if (tv.solid(front + dir * 3, feet - 8)) out.moveX = 0;
+        this.bestXFrame = frame;
+        return;
+      }
+      // an updraft column in front of a tall wall: walk into it and ride it up
+      if (this.keys.has('galeSheath') && (tv.at(front + dir * 8, feet - 8) === T.UPDRAFT || tv.at(p.x, feet - 8) === T.UPDRAFT)) return;
       if (wallAhead && p.state !== 'slide') {
         if (tv.at(front + dir * 5, feet - 10) === T.BARK || tv.at(front + dir * 5, feet - 20) === T.BARK) {
           this.press(out, 18);
@@ -286,7 +330,11 @@ export class BotPolicy {
         let ty = Math.floor((feet - 1) / TS), hgt = 0;
         while (hgt < 6 && tv.solid(tx * TS + 8, ty * TS + 8)) { hgt++; ty--; }
         if (hgt <= 3) this.press(out, 18);
-        else if (!this.retreat) {
+        else if (hgt <= 5 && this.keys.has('galeSheath') && frame - this.lastJump > 20) {
+          // too tall for one jump: jump, then air jump past the top of the first
+          this.press(out, 18);
+          this.airPlan = { dir, t: frame };
+        } else if (!this.retreat) {
           // too tall: is there a springboard behind us?
           const row = Math.floor((feet + 2) / TS);
           for (let k = 1; k <= 10; k++) {
@@ -301,7 +349,22 @@ export class BotPolicy {
       }
       // riding a moving ledge: stay near its middle until a landing is in range
       const ride = tv.moverAt(p.x, feet);
-      if (ride && ride.kind === 'mover') {
+      // a rotting drift platform won't wait: hop on as soon as anything is in range
+      if (ride && ride.drift && ride.stand > 20) {
+        for (let d = 24; d <= 72; d += 8) {
+          const lx = p.x + dir * d;
+          if (lx >= ride.x && lx <= ride.x + ride.w) continue;
+          for (let up = -32; up <= 16; up += 8) {
+            if (tv.standable(lx, feet + up + 2) && !tv.standable(lx, feet + up - 6)) {
+              this.press(out, 18);
+              const mi = tv.movers.findIndex((m) => m !== ride && lx >= m.x - 8 && lx <= m.x + m.w + 8);
+              if (mi >= 0) this.steer = { mi, t: frame };
+              return;
+            }
+          }
+        }
+      }
+      if (ride && ride.kind === 'mover' && !ride.drift) {
         let land = false;
         for (let d = 24; d <= 64; d += 8) {
           const lx = p.x + dir * d;
@@ -319,7 +382,7 @@ export class BotPolicy {
       const probe = front + dir * (4 + Math.abs(p.vx) * this.lead);
       if (!tv.standable(probe, feet + 2)) {
         let drop = 0;
-        for (let k = 1; k <= 7; k++) if (tv.standable(probe, feet + k * TS - 2)) { drop = k; break; }
+        for (let k = 1; k <= 12; k++) if (tv.standable(probe, feet + k * TS - 2)) { drop = k; break; }
         // is there a landing across within jump range?
         let across = false, landD = 99;
         for (let d = 16; d <= 80; d += 8) {
@@ -330,6 +393,53 @@ export class BotPolicy {
         }
         const onLedge = !!tv.moverAt(p.x, feet);
         const spring = tv.at(probe, feet + TS - 2) === T.SPRING || tv.at(probe + dir * 12, feet + TS - 2) === T.SPRING;
+        // blinking platforms ahead that aren't safe yet: wait at the edge for the beat
+        if (!across) {
+          let blink = false;
+          for (let d = 8; d <= 64 && !blink; d += 8) for (let up = -32; up <= 24; up += 8) if (tv.blinker(p.x + dir * d, feet + up + 2)) { blink = true; break; }
+          if (blink) {
+            out.moveX = 0;
+            this.bestXFrame = frame;
+            return;
+          }
+        }
+        // a gust about to blow across the gap: wait for the calm (a tailwind is fine)
+        const gust = this.gustAhead(p, dir, frame);
+        if (gust) {
+          out.moveX = 0;
+          this.bestXFrame = frame;
+          return;
+        }
+        // a rope over the pit: jump for it when the swing will meet us
+        if ((!across || landD > 56) && drop === 0) {
+          const rp = this.ropeAhead(p, dir, frame);
+          if (rp) {
+            if (rp.go) {
+              this.press(out, 18);
+              this.ropePlan = { i: rp.i, t: frame };
+            } else {
+              out.moveX = Math.abs(rp.wait - p.x) > 4 ? Math.sign(rp.wait - p.x) : 0;
+              this.bestXFrame = frame;
+            }
+            return;
+          }
+        }
+        // too wide for one jump but in reach of two: jump, then air jump past the apex
+        if (!across && drop === 0 && (this.obs.player.airJumps > 0 || this.keys.has('galeSheath'))) {
+          let far = false;
+          // (fixed ground only: a moving ledge in the gap is ridden, below)
+          for (let d = 80; d <= 136; d += 8) for (let up = -24; up <= 24; up += 8) if (tv.standable(p.x + dir * d, feet + up + 2, true) && !tv.standable(p.x + dir * d, feet + up - 6, true)) far = true;
+          if (far) {
+            if (Math.abs(p.vx) < 1.6 && !this.retreat) {
+              this.retreat = { x: p.x - dir * 40, until: frame + 60 };
+              out.moveX = -dir;
+            } else {
+              this.press(out, 18);
+              this.airPlan = { dir, t: frame };
+            }
+            return;
+          }
+        }
         // a moving ledge in the gap: wait at the edge until it comes close
         if (!across && drop === 0) {
           const mv = tv.movers.find((m) => m.kind === 'mover' && Math.abs(m.y - feet) < 40 && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
@@ -358,6 +468,8 @@ export class BotPolicy {
             }
           }
         }
+        // a deep drop onto solid ground: just step off (a jump would carry us past it)
+        if (drop >= 6 && !across) return;
         if ((drop === 0 || drop > 3 || across) && !spring) {
           if (drop === 0 && Math.abs(p.vx) < 1.4 && !this.retreat && !onLedge && landD > 40) {
             // standing start at a real gap: back up for a run-up first
@@ -365,6 +477,13 @@ export class BotPolicy {
             out.moveX = -dir;
           } else if (this.rand() > this.mistake * 0.3) {
             this.press(out, 18);
+            // a narrow ledge (crumbles, stacks): plan to come down on its middle, not past it
+            if (across) {
+              let lw = 0;
+              const ly = (() => { for (let up = -40; up <= 24; up += 8) if (tv.standable(p.x + dir * landD, feet + up + 2) && !tv.standable(p.x + dir * landD, feet + up - 6)) return feet + up + 2; return feet + 2; })();
+              while (lw < 80 && tv.standable(p.x + dir * (landD + lw), ly)) lw += 4;
+              if (lw < 56) this.land = { x: p.x + dir * (landD + lw / 2 - 2), dir, t: frame };
+            }
             // jumping at a small moving/sinking ledge: steer onto it in the air
             const lx = p.x + dir * landD;
             const mi = tv.movers.findIndex((m) => lx >= m.x - 8 && lx <= m.x + m.w + 8 && Math.abs(m.y - feet) < 48);
@@ -376,6 +495,113 @@ export class BotPolicy {
     } else {
       // airborne: wall jump on bark
       if (p.wallDir === dir && p.vy > 0.2 && frame - this.lastJump > 6) this.press(out, 18);
+      // dropping into a pit with an air jump left: spend it (a player would)
+      // (only once we've sunk below the ledge we left, so planned jumps aren't spoiled)
+      else if (p.vy > 1.5 && (p.airJumps || 0) > 0 && !(p.rope >= 0) && frame - this.lastJump > 8 && !this.airPlan && !(this.ropePlan && frame - this.ropePlan.t < 70) && p.y > (this.groundY ?? p.y) + 24 && this.pitBelow(tv, p)) this.press(out, 18);
+    }
+  }
+
+  // nothing to land on straight below (or just ahead) for the next 12 tiles
+  // A slash right after a jump is the Back-flip Slam: it flips us backwards
+  // and locks the sword for a moment. Like a player who knows the combo, the
+  // bot doesn't slash in that window unless it means to.
+  slamRisk(p) {
+    return !p.grounded && (p.jumpAge ?? 99) <= 15 && !(p.rope >= 0);
+  }
+
+  pitBelow(tv, p) {
+    for (let dy = 0; dy <= 12 * TS; dy += 8) {
+      for (const dx of [-6, 0, 6, 20]) if (tv.standable(p.x + dx * Math.sign(p.vx || 1), p.y + dy)) return false;
+    }
+    return true;
+  }
+
+  // steer onto a narrow landing once we're coming down
+  landStep(out, p, frame) {
+    const l = this.land;
+    if (frame - l.t > 70 || (p.grounded && frame - l.t > 4)) { this.land = null; return; }
+    if (p.vy < -1) return; // still rising: keep going
+    const dx = l.x - p.x;
+    out.moveX = Math.abs(dx) > 5 ? Math.sign(dx) : 0;
+  }
+
+  // second jump of a double jump: once we're past the top of the first
+  airStep(out, p, frame) {
+    const a = this.airPlan;
+    out.moveX = a.dir;
+    if (!p.grounded && p.vy > 0.4 && frame - a.t > 6) {
+      out.jump = true;
+      out.jumpHeld = true;
+      this.jumpUntil = frame + 18;
+      this.airPlan = null;
+    }
+    if (frame - a.t > 70 || (p.grounded && frame - a.t > 6)) this.airPlan = null;
+  }
+
+  gustAhead(p, dir, frame) {
+    const winds = (this.obs.hazards && this.obs.hazards.winds) || [];
+    for (const z of winds) {
+      if (z.dir === dir) continue;
+      const x0 = z.x, x1 = z.x + z.w;
+      const near = dir > 0 ? x1 > p.x && x0 < p.x + 90 : x0 < p.x && x1 > p.x - 90;
+      if (!near || Math.abs(z.y - p.y) > 120) continue;
+      // blowing now, or about to (the dust starts to stir)
+      const t = (frame + z.phase) % z.period;
+      if (t < z.on || t > z.period - 40) return z;
+    }
+    return null;
+  }
+
+  // A rope ahead within reach: { i, go } or { i, wait: x } to hold position.
+  ropeAhead(p, dir, frame) {
+    const ropes = (this.obs.hazards && this.obs.hazards.ropes) || [];
+    let best = null;
+    ropes.forEach((r, i) => {
+      const dx = (r.ax - p.x) * dir;
+      if (dx < 8 || dx > 200 || Math.abs(r.ay + r.len - p.y) > 120) return;
+      if (!best || dx < best.dx) best = { r, i, dx };
+    });
+    if (!best) return null;
+    const { r, i } = best;
+    // Fly a jump arc forward and see if our hands meet the rope's lower half
+    // somewhere along it (a player reads the swing the same way).
+    const run = p.runMax || 1.9, jv = p.jumpV || 5.4;
+    let go = false;
+    let x = p.x, v = Math.abs(p.vx), vy = -jv, y = p.y;
+    for (let t = 1; t <= 44 && !go; t++) {
+      v = Math.min(run, v + 0.24);
+      x += v * dir;
+      vy += 0.3;
+      y += vy;
+      if (t < 5) continue;
+      const hx = x, hy = y - (p.h || 24) + 3;
+      // the sim grabs within 9 x 12 px of the rope's lower half; keep a little margin
+      for (let k = 0.5; k <= 1.001; k += 0.1) {
+        const q = ropeAt(r, frame + t + 1, k);
+        if (Math.abs(q.x - hx) < 8 && Math.abs(q.y - hy) < 11) { go = true; break; }
+      }
+    }
+    // stand at the edge while we wait (a player would too); don't wait forever
+    // (the wait is per rope: an old wait at another rope doesn't count)
+    if (go) { this.ropeWait = null; return { i, go: true }; }
+    if (!this.ropeWait || this.ropeWait.i !== i || frame - this.ropeWait.t > 600) this.ropeWait = { i, t: frame };
+    if (frame - this.ropeWait.t > 420) return null;
+    return { i, wait: p.x };
+  }
+
+  // Let go on the forward swing, near the top, if there's footing or another rope ahead.
+  ropeStep(out, p, frame, dir) {
+    const ropes = (this.obs.hazards && this.obs.hazards.ropes) || [];
+    const r = ropes[p.rope];
+    out.moveX = dir;
+    this.bestXFrame = frame;
+    if (!r) { this.press(out, 18); return; }
+    const now = ropeAt(r, frame), next = ropeAt(r, frame + 1);
+    const forward = (next.x - now.x) * dir > 0;
+    const high = now.a * dir > r.amp * 0.45;
+    const other = ropes.some((q, k) => k !== p.rope && (q.ax - r.ax) * dir > 0 && (q.ax - r.ax) * dir < 140);
+    if (forward && high || (other && forward && now.a * dir > r.amp * 0.2)) {
+      if (frame - this.lastJump > 10) this.press(out, 18);
     }
   }
 

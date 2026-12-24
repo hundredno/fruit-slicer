@@ -1,4 +1,4 @@
-// World map scene (plan 3.10.2): walk the chibi samurai around a 3/4-view
+// World map scene (plan 3.10.2): walk your samurai around a 3/4-view
 // overworld. Level icons with labels, best times and stars; locked, next,
 // done and gated states; chests and food baskets; tap-to-walk; unlock
 // animations; the village with its NPCs; physical gates between acts.
@@ -12,7 +12,8 @@ import { scenes } from './manager.js';
 import { profile } from '../profile.js';
 import { buildMap, MT, MTS, walkableTile, crossing, ACT_REGIONS } from '../../data/worldmap.js';
 import { MapRenderer, buildingSprite } from '../render/mapRenderer.js';
-import { bakeChibi } from '../../gfx/chibi.js';
+import { bakeSamurai, drawSamurai, handOffset, headTop, sayaMouth } from '../../gfx/samurai.js';
+import { bakeKatana, drawKatana } from '../../gfx/katanaArt.js';
 import { levelDef } from '../../data/levels.js';
 import { FRUITS } from '../../data/fruits.js';
 import { ITEMS } from '../../data/items.js';
@@ -20,6 +21,11 @@ import { RARITY } from '../../data/rarity.js';
 import { FOOD } from '../../data/food.js';
 import { DYES } from '../../data/dyes.js';
 import { levelState, isCleared, starCount, foundSecrets, totalStars, addFood, ACT_GATES } from '../progress.js';
+
+// Map gate terrain -> the act whose key part crosses it.
+const GATE_OF = { [MT.CHASM]: 2, [MT.LAVA]: 3, [MT.CLIFF]: 4, [MT.RUBBLE]: 5, [MT.FOG]: 6 };
+const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove' };
+const REVISIT_NEEDS = { secretRift: 'Dash-Slice', secretVent: 'Flame Guard' };
 import { addItem, ownsItem } from '../../core/save.js';
 import { rollItem, rollDye } from '../sim/loot.js';
 import { Rng, hashStr } from '../../core/rng.js';
@@ -39,11 +45,13 @@ const SPEED = 1.3;
 const FEET = { w: 8, h: 5 };
 
 export const mapScene = {
-  enter({ arrived = null, unlocked = false } = {}) {
+  enter({ arrived = null, unlocked = false, ngStart = false } = {}) {
     if (!profile.save && !profile.load()) return scenes.go('newgame');
     if (!MAP) MAP = buildMap();
     this.map = MAP;
     this.r = this.r || new MapRenderer(MAP);
+    this.r.spiritSight = ownsItem(profile.save, ACT_GATES[6].item);
+    this.r.keys = { gale: ownsItem(profile.save, ACT_GATES[4].item), stone: ownsItem(profile.save, ACT_GATES[5].item), spirit: this.r.spiritSight };
     this.parts = new Particles();
     this.t = 0;
     this.path = null;
@@ -51,7 +59,9 @@ export const mapScene = {
     this.cut = null;
     this.queue = [];
     this.dir = 'down';
+    this.facing = 1;
     this.walkT = 0;
+    this.movedAt = -99;
     this.region = null;
     this.burn = null; // thicket unlock animation
     this.focus = null; // camera pan target during unlocks
@@ -69,6 +79,7 @@ export const mapScene = {
     audio.music('map');
     if (unlocked && arrived) this.startUnlock(arrived);
     if (!save.seen.intro) this.story('intro');
+    if (ngStart) this.story('ng_start', true);
     this.prevArrived = arrived;
     achievements.check(save, {});
   },
@@ -81,7 +92,9 @@ export const mapScene = {
   },
   refreshLook() {
     const g = profile.gear();
-    this.chibi = bakeChibi(shownGear(g.equipped), g.dyes);
+    // the same paper-doll samurai and katana as in the levels
+    this.samurai = bakeSamurai(shownGear(g.equipped), g.dyes);
+    this.katana = bakeKatana(g.equipped, g.dyes);
     this.bImg = {};
     for (const b of MAP.buildings) this.bImg[b.id] = buildingSprite(b, !b.needs || profile.save.flags[b.needs]);
   },
@@ -147,8 +160,9 @@ export const mapScene = {
   passTile(tx, ty) {
     const t = this.tileAt(tx, ty);
     const save = profile.save;
-    if (t === MT.CHASM) return crossing(t, tx, ty) && ownsItem(save, ACT_GATES[2].item);
-    if (t === MT.LAVA) return crossing(t, tx, ty) && ownsItem(save, ACT_GATES[3].item);
+    const gate = GATE_OF[t];
+    if (gate) return crossing(t, tx, ty) && ownsItem(save, ACT_GATES[gate].item);
+    if (t === MT.SPIRITTREE) return ownsItem(save, ACT_GATES[6].item);
     if (!walkableTile(t)) return false;
     if (this.blockedByThicket(tx, ty)) return false;
     return true;
@@ -259,7 +273,7 @@ export const mapScene = {
     const boss = FRUITS[def.captain];
     const foundIds = foundSecrets(save, id);
     const secrets = foundIds.filter((s) => s[0] !== 'r').length;
-    const cache = def.revisit ? { found: foundIds.includes('r1'), needs: def.revisit === 'secretRift' ? 'Dash-Slice' : 'Flame Guard' } : null;
+    const cache = def.revisit ? { found: foundIds.includes('r1'), needs: REVISIT_NEEDS[def.revisit] || 'a key part' } : null;
     const gate = ACT_GATES[def.act];
     const lines = [];
     if (st === 'locked') lines.push(h('p', { class: 'small' }, 'Clear the road before this one to unlock it.'));
@@ -291,11 +305,18 @@ export const mapScene = {
     const rng = new Rng(hashStr(save.seed + ':' + c.id));
     const tier = c.tier;
     const got = [];
-    const gold = { wood: [20, 40], iron: [50, 90], gold: [120, 200] }[tier];
+    const gold = { wood: [20, 40], iron: [50, 90], gold: [120, 200], spirit: [250, 400] }[tier];
     const g = rng.int(gold[0], gold[1]);
     save.gold += g;
     got.push(h('div', { class: 'loot' }, '\u25CF ' + g + ' gold'));
-    const minR = { wood: 'common', iron: 'uncommon', gold: 'epic' }[tier];
+    const minR = { wood: 'common', iron: 'uncommon', gold: 'epic', spirit: 'legendary' }[tier];
+    // a spirit chest may hold a secret mythical (the Grove's holds the Kabuto)
+    if (c.item && ITEMS[c.item] && !ownsItem(save, c.item)) {
+      addItem(save, c.item);
+      const r = RARITY[ITEMS[c.item].rarity];
+      got.push(h('div', { class: 'loot r-' + ITEMS[c.item].rarity, style: { borderColor: r.color } }, pixelImg(itemIcon(c.item, null, 18), 2), h('span', { style: { color: r.color } }, ITEMS[c.item].name)));
+      audio.play('legendary');
+    }
     if (tier !== 'wood' || rng.chance(0.6)) {
       const id = rollItem(rng, { minRarity: minR, luck: 0.1, act: c.act || 1 });
       if (id) {
@@ -309,7 +330,7 @@ export const mapScene = {
       const f = rng.pick(foods);
       if (addFood(save, f, 1)) got.push(h('div', { class: 'loot' }, FOOD[f].name));
     }
-    if (tier === 'gold' || rng.chance(0.15)) {
+    if (tier === 'gold' || tier === 'spirit' || rng.chance(0.15)) {
       const d = rollDye(rng);
       save.dyes[d] = (save.dyes[d] || 0) + 1;
       got.push(h('div', { class: 'loot' }, h('span', { class: 'sw', style: { background: DYES[d].color } }), DYES[d].name + ' dye'));
@@ -428,7 +449,9 @@ export const mapScene = {
       if (this.walkable(this.pos.x, ny)) { this.pos.y = ny; moved = true; }
       if (!moved && this.path) this.path = null;
       this.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 'right' : 'left') : my > 0 ? 'down' : my < 0 ? 'up' : this.dir;
+      if (mx) this.facing = mx > 0 ? 1 : -1;
       if (moved) {
+        this.movedAt = this.t;
         this.walkT++;
         if (this.walkT % 16 === 0) audio.play('step');
       }
@@ -474,8 +497,8 @@ export const mapScene = {
     if (reg != null && reg !== this.region) {
       if (this.region != null) {
         this.regionCard = { text: ACT_REGIONS[reg].name, t: 0 };
-        if (reg === '2') { audio.music('caverns'); this.story('act2_start'); } else if (reg === '3') { audio.music('molten'); this.story('act3_start'); } else if (reg === '0') audio.music('village');
-        else audio.music('map');
+        const rm = REGION_MUSIC[reg];
+        if (rm) { audio.music(rm); if (reg !== '0') this.story('act' + reg + '_start'); } else audio.music('map');
       } else if (reg === '0') audio.music('village');
       this.region = reg;
     }
@@ -516,7 +539,7 @@ export const mapScene = {
       const close = Math.hypot(this.pos.x - (n.x + 1) * MTS, this.pos.y - (n.y + 1) * MTS) < 56;
       const label = narrow && !close ? id : id + ' ' + def.name.toUpperCase();
       const gate = ACT_GATES[def.act];
-      out.push({ y: (n.y + 1) * MTS, draw: (g, cam) => r.drawNode(g, cam, n, st, { label, stars: starCount(save, id), time: best ? fmtTime(best.time) : '', gateIcon: gate ? (gate.ability === 'dashSlice' ? 'DASH' : 'FLAME') : '' }) });
+      out.push({ y: (n.y + 1) * MTS, draw: (g, cam) => r.drawNode(g, cam, n, st, { label, stars: starCount(save, id), time: best ? fmtTime(best.time) : '', gateIcon: gate ? gate.icon : '' }) });
     }
     for (const id in this.map.thickets) {
       const burning = this.burn && this.burn.id === id;
@@ -554,13 +577,23 @@ export const mapScene = {
     }
     // the player
     out.push({ y: this.pos.y, draw: (g, cam) => {
-      const fr = this.chibi[this.dir][Math.floor(this.walkT / 8) % 2];
-      const x = Math.round(this.pos.x - 7 - cam.x), y = Math.round(this.pos.y - 18 - cam.y);
+      // running with the sword out to the side; standing, it is sheathed
+      const moving = this.t - this.movedAt < 3;
+      const f = this.facing;
+      const frame = moving ? 'run' + (Math.floor(this.walkT / 5) % 6) : Math.floor(this.t / 40) % 2 ? 'idleS1' : 'idleS0';
+      const x = Math.round(this.pos.x - cam.x), y = Math.round(this.pos.y - cam.y);
       g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(x + 3, y + 16, 8, 2);
-      g.drawImage(fr, x, y);
+      g.fillRect(x - 5, y - 1, 10, 2);
+      drawSamurai(g, this.samurai, frame, x, y, f);
+      if (moving) {
+        const ho = handOffset(this.samurai, frame, f);
+        drawKatana(g, this.katana, x + ho.x, y + ho.y, f > 0 ? Math.PI - 0.28 : 0.28, f);
+      } else {
+        const m = sayaMouth(this.samurai, frame, f);
+        drawKatana(g, this.katana, x + Math.round(m.x - Math.cos(m.angle) * 6), y + Math.round(m.y - Math.sin(m.angle) * 6), m.angle, f, 'hilt');
+      }
       const lab = font.label(save.name, '#f4ecd8');
-      g.drawImage(lab, Math.round(this.pos.x - lab.width / 2 - cam.x), y - 10);
+      g.drawImage(lab, Math.round(x - lab.width / 2), Math.round(y + headTop(this.samurai, frame) - lab.height - 3));
     } });
     return out;
   },

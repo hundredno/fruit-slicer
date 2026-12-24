@@ -240,6 +240,80 @@ const ACT = {
       return true;
     },
   },
+  frostNova: {
+    start(w, p) {
+      p.state = 'cast';
+      p.cast = { id: 'frostNova', t: 0, dur: 16 };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 6) return;
+      const dmg = w.stats.damage * 1.3 + 8;
+      for (const f of w.fruits) {
+        if (f.dead) continue;
+        const d = Math.hypot(f.x - p.x, f.y - f.r - (p.y - 10));
+        if (d > 64 + f.r) continue;
+        w.damageFruit(f, dmg, { el: 'frost', kb: { angle: Math.atan2(f.y - f.r - p.y, f.x - p.x), power: 1.2 } });
+        if (!f.dead) {
+          f.chill = 180;
+          if (!f.boss) { f.frozen = 120; w.emit('freeze', { x: f.x, y: f.y - f.r, r: f.r }); }
+          else f.stun = Math.max(f.stun || 0, 30);
+        }
+      }
+      w.emit('frostNova', { x: p.x, y: p.y - 10 });
+      w.hitstop(4);
+    },
+  },
+  thunderDrum: {
+    start(w, p) {
+      if (!w.fruits.some((f) => !f.dead && Math.hypot(f.x - p.x, f.y - p.y) < 220)) return false;
+      w.fx.drum = { t: 0, n: 5 };
+      p.state = 'cast';
+      p.cast = { id: 'thunderDrum', t: 0, dur: 14 };
+      return true;
+    },
+  },
+  spiritBlades: {
+    start(w, p) {
+      w.fx.blades = { t: 360, a: 0, hit: new Map() };
+      w.emit('spiritBlades', { x: p.x, y: p.y - 12 });
+      return true;
+    },
+  },
+  solarFlare: {
+    start(w, p) {
+      p.state = 'cast';
+      p.cast = { id: 'solarFlare', t: 0, dur: 20 };
+      return true;
+    },
+    update(w, p, c) {
+      if (c.t !== 10) return;
+      const cam = w.camera;
+      const dmg = w.stats.damage * 1.2 + 10;
+      for (const f of w.fruits) {
+        if (f.dead || !onScreen(w, f)) continue;
+        w.damageFruit(f, dmg, { el: 'fire' });
+        if (!f.dead) {
+          f.stun = Math.max(f.stun || 0, f.boss ? 40 : 120);
+          if (!f.def.fireproof) f.burn = { t: 151, dmg: 4 };
+        }
+      }
+      for (const pr of w.projectiles) if (pr.owner === 'fruit' && pr.x > cam.x && pr.x < cam.x + cam.w) pr.dead = true;
+      w.emit('solarFlare', { x: p.x, y: p.y - 20 });
+      w.hitstop(6);
+    },
+  },
+  // Time stops: fruit and their projectiles freeze while the samurai cuts
+  // every fruit on screen, one after another.
+  thousandCuts: {
+    start(w, p) {
+      if (!w.fruits.some((f) => !f.dead && onScreen(w, f))) return false;
+      w.fx.timestop = { t: 96, n: 0 };
+      p.inv = Math.max(p.inv, 110);
+      w.emit('timestop', { x: p.x, y: p.y - 14 });
+      return true;
+    },
+  },
   blossomStorm: {
     start(w, p) {
       const a = w.aimAngle(p);
@@ -355,6 +429,59 @@ export function tickAbilities(world) {
     }
     if (wh.t <= 0 || p.state === 'dead') fx.whirl = null;
   }
+  // Thunder Drum: a bolt every 8 frames on the nearest fruit
+  if (fx.drum) {
+    const d = fx.drum;
+    d.t++;
+    if (d.t % 8 === 1) {
+      let best = null, bd = 220;
+      for (const fr of world.fruits) {
+        if (fr.dead) continue;
+        const dd = Math.hypot(fr.x - p.x, fr.y - p.y);
+        if (dd < bd) { bd = dd; best = fr; }
+      }
+      if (best) {
+        world.damageFruit(best, st.damage * 0.9 + 6, { el: 'shock', kb: { angle: -Math.PI / 2, power: 0.6 } });
+        world.emit('playerBolt', { x: best.x, y: best.y, top: best.y - 140 });
+      }
+      if (--d.n <= 0 || !best) fx.drum = null;
+    }
+  }
+  // Spirit Blades: three blades orbit the samurai
+  if (fx.blades) {
+    const b = fx.blades;
+    b.t--;
+    b.a += 0.14;
+    for (let i = 0; i < 3; i++) {
+      const a = b.a + (i * Math.PI * 2) / 3;
+      const bx = p.x + Math.cos(a) * 26, by = p.y - 12 + Math.sin(a) * 18;
+      for (const fr of world.fruits) {
+        if (fr.dead || Math.hypot(fr.x - bx, fr.y - fr.r - by) > fr.r + 6) continue;
+        if (world.frame - (b.hit.get(fr.id) || -99) < 14) continue;
+        b.hit.set(fr.id, world.frame);
+        world.damageFruit(fr, st.damage * 0.55 + 3, { cut: { angle: a, offset: 0 }, kb: { angle: a, power: 0.6 } });
+      }
+      for (const pr of world.projectiles) if (pr.owner === 'fruit' && !pr.dead && Math.hypot(pr.x - bx, pr.y - by) < 8 + (pr.r || 3) && pr.type !== 'bolt' && pr.type !== 'tendril') pr.dead = true;
+    }
+    if (b.t <= 0 || p.state === 'dead') fx.blades = null;
+  }
+  // Thousand Cuts: every 6 frames of stopped time, a cut lands on screen
+  if (fx.timestop) {
+    const ts = fx.timestop;
+    ts.t--;
+    if (ts.t % 6 === 0 && ts.t > 8) {
+      const live = world.fruits.filter((fr) => !fr.dead && onScreen(world, fr));
+      if (live.length) {
+        const fr = live[ts.n++ % live.length];
+        world.damageFruit(fr, st.damage * (fr.boss ? 1.1 : 1.6) + 6, { cut: { angle: world.rng.range(0, Math.PI), offset: 0 }, crit: true });
+        world.emit('cutFlash', { x: fr.x, y: fr.y - fr.r, r: fr.r, n: ts.n });
+      }
+    }
+    if (ts.t <= 0) { fx.timestop = null; world.emit('timeResume', { x: p.x, y: p.y }); }
+  }
+  // Heart of the Grove: 1 HP every 2 s
+  if (st.passives.includes('heartCharm') && world.frame % 120 === 0 && p.hp < p.maxHp && p.hp > 0) p.hp++;
+  if (p.sunT > 0) p.sunT--;
   // passive: ember trail
   if (st.passives.includes('emberTrail')) {
     if (p.grounded && Math.abs(p.vx) > 1.2 && world.frame % 6 === 0) fx.embers.push({ x: p.x, y: p.y, t: 90 });
@@ -369,6 +496,11 @@ export function tickAbilities(world) {
   }
   if (p.ironbarkT > 0) p.ironbarkT--;
   if (p.counterT > 0) p.counterT--;
+}
+
+function onScreen(w, f) {
+  const c = w.camera;
+  return f.x > c.x - 8 && f.x < c.x + c.w + 8 && f.y > c.y - 8 && f.y < c.y + c.h + 40;
 }
 
 export { TS };

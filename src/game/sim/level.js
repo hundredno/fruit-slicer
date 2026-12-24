@@ -15,9 +15,26 @@ export const T = {
   SINK: 19, // sinking basalt on lava (solid; sinks while stood on)
   COLLAPSE: 20, // collapsing cave floor (solid until stood on)
   BLIGHT: 21, // blight fog (decor; drains HP unless resisted)
+  UPDRAFT: 22, // rising wind column (Act 4): lifts you with the Gale Sheath
+  ROCK: 23, // rockfall (Act 5): solid; slashes break it with the Stonebreaker
+  SPIRIT: 24, // spirit bridge (Act 6): a platform only with the Spirit Charm; phases in and out
+  ZAP: 25, // lightning platform (Act 5): a platform that blinks out on a timer
 };
+
+// Timed platforms. Lightning platforms run in groups of four columns, offset
+// so neighbouring groups alternate; spirit bridges phase together.
+export const ZAP_T = { period: 240, warn: 165, off: 200 };
+export function zapState(frame, tx) {
+  const t = (frame + Math.floor(tx / 4) * 80) % ZAP_T.period;
+  return t < ZAP_T.warn ? 'on' : t < ZAP_T.off ? 'warn' : 'off';
+}
+export const SPIRIT_T = { period: 330, warn: 240, off: 285 };
+export function spiritState(frame) {
+  const t = frame % SPIRIT_T.period;
+  return t < SPIRIT_T.warn ? 'on' : t < SPIRIT_T.off ? 'warn' : 'off';
+}
 const SOLID = new Uint8Array(32);
-for (const t of [T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE]) SOLID[t] = 1;
+for (const t of [T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK]) SOLID[t] = 1;
 export const isSolidTile = (t) => SOLID[t] === 1;
 
 export class Level {
@@ -31,6 +48,12 @@ export class Level {
     this.pxW = this.w * TS;
     this.pxH = this.h * TS;
     this.version = 0; // bumps when tiles change (renderer re-bakes dynamic tiles)
+    this.frame = 0; // the world's frame (timed platforms)
+    this.spiritOn = false; // spirit bridges are solid (Spirit Charm + phase)
+  }
+  // Tiles that act as one-way platforms right now.
+  plat(t, tx) {
+    return t === T.ONEWAY || (t === T.SPIRIT && this.spiritOn) || (t === T.ZAP && zapState(this.frame, tx) !== 'off');
   }
   tile(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;
@@ -80,7 +103,7 @@ export class LevelBuilder {
   }
   // Debug helper: ASCII dump.
   ascii() {
-    const ch = { 0: '.', 1: '#', 2: 'S', 3: 'B', 4: '=', 5: 'v', 6: 'C', 7: 'T', 8: 'G', 9: 'K', 10: 'L', 11: 'I', 12: 'w', 13: ',', 14: 'H', 15: '<', 16: '>', 17: '_', 18: 'Y', 19: 's', 20: 'c', 21: '%' };
+    const ch = { 0: '.', 1: '#', 2: 'S', 3: 'B', 4: '=', 5: 'v', 6: 'C', 7: 'T', 8: 'G', 9: 'K', 10: 'L', 11: 'I', 12: 'w', 13: ',', 14: 'H', 15: '<', 16: '>', 17: '_', 18: 'Y', 19: 's', 20: 'c', 21: '%', 22: '^', 23: 'R', 24: '~', 25: 'z' };
     const rows = [];
     for (let y = 0; y < this.h; y++) {
       let r = '';

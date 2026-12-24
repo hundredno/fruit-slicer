@@ -1,4 +1,4 @@
-// Acts 1-3: every level generates the same way each time and is well formed;
+// Acts 1-6: every level generates the same way each time and is well formed;
 // Act 2/3 fruit have AI; Act 1 revisit caches need their key part.
 import { describe, it, expect } from 'vitest';
 import { ACTS, allLevelIds, getLevel, levelDef } from '../src/data/levels.js';
@@ -13,12 +13,12 @@ import { Rng } from '../src/core/rng.js';
 import { T } from '../src/game/sim/level.js';
 
 const equipped = { ...Object.fromEntries(Object.entries(STARTER_KATANA).map(([s, ids]) => [s, ids[0]])), ...STARTER_OUTFITS[0].items };
-const NONFRUIT = new Set(['player', 'coin', 'checkpoint', 'chest', 'mover', 'sinker', 'merchant', 'rival']);
+const NONFRUIT = new Set(['player', 'coin', 'checkpoint', 'chest', 'mover', 'sinker', 'merchant', 'rival', 'rope', 'wind']);
 
 describe('acts', () => {
-  it('has three acts of ten levels', () => {
-    expect(ACTS.map((a) => a.levels.length)).toEqual([10, 10, 10]);
-    expect(allLevelIds()).toHaveLength(30);
+  it('has six acts of ten levels', () => {
+    expect(ACTS.map((a) => a.levels.length)).toEqual([10, 10, 10, 10, 10, 10]);
+    expect(allLevelIds()).toHaveLength(60);
   });
 
   it('every level is deterministic and well formed', () => {
@@ -41,7 +41,11 @@ describe('acts', () => {
     expect(levelDef('2-10').captain).toBe('durian_daimyo');
     expect(levelDef('3-10').captain).toBe('dragonfruit_wyrm');
     expect(levelDef('2-10').reward.some((r) => r.item === 'flame_guard')).toBe(true);
-    expect(ITEMS[levelDef('3-10').reward[0].item].rarity).toBe('mythical');
+    // reward chain: each act boss gives the next act's key part and a mythical part
+    const rw = (id) => levelDef(id).reward.map((r) => r.item);
+    expect(rw('2-10')).toEqual(['flame_guard', 'mythic_tsuka']);
+    expect(rw('3-10')).toEqual(['gale_sheath', 'mythic_tsuba']);
+    for (const id of ['2-10', '3-10']) expect(levelDef(id).reward.filter((r) => ITEMS[r.item].rarity === 'mythical').length).toBe(1);
   });
 
   it('Act 2 rifts are Dash-Slice chasms and Act 3 pits are lava', () => {

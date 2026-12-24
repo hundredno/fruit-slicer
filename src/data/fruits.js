@@ -164,6 +164,146 @@ Object.assign(FRUITS, {
     lore: 'The blight took root in a sleeping wyrm. It soars, breathes fire, and in its last fury lands to fight on foot.' },
 });
 
+// ---------------- Act 4: Frost Peaks / Act 5: Storm Coast / Act 6: Rotten Grove (M6) ----------------
+const C2 = {
+  plum: { body: '#6a3a8a', dark: '#3a1a5a', light: '#c8d8ff', flesh: '#f0c040', seed: '#7a4a1a', leaf: '#5a8a3a' },
+  star: { body: '#f2d23a', dark: '#b0901a', light: '#fff6a0', flesh: '#fff2b0', seed: '#c8a040', leaf: '#7a9a2a' },
+  pear: { body: '#e8f0d8', dark: '#a8b898', light: '#ffffff', flesh: '#fffbe8', seed: '#6a4a2a', leaf: '#7a5a3a' },
+  mango: { body: '#f2a02a', dark: '#c0601a', light: '#ffd86a', flesh: '#ffc040', seed: '#e8d8a0', leaf: '#3f8a2a' },
+  jack: { body: '#9aa83a', dark: '#5a6a1a', light: '#d0d86a', flesh: '#ffd84a', seed: '#c8a060', leaf: '#5a6a1a' },
+  passion: { body: '#6a2a5a', dark: '#3a1030', light: '#a85a90', flesh: '#ffd030', seed: '#1d1b22', leaf: '#5a8a3a' },
+  fig: { body: '#5a3a5a', dark: '#2e1a2e', light: '#8a5a8a', flesh: '#c0405a', seed: '#f0d8b0', leaf: '#9b6bd6' },
+  bCoco: { body: '#4a3a4a', dark: '#2a1a2a', light: '#7a5a7a', flesh: '#d8c8e0', seed: '#9b6bd6', leaf: '#9b6bd6' },
+  bMelon: { body: '#3a5a3a', dark: '#1a3a24', light: '#6a8a5a', flesh: '#9b6bd6', seed: '#1d1b22', leaf: '#c8a0f0' },
+  bGrape: { body: '#4a2a5a', dark: '#2a1a3a', light: '#8a5aa8', flesh: '#a8d070', seed: '#4a6a2a', leaf: '#9b6bd6' },
+  frostMelon: { body: '#7ab8d8', dark: '#3a7aa0', light: '#d8f0ff', flesh: '#f0f8ff', seed: '#2a3a5a', leaf: '#ffffff' },
+  oni: { body: '#c83a2a', dark: '#7a1a14', light: '#ff7a5a', flesh: '#ffd84a', seed: '#3a2a1a', leaf: '#f2c230' },
+  heart: { body: '#6a1a3a', dark: '#3a0a1e', light: '#a83a6a', flesh: '#ff3a6a', seed: '#1d1b22', leaf: '#9b6bd6' },
+  stormStar: { body: '#8ad8f2', dark: '#3a8ab0', light: '#e8fbff', flesh: '#fff2b0', seed: '#3a5a8a', leaf: '#2a5a8a' },
+};
+const cap = (o) => ({ captain: true, boss: true, ai: 'captain', staggerAt: 99999, drop: 1, ...o });
+Object.assign(FRUITS, {
+  plum: { name: 'Frozen Plum', shape: 'plum', act: 4, r: 7, hp: 46, contact: 11, roll: 13, iceShell: 30, weak: ['fire'], resist: ['frost'], gold: [4, 6], drop: 0.08, colors: C2.plum,
+    lore: 'Wears a shell of ice that shrugs off cuts. Fire or one heavy blow cracks it.' },
+  starfruit: { name: 'Starfruit Shuriken', shape: 'starfruit', act: 4, r: 7, hp: 38, contact: 9, star: 11, weak: ['shock'], resist: ['frost'], gold: [4, 6], drop: 0.08, colors: C2.star,
+    lore: 'A ninja of the peaks. Keeps its distance and throws its own points. Parry them back.' },
+  snowpear: { name: 'Snow Pear Yeti', shape: 'pear', act: 4, r: 11, hp: 120, contact: 13, slam: 15, snowball: 13, armor: 0.2, staggerAt: 20, weak: ['fire'], resist: ['frost'], gold: [7, 10], drop: 0.15, colors: C2.pear,
+    lore: 'A shaggy brute that rolls snowballs down the slopes and slams the ice.' },
+  mango: { name: 'Thunder Mango', shape: 'mango', act: 5, r: 8, hp: 50, contact: 11, bolt: 14, weak: ['frost'], resist: ['shock'], gold: [5, 7], drop: 0.09, colors: C2.mango,
+    lore: 'Calls lightning down where you stand. Watch for the crackle and step aside.' },
+  jackfruit: { name: 'Jackfruit Juggernaut', shape: 'jackfruit', ai: 'watermelon', act: 5, r: 12, hp: 160, contact: 14, charge: 17, armor: 0.3, staggerAt: 22, weak: ['fire'], resist: ['shock'], gold: [8, 11], drop: 0.16, colors: C2.jack, mods: ['spiked'],
+    lore: 'Huge, spiny and armoured. Dodge the charge; it dizzies itself on walls.' },
+  passionfruit: { name: 'Passionfruit Mage', shape: 'passionfruit', act: 5, r: 7, hp: 40, contact: 8, seed: 9, flying: true, weak: ['fire'], resist: ['shock'], gold: [5, 8], drop: 0.1, colors: C2.passion,
+    lore: 'Floats behind the line and wraps its allies in bubbles. Pop the mage first.' },
+  fig: { name: 'Rotten Fig', shape: 'fig', act: 6, r: 8, hp: 56, contact: 12, acid: 12, weak: ['fire'], resist: ['blight'], gold: [6, 8], drop: 0.1, colors: C2.fig,
+    lore: 'Oozes blight. Everywhere it walks, the fog thickens.' },
+  blight_coconut: { name: 'Blighted Coconut', shape: 'coconut', ai: 'coconut', act: 6, r: 8, hp: 70, contact: 12, bash: 15, shield: true, weak: ['fire'], resist: ['shock', 'blight'], gold: [6, 8], drop: 0.1, colors: C2.bCoco, mods: ['spiked'],
+    lore: 'A knight lost to the rot: shield and spines both. Get behind it.' },
+  blight_melon: { name: 'Blighted Watermelon', shape: 'watermelon', ai: 'watermelon', act: 6, r: 11, hp: 150, contact: 14, charge: 18, armor: 0.3, staggerAt: 22, weak: ['fire'], resist: ['blight'], gold: [9, 12], drop: 0.16, colors: C2.bMelon, mods: ['regen'],
+    lore: 'Armoured, furious and healing. Keep the pressure on.' },
+  blight_grape: { name: 'Blighted Grape', shape: 'grape', ai: 'grape', act: 6, r: 8, hp: 48, contact: 10, weak: ['fire'], resist: ['blight'], gold: [4, 6], drop: 0.08, colors: C2.bGrape, splits: 'grape_mini', deathPool: true,
+    lore: 'Bursts into loose grapes and leaves a puddle of rot behind.' },
+
+  // Act 4 Captains (4-5 is the second rival duel)
+  captain_sumomo: cap({ name: 'Captain Sumomo', title: 'The Frozen Stone', shape: 'plum', acc: 'headband', act: 4, r: 15, hp: 960, contact: 16, roll: 17, hopDmg: 16, icicle: 14, iceShell: 120, weak: ['fire'], resist: ['frost'], gold: [90, 100], colors: C2.plum,
+    patterns: ['roll', 'icicles'], phase2: ['summon'], minion: 'plum', mods: [] }),
+  captain_hoshi: cap({ name: 'Captain Hoshi', title: 'Seven Points', shape: 'starfruit', acc: 'headband', act: 4, r: 15, hp: 940, contact: 15, star: 13, hopDmg: 15, icicle: 13, weak: ['shock'], resist: ['frost'], gold: [90, 100], colors: C2.star,
+    patterns: ['shuriken', 'hop'], phase2: ['icicles'], minion: 'starfruit', mods: ['swift'] }),
+  captain_yuki: cap({ name: 'Captain Yuki', title: 'The Avalanche', shape: 'pear', acc: 'headband', act: 4, r: 20, hp: 1040, contact: 17, snowball: 15, slam: 17, charge: 18, weak: ['fire'], resist: ['frost'], gold: [92, 102], colors: C2.pear, armor: 0.1,
+    patterns: ['snowball', 'slam'], phase2: ['charge'], minion: 'plum', mods: [] }),
+  captain_shimo: cap({ name: 'Captain Shimo', title: 'Frostbite', shape: 'plum', acc: 'kabuto', act: 4, r: 16, hp: 1020, contact: 16, roll: 17, hopDmg: 16, icicle: 14, seed: 12, iceShell: 140, weak: ['fire'], resist: ['frost'], gold: [94, 104], colors: C2.plum,
+    patterns: ['icicles', 'roll', 'hop'], phase2: ['spray'], minion: 'plum', mods: ['armoured'] }),
+  rival_kage2: cap({ name: 'Kage, Frost Stance', title: 'Blade of the Other Road', shape: 'apple', npc: 'rival', ai: 'rival2', act: 4, r: 11, hp: 1050, contact: 14, wave: 15, dashDmg: 17, icicle: 14, weak: [], resist: [], gold: [120, 140], colors: C.apple,
+    lore: 'Kage again, colder and faster. The counter stance is still there; so is the opening after it.' }),
+  captain_ginga: cap({ name: 'Captain Ginga', title: 'The Galaxy', shape: 'starfruit', acc: 'crown', act: 4, r: 16, hp: 1000, contact: 16, star: 14, icicle: 14, weak: ['shock'], resist: ['frost'], gold: [180, 200], colors: C2.stormStar,
+    patterns: ['shuriken', 'icicles'], phase2: ['summon'], minion: 'starfruit', mods: ['golden'] }),
+  captain_fubuki: cap({ name: 'Captain Fubuki', title: 'The Blizzard', shape: 'pear', acc: 'kabuto', act: 4, r: 21, hp: 1120, contact: 18, snowball: 16, slam: 18, charge: 19, icicle: 15, weak: ['fire'], resist: ['frost'], gold: [100, 110], colors: C2.pear, armor: 0.1,
+    patterns: ['snowball', 'charge', 'slam'], phase2: ['icicles'], minion: 'plum', mods: ['armoured'] }),
+  captain_tsurara: cap({ name: 'Captain Tsurara', title: 'Icicle Crown', shape: 'plum', acc: 'crown', act: 4, r: 16, hp: 1080, contact: 17, roll: 18, icicle: 15, seed: 12, iceShell: 140, weak: ['fire'], resist: ['frost'], gold: [102, 112], colors: C2.plum,
+    patterns: ['icicles', 'spray', 'roll'], phase2: ['summon'], minion: 'plum', mods: ['swift'] }),
+  captain_kyokko: cap({ name: 'Captain Kyokko', title: 'Aurora', shape: 'starfruit', acc: 'kabuto', act: 4, r: 16, hp: 1100, contact: 17, star: 15, hopDmg: 16, seed: 12, icicle: 15, weak: ['shock'], resist: ['frost'], gold: [104, 114], colors: C2.stormStar,
+    patterns: ['shuriken', 'hop', 'spray'], phase2: ['icicles'], minion: 'starfruit', mods: ['regen'] }),
+  frost_matriarch: cap({ name: 'Frost Melon Matriarch', title: 'Queen of the White Peaks', shape: 'watermelon', acc: 'tiara', actBoss: true, ai: 'matriarch', act: 4,
+    r: 26, hp: 1900, contact: 18, charge: 19, slam: 18, snowball: 16, icicle: 16, seed: 13, weak: ['fire'], resist: ['frost'], gold: [260, 300], colors: C2.frostMelon,
+    plates: 3, minion: 'plum',
+    lore: 'Sleeps under the snowfields in a shell of blue ice. Crack it with parries; when it shatters, the blizzard comes.' }),
+
+  // Act 5 Captains
+  captain_inazuma: cap({ name: 'Captain Inazuma', title: 'The First Flash', shape: 'mango', acc: 'headband', act: 5, r: 16, hp: 1160, contact: 17, bolt: 16, hopDmg: 17, weak: ['frost'], resist: ['shock'], gold: [110, 120], colors: C2.mango,
+    patterns: ['bolt', 'hop'], phase2: ['summon'], minion: 'mango', mods: [] }),
+  captain_jaku: cap({ name: 'Captain Jaku', title: 'The Spiked Wall', shape: 'jackfruit', acc: 'headband', act: 5, r: 21, hp: 1240, contact: 19, charge: 19, slam: 18, seed: 13, weak: ['fire'], resist: ['shock'], gold: [112, 122], colors: C2.jack, armor: 0.1,
+    patterns: ['charge', 'slam'], phase2: ['spray'], minion: 'mango', mods: ['armoured'] }),
+  captain_tokei: cap({ name: 'Captain Tokei', title: 'The Bubble Sage', shape: 'passionfruit', acc: 'hat', act: 5, r: 14, hp: 1100, contact: 16, seed: 13, bolt: 15, flying: true, weak: ['fire'], resist: ['shock'], gold: [114, 124], colors: C2.passion,
+    patterns: ['bubble', 'spray'], phase2: ['bolt'], minion: 'passionfruit', mods: [] }),
+  captain_raijin: cap({ name: 'Captain Raijin', title: 'Drummer of the Storm', shape: 'mango', acc: 'kabuto', act: 5, r: 16, hp: 1200, contact: 18, bolt: 17, dashDmg: 18, hopDmg: 17, seed: 13, weak: ['frost'], resist: ['shock'], gold: [116, 126], colors: C2.mango,
+    patterns: ['bolt', 'dash', 'hop'], phase2: ['rain'], minion: 'mango', mods: ['swift'] }),
+  captain_arashi: cap({ name: 'Captain Arashi', title: 'The Gale', shape: 'jackfruit', acc: 'kabuto', act: 5, r: 21, hp: 1300, contact: 19, charge: 20, slam: 19, bolt: 16, weak: ['fire'], resist: ['shock'], gold: [118, 128], colors: C2.jack, armor: 0.1,
+    patterns: ['charge', 'bolt', 'slam'], phase2: ['summon'], minion: 'jackfruit', mods: [] }),
+  captain_kaminari: cap({ name: 'Captain Kaminari', title: 'The Golden Thunder', shape: 'mango', acc: 'crown', act: 5, r: 17, hp: 1240, contact: 18, bolt: 17, seed: 13, weak: ['frost'], resist: ['shock'], gold: [220, 240], colors: C.gold,
+    patterns: ['bolt', 'spray'], phase2: ['summon'], minion: 'mango', mods: ['golden'] }),
+  captain_mahou: cap({ name: 'Captain Mahou', title: 'The Storm Witch', shape: 'passionfruit', acc: 'hat', act: 5, r: 15, hp: 1220, contact: 17, seed: 14, bolt: 17, flying: true, weak: ['fire'], resist: ['shock'], gold: [122, 132], colors: C2.passion,
+    patterns: ['bubble', 'bolt', 'spray'], phase2: ['summon'], minion: 'passionfruit', mods: ['regen'] }),
+  captain_ikazuchi: cap({ name: 'Captain Ikazuchi', title: 'The Rolling Storm', shape: 'jackfruit', acc: 'crown', act: 5, r: 21, hp: 1340, contact: 20, charge: 20, roll: 20, slam: 19, bolt: 17, weak: ['fire'], resist: ['shock'], gold: [124, 134], colors: C2.jack, armor: 0.1,
+    patterns: ['charge', 'roll', 'slam'], phase2: ['bolt'], minion: 'jackfruit', mods: ['spiked'] }),
+  captain_fujin: cap({ name: 'Captain Fujin', title: 'Keeper of the Winds', shape: 'mango', acc: 'kabuto', act: 5, r: 17, hp: 1320, contact: 19, bolt: 18, dashDmg: 19, seed: 14, weak: ['frost'], resist: ['shock'], gold: [126, 136], colors: C2.oni,
+    patterns: ['bolt', 'dash', 'spray'], phase2: ['rain', 'summon'], minion: 'mango', mods: ['swift'] }),
+  thunder_oni: cap({ name: 'Thunder Jackfruit Oni', title: 'Demon of the Storm Coast', shape: 'jackfruit', acc: 'oni', actBoss: true, ai: 'oni', act: 5,
+    r: 27, hp: 2200, contact: 20, charge: 20, slam: 20, bolt: 18, seed: 14, roll: 20, weak: ['frost'], resist: ['shock'], gold: [300, 340], colors: C2.oni,
+    plates: 2, minion: 'mango',
+    lore: 'An oni of thunder and spines that beats the storm like a drum. Its lightning falls in lines; read them.' }),
+
+  // Act 6 Captains (6-5 is the final rival duel)
+  captain_ichijiku: cap({ name: 'Captain Ichijiku', title: 'The First Rot', shape: 'fig', acc: 'headband', act: 6, r: 16, hp: 1360, contact: 19, acid: 15, hopDmg: 18, weak: ['fire'], resist: ['blight'], gold: [130, 140], colors: C2.fig,
+    patterns: ['blightwave', 'hop'], phase2: ['summon'], minion: 'fig', mods: [] }),
+  captain_kusare: cap({ name: 'Captain Kusare', title: 'The Spined Husk', shape: 'coconut', acc: 'kabuto', act: 6, r: 16, hp: 1400, contact: 19, bash: 19, charge: 19, acid: 15, weak: ['fire'], resist: ['shock', 'blight'], gold: [132, 142], colors: C2.bCoco, shield: true,
+    patterns: ['shieldbash', 'charge'], phase2: ['blightwave'], minion: 'blight_coconut', mods: ['shielded', 'spiked'] }),
+  captain_kabi: cap({ name: 'Captain Kabi', title: 'The Mould', shape: 'grape', acc: 'headband', act: 6, r: 18, hp: 1380, contact: 18, seed: 15, hopDmg: 17, weak: ['fire'], resist: ['blight'], gold: [134, 144], colors: C2.bGrape,
+    patterns: ['spray', 'rain', 'hop'], phase2: ['summon'], minion: 'blight_grape', mods: [] }),
+  captain_noroi: cap({ name: 'Captain Noroi', title: 'The Curse', shape: 'watermelon', acc: 'kabuto', act: 6, r: 22, hp: 1460, contact: 20, charge: 20, slam: 20, acid: 15, weak: ['fire'], resist: ['blight'], gold: [136, 146], colors: C2.bMelon, armor: 0.1,
+    patterns: ['charge', 'slam', 'blightwave'], phase2: ['summon'], minion: 'fig', mods: ['regen'] }),
+  rival_kage3: cap({ name: 'Kage, Last Stand', title: 'Blade of the Other Road', shape: 'apple', npc: 'rival', ai: 'rival3', act: 6, r: 11, hp: 1500, contact: 16, wave: 17, dashDmg: 19, bolt: 16, weak: [], resist: [], gold: [180, 200], colors: C.apple,
+    lore: 'The last duel. Kage holds nothing back: blinks, waves and lightning. Win, and the rival becomes a friend.' }),
+  captain_yami: cap({ name: 'Captain Yami', title: 'The Dark Seed', shape: 'fig', acc: 'kabuto', act: 6, r: 17, hp: 1440, contact: 20, acid: 16, seed: 15, hopDmg: 18, bolt: 17, weak: ['fire'], resist: ['blight'], gold: [140, 150], colors: C2.fig,
+    patterns: ['blightwave', 'spray', 'hop'], phase2: ['bolt'], minion: 'fig', mods: [] }),
+  captain_kegare: cap({ name: 'Captain Kegare', title: 'The Stain', shape: 'passionfruit', acc: 'hat', act: 6, r: 15, hp: 1400, contact: 19, seed: 15, acid: 16, flying: true, weak: ['fire'], resist: ['blight'], gold: [142, 152], colors: C2.heart,
+    patterns: ['bubble', 'blightwave'], phase2: ['summon'], minion: 'fig', mods: [] }),
+  captain_shinigami: cap({ name: 'Captain Shinigami', title: 'The Reaper', shape: 'watermelon', acc: 'kabuto', act: 6, r: 22, hp: 1520, contact: 21, charge: 21, roll: 21, acid: 16, icicle: 16, weak: ['fire'], resist: ['blight'], gold: [144, 154], colors: C2.bMelon, armor: 0.1,
+    patterns: ['charge', 'roll', 'blightwave'], phase2: ['icicles'], minion: 'blight_melon', mods: ['armoured'] }),
+  captain_akuma: cap({ name: 'Captain Akuma', title: 'The Blight Lord', shape: 'fig', acc: 'crown', act: 6, r: 18, hp: 1560, contact: 21, acid: 17, dashDmg: 20, seed: 16, bolt: 18, weak: ['fire'], resist: ['blight'], gold: [146, 156], colors: C2.heart,
+    patterns: ['blightwave', 'firedash', 'spray'], phase2: ['bolt', 'summon'], minion: 'fig', mods: ['swift', 'spiked'] }),
+  rotten_heart: cap({ name: 'The Rotten Heart', title: 'Source of the Blight', shape: 'heart', acc: null, actBoss: true, ai: 'heart', act: 6, immovable: true,
+    r: 30, hp: 2800, contact: 20, acid: 17, seed: 15, bolt: 19, tendril: 20, weak: ['fire'], resist: ['blight', 'frost'], gold: [500, 600], colors: C2.heart,
+    minion: 'fig',
+    lore: 'Where the blight began: a heart of rot beneath the oldest tree. It cannot move, so everything else moves for it.' }),
+});
+
+// Final balance (M7): captains and act bosses scale with the gear a player has
+// by then. The campaign sim (scripts/sim/campaign.mjs) shows blade damage of
+// ~10 through Act 1, rising to ~17/20/23/29/31 at the start of Acts 2-6, plus
+// crits, set bonuses and the awakening; base HP was tuned for starter gear.
+export const BOSS_HP_SCALE = {
+  1: { captain: 1, boss: 1 },
+  2: { captain: 2.0, boss: 1.6 },
+  3: { captain: 2.1, boss: 2.3 },
+  4: { captain: 2.1, boss: 1.7 },
+  5: { captain: 2.2, boss: 1.9 },
+  6: { captain: 2.3, boss: 3.4 },
+};
+// Fruit hits scale by act too, so they keep pace with the health bars and
+// armour a player has gained (hazards are not scaled).
+export const ACT_DMG_SCALE = { 1: 1, 2: 1.35, 3: 2.0, 4: 2.55, 5: 2.8, 6: 3.6 };
+for (const d of Object.values(FRUITS)) {
+  const k = d.boss && BOSS_HP_SCALE[d.act];
+  if (k) d.hp = Math.round(d.hp * (d.actBoss ? k.boss : k.captain) / 10) * 10;
+}
+// prompt_3: "a bit more health to enemies" (combos and quick draws hit harder).
+export const ENEMY_HP_BONUS = { fruit: 1.25, boss: 1.15 };
+for (const d of Object.values(FRUITS)) {
+  // (Act 1's captains and boss are left as they were: it is the act that teaches)
+  if (d.boss) { if ((d.act || 1) > 1) d.hp = Math.round((d.hp * ENEMY_HP_BONUS.boss) / 10) * 10; }
+  else d.hp = Math.round(d.hp * ENEMY_HP_BONUS.fruit);
+}
+
 export const CAPTAIN_IDS = Object.keys(FRUITS).filter((k) => FRUITS[k].captain);
 
 // Elite modifiers for regular fruit (plan 3.3) and captains.

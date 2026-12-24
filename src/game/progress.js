@@ -13,7 +13,13 @@ export const isCleared = (save, id) => !!(save.best && save.best[id]);
 
 // The first level of an act needs the previous act's boss cleared and the
 // act's gate part owned (the gate is physical on the map too).
-export const ACT_GATES = { 2: { item: 'dash_slice', name: 'the chasm', ability: 'dashSlice' }, 3: { item: 'flame_guard', name: 'the lava lake', ability: 'flameGuard' } };
+export const ACT_GATES = {
+  2: { item: 'dash_slice', name: 'the chasm', ability: 'dashSlice', icon: 'DASH' },
+  3: { item: 'flame_guard', name: 'the lava lake', ability: 'flameGuard', icon: 'FLAME' },
+  4: { item: 'gale_sheath', name: 'the cliffs', ability: 'galeSheath', icon: 'GALE' },
+  5: { item: 'stonebreaker', name: 'the rockfall', ability: 'stonebreaker', icon: 'STONE' },
+  6: { item: 'spirit_charm', name: 'the blight fog', ability: 'spiritCharm', icon: 'SPIRIT' },
+};
 
 export function actCleared(save, n) {
   const act = ACTS.find((a) => a.n === n);
@@ -157,13 +163,19 @@ export function bankRun(save, id, world, outcome) {
       const barsBefore = save.flags.bars || 1;
       st.levelsCleared = Object.keys(save.best).filter(isCampaignLevel).length;
       for (const r of firstClearRewards(id)) {
-        if (r.item && !(ITEMS[r.item].key && ownsItem(save, r.item))) {
+        // key parts and mythicals are never given twice (New Game+ replays the rewards)
+        const unique = r.item && (ITEMS[r.item].key || ITEMS[r.item].mythical);
+        if (r.item && !(unique && ownsItem(save, r.item))) {
           addItem(save, r.item);
           res.rewards.push(r);
         } else if (r.gold) {
           save.gold += r.gold;
           res.rewards.push(r);
         }
+      }
+      for (const sid of secretRewards(save, id)) {
+        addItem(save, sid);
+        res.rewards.push({ item: sid, secret: true });
       }
       const bars = healthBars(save);
       if (bars > barsBefore) res.barGained = true;
@@ -181,6 +193,47 @@ export function bankRun(save, id, world, outcome) {
   }
   if (run.rivalSeen) save.flags.rivalMet = true;
   return res;
+}
+
+// Secret mythical armour earned by play (the Grove's spirit chest and Dojo
+// wave 50 give the other two): the Dragon-scale Do for 3-starring any whole
+// act, the Cloud-walker Geta for beating the Shogun in New Game+.
+export function secretRewards(save, id) {
+  const out = [];
+  const once = (flag, item) => {
+    if (save.flags[flag] || !ITEMS[item]) return;
+    save.flags[flag] = true;
+    if (!ownsItem(save, item)) out.push(item);
+  };
+  if (ACTS.some((a) => a.levels.every((l) => starCount(save, l.id) === 3))) once('dragonDo', 'dragon_do');
+  if ((save.ng || 0) > 0 && id === '1-10') once('cloudGeta', 'cloud_geta');
+  return out;
+}
+
+// ---------- New Game+ (plan 3.6) ----------
+// Unlocked by the ending. Gear, gold, dyes, food, pedia, achievements, stats,
+// star rewards and the shop are kept; level clears, secrets and the map's
+// chests and baskets reset. The difficulty is locked for the cycle.
+// each cycle's ending unlocks the next (flags.ended alone is the first road's, kept from older saves)
+export const canNewGamePlus = (save) => !!(save.flags['ended' + (save.ng || 0)] || (!save.ng && save.flags.ended));
+export function startNewGamePlus(save) {
+  if (!canNewGamePlus(save)) return false;
+  save.ng = (save.ng || 0) + 1;
+  save.best = {};
+  save.chests = {};
+  save.baskets = {};
+  save.map = null;
+  const keep = {};
+  for (const k of ['shop', 'ended', 'dragonDo', 'cloudGeta', 'rivalMet', 'clears']) if (save.flags[k] != null) keep[k] = save.flags[k];
+  for (const k in save.flags) if (/^ended\d+$/.test(k)) keep[k] = save.flags[k];
+  keep.bars = 1;
+  keep.ngDiff = save.difficulty;
+  save.flags = keep;
+  // the story replays, except the tutorial-only scenes
+  const seen = {};
+  for (const k of ['intro', 'level_1_1', 'dash_tutorial', 'health_gain', 'merchant_rescue', 'merchant_thanks']) if (save.seen[k]) seen[k] = true;
+  save.seen = seen;
+  return true;
 }
 
 // ---------- shop (plan 3.11) ----------

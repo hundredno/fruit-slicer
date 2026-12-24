@@ -19,7 +19,7 @@ import { FRUITS } from '../../data/fruits.js';
 import { ELEMENTS } from '../../data/elements.js';
 import { QUESTS } from '../../data/quests.js';
 import { DIFFICULTY } from '../sim/world.js';
-import { buyItem, buyFood, buyDye, rollShop, claimQuest, questAvailable, isCleared, totalStars, STAR_REWARDS } from '../progress.js';
+import { buyItem, buyFood, buyDye, rollShop, claimQuest, questAvailable, isCleared, totalStars, STAR_REWARDS, canNewGamePlus, startNewGamePlus } from '../progress.js';
 import { exportCode, importCode, saves } from '../../core/save.js';
 import { ACHIEVEMENTS, achievements } from '../achievements.js';
 import { audio } from '../../core/audio.js';
@@ -43,6 +43,7 @@ const LINES = {
     [null, 'A smoke bomb is the best recipe I know: it saves everything you found when the road turns bad.'],
   ],
   dojo: [
+    ['ended', 'The Heart is cut and the orchards breathe. But a blade at rest grows dull. Walk the road again?'],
     ['1-3', 'Parry the moment a blow lands and time itself bows. Practise here any time.'],
     ['1-6', 'A Perfect Cut comes from the tip of the blade, aimed true. Spacing, then aim.'],
     [null, 'The Trials never end. How long can your spirit last?'],
@@ -54,7 +55,10 @@ const LINES = {
 };
 
 function line(save, npc) {
-  for (const [until, text] of LINES[npc] || [[null, '...']]) if (!until || !isCleared(save, until)) return text;
+  for (const [until, text] of LINES[npc] || [[null, '...']]) {
+    if (until === 'ended') { if (save.flags.ended) return text; continue; }
+    if (!until || !isCleared(save, until)) return text;
+  }
   return '...';
 }
 
@@ -170,12 +174,23 @@ const SERVICES = {
     return h('div', {}, h('h3', {}, 'Quick slots (keys 1-4)'), h('div', { class: 'qslots' }, slots), pouch,
       h('p', { class: 'small' }, 'In a level press 1-4, or on a pad press X to use the selected slot and Back to change it. Ramen heals fully; a smoke bomb escapes with your loot.'));
   },
-  dojo(save) {
+  dojo(save, rerender, ov) {
     return h('div', { class: 'menu' },
       btn('Practice run (no loot)', () => scenes.go('level', { levelId: 'test', practice: true })),
       btn('Dojo Trials', () => scenes.go('dojo'), 'alt'),
       btn('Fruitpedia', () => openPedia(), 'alt'),
-      h('p', { class: 'small' }, 'Trials: endless waves with a daily seed. Best: wave ' + ((save.dojo && save.dojo.best) || 0) + '.'));
+      h('p', { class: 'small' }, 'Trials: endless waves with a daily seed. Best: wave ' + ((save.dojo && save.dojo.best) || 0) + '.'),
+      canNewGamePlus(save) ? btn('Begin New Game+ ' + ((save.ng || 0) + 1), () => confirmBox(
+        'Walk the road again from 1-1 with everything you carry. Level clears, secrets and map chests reset; fruit grow stronger, ' +
+        'many turn elite, and every drop rolls twice. Difficulty stays ' + DIFFICULTY[save.difficulty].name + ' for the whole cycle.',
+        () => {
+          startNewGamePlus(save);
+          profile.write();
+          achievements.check(save, {});
+          ov.close();
+          scenes.go('map', { ngStart: true });
+        }, 'Begin', 'Not yet')) : null,
+      save.ng ? h('p', { class: 'small hl' }, 'New Game+ ' + save.ng + ': fruit hit harder and drop better loot.') : null);
   },
   tailor(save, rerender, ov, onChange) {
     const owned = Object.entries(save.dyes).filter(([, n]) => n > 0);
@@ -267,6 +282,8 @@ export function openSaveTools() {
 export function openMenu({ onChange } = {}) {
   const save = profile.save;
   const diffSel = h('select', {
+    disabled: save.ng ? '' : null,
+    title: save.ng ? 'Locked during New Game+' : null,
     onchange: (e) => {
       save.difficulty = e.target.value;
       profile.write();

@@ -10,7 +10,7 @@ import { LevelBuilder } from '../sim/level.js';
 import { WorldRenderer } from '../render/worldRenderer.js';
 import { Hud } from '../render/hud.js';
 import { Rng, hashStr } from '../../core/rng.js';
-import { addItem } from '../../core/save.js';
+import { addItem, ownsItem } from '../../core/save.js';
 import { rollItem } from '../sim/loot.js';
 import { input } from '../../core/input.js';
 import { display } from '../../core/display.js';
@@ -27,6 +27,8 @@ export const MILESTONES = [
   { wave: 15, gold: 300 },
   { wave: 20, gold: 400, minRarity: 'epic' },
   { wave: 25, gold: 600, minRarity: 'legendary' },
+  { wave: 35, gold: 900, minRarity: 'legendary' },
+  { wave: 50, gold: 1500, item: 'phantom_hakama' }, // secret mythical armour
 ];
 
 export function dailySeed(d = new Date()) {
@@ -141,6 +143,10 @@ export const dojoScene = {
       if (m.minRarity) {
         const id = rollItem(rng, { minRarity: m.minRarity, act: currentAct(save) });
         if (id) { addItem(save, id); label += ' + ' + ITEMS[id].name; }
+      }
+      if (m.item && ITEMS[m.item] && !ownsItem(save, m.item)) {
+        addItem(save, m.item);
+        label += ' + ' + ITEMS[m.item].name;
       }
       rewards.push('Wave ' + m.wave + ': ' + label);
     }

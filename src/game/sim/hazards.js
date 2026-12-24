@@ -16,12 +16,21 @@ export function initHazards(w) {
   w.burning = new Map(); // tiles on fire
   w.collapses = new Map();
   w.hz = { lava: false, water: false, blight: false, grass: false };
+  w.ropes = [];
+  w.winds = [];
   for (const s of L.spawns) {
     if (s.type === 'mover') {
       w.movers.push({
         kind: 'mover', x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 3) * TS,
         dx: (s.dx || 0) * TS, dy: (s.dy || 0) * TS, period: s.period || 240, phase: s.phase || 0, vx: 0, vy: 0,
+        drift: !!s.drift, stand: 0, fall: 0, gone: false, fy: 0,
       });
+    } else if (s.type === 'rope') {
+      // a rope hanging from (x, y) that swings by itself: angle = amp * sin(phase)
+      w.ropes.push({ ax: s.x * TS + 8, ay: s.y * TS, len: (s.len || 5) * TS, amp: s.amp ?? 0.7, period: s.period || 170, phase: s.phase || 0, a: 0, k: 0.92, x: 0, y: 0, vx: 0, vy: 0, held: false });
+    } else if (s.type === 'wind') {
+      // a gust zone that blows on a timer
+      w.winds.push({ x: s.x * TS, y: (s.y - (s.h || 4) + 1) * TS, w: (s.w || 8) * TS, h: (s.h || 4) * TS, dir: s.dir || -1, period: s.period || 300, on: s.on || 150, phase: s.phase || 0, push: s.push || 0.85 });
     } else if (s.type === 'sinker') {
       w.movers.push({ kind: 'sinker', x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 3) * TS, depth: 0, vx: 0, vy: 0 });
     }
@@ -37,9 +46,23 @@ export function initHazards(w) {
     }
   }
   w.hazardView = () => ({
-    movers: w.movers.map((m) => ({ x: m.x, y: m.y, w: m.w, vx: m.vx, vy: m.vy, kind: m.kind })),
+    movers: w.movers.filter((m) => !m.gone).map((m) => ({ x: m.x, y: m.y, w: m.w, vx: m.vx, vy: m.vy, kind: m.kind, drift: m.drift, stand: m.stand })),
     geysers: w.geysers.map((g) => ({ x: g.x, y: g.y, phase: geyserPhase(w, g) })),
+    ropes: w.ropes.map((r) => ({ ax: r.ax, ay: r.ay, len: r.len, amp: r.amp, period: r.period, phase: r.phase })),
+    winds: w.winds.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h, dir: z.dir, active: windActive(w, z), period: z.period, on: z.on, phase: z.phase })),
   });
+}
+
+export function windActive(w, z) {
+  return (w.frame + z.phase) % z.period < z.on;
+}
+// Rope angle at a frame (pure, so the bot can predict swings).
+export function ropeAngle(r, frame) {
+  return r.amp * Math.sin(((frame + r.phase) / r.period) * Math.PI * 2);
+}
+export function ropePoint(r, frame, k) {
+  const a = ropeAngle(r, frame);
+  return { x: r.ax + Math.sin(a) * r.len * k, y: r.ay + Math.cos(a) * r.len * k };
 }
 
 export function geyserPhase(w, g) {
@@ -65,6 +88,19 @@ export function updateHazards(w) {
         const k = (1 - Math.cos(((w.frame + m.phase) / m.period) * Math.PI * 2)) / 2;
         m.x = m.x0 + m.dx * k;
         m.y = m.y0 + m.dy * k;
+        if (m.drift) {
+          // drifting blight platforms rot away a moment after you land
+          if (prevOn === m && !m.fall) m.stand++;
+          else if (!m.fall) m.stand = Math.max(0, m.stand - 1);
+          if (m.stand > 54 && !m.fall) { m.fall = 1; w.emit('driftRot', { x: m.x + m.w / 2, y: m.y }); }
+          if (m.fall) {
+            m.fall++;
+            m.fy += Math.min(4, m.fall * 0.12);
+            if (m.fall > 60) m.gone = true;
+            if (m.fall > 300) { m.fall = 0; m.stand = 0; m.fy = 0; m.gone = false; }
+          }
+          m.y += m.fy;
+        }
       } else {
         const stood = prevOn === m;
         m.depth = stood ? Math.min(44, m.depth + 0.32) : Math.max(0, m.depth - 0.7);
@@ -72,7 +108,7 @@ export function updateHazards(w) {
       }
       m.vx = m.x - ox;
       m.vy = m.y - oy;
-      if (!alive) continue;
+      if (!alive || m.gone) continue;
       const dropping = p.dropT > 0;
       if (prevOn === m && !dropping && p.vy >= 0 && overlapsMoverX(p, m) && p.state !== 'climb' && p.state !== 'mantle') {
         // carry
@@ -94,7 +130,18 @@ export function updateHazards(w) {
     if (p.onMover && bodyOverlapsSolid(L, p)) p.onMover = null;
   }
 
+  if (w.ropes.length) updateRopes(w);
   if (!alive) return;
+  // --- the Matriarch's blizzard ---
+  if (w.blizzard && w.bossActive && p.state !== 'rope') moveX(p, L, w.blizzard * (p.grounded ? 0.6 : 0.45) * (1 - (w.stats.windRes || 0)));
+  // --- wind gusts push you while they blow ---
+  for (const z of w.winds) {
+    if (!windActive(w, z)) continue;
+    if (p.x > z.x && p.x < z.x + z.w && p.y > z.y && p.y - p.h < z.y + z.h && p.state !== 'rope') {
+      const push = z.push * (w.stats.windRes ? 1 - w.stats.windRes : 1) * (p.grounded ? 1 : 0.7);
+      moveX(p, L, z.dir * push);
+    }
+  }
   const feetT = L.tileAt(p.x, p.y - 2);
   const bodyT = L.tileAt(p.x, p.y - p.h / 2);
   const sup = p.grounded ? L.tileAt(p.x, p.y + 1) : -1;
@@ -143,9 +190,11 @@ export function updateHazards(w) {
     } else lavaFall(w);
   } else if (p.heat > 0) p.heat = Math.max(0, p.heat - 2);
   // --- blight fog ---
-  if (w.hz.blight && (bodyT === T.BLIGHT || feetT === T.BLIGHT) && !w.hasKey('spiritCharm')) {
+  // (the Spirit Charm thins it to a third; the Heart of the Grove makes you immune)
+  if (w.hz.blight && (bodyT === T.BLIGHT || feetT === T.BLIGHT) && (w.stats.res.blight || 0) < 1) {
     const res = w.stats.res.blight || 0;
-    p.blightAcc = (p.blightAcc || 0) + 0.22 * (1 - res) * w.diff.dmgTaken;
+    const charm = w.hasKey('spiritCharm') ? 0.35 : 1;
+    p.blightAcc = (p.blightAcc || 0) + 0.22 * (1 - res) * charm * w.diff.dmgTaken;
     if (p.blightAcc >= 1) {
       const n = Math.floor(p.blightAcc);
       p.blightAcc -= n;
@@ -171,7 +220,7 @@ export function updateHazards(w) {
       p.springBoost = true;
       if (!g.hit && !w.hasKey('flameGuard')) {
         g.hit = true;
-        w.damagePlayer(9, { el: 'fire', x: g.x, noKb: true });
+        w.damagePlayer(9, { el: 'fire', x: g.x, noKb: true, hazard: true });
       }
     }
     for (const f of w.fruits) {
@@ -221,6 +270,46 @@ export function updateHazards(w) {
   }
 }
 
+// Swinging ropes: grab one by jumping into its lower half; jump to let go and
+// keep the swing's momentum (player.js handles the release).
+function updateRopes(w) {
+  const p = w.player;
+  if (p.state !== 'rope' && p.rope) { p.rope.held = false; p.rope = null; }
+  for (const r of w.ropes) {
+    const pt = ropePoint(r, w.frame, r.held ? r.k : 0.92);
+    const prev = ropePoint(r, w.frame - 1, r.held ? r.k : 0.92);
+    r.x = pt.x;
+    r.y = pt.y;
+    r.vx = pt.x - prev.x;
+    r.vy = pt.y - prev.y;
+    r.a = ropeAngle(r, w.frame);
+    if (p.state === 'rope' && p.rope === r) {
+      p.x = pt.x;
+      p.y = pt.y + p.h - 3;
+      p.vx = r.vx;
+      p.vy = r.vy;
+      p.grounded = false;
+      continue;
+    }
+    if (p.state !== 'normal' || p.grounded || p.ropeCd > 0) continue;
+    // hands near the rope's lower half?
+    const hx = p.x, hy = p.y - p.h + 3;
+    for (let k = 0.5; k <= 1.001; k += 0.1) {
+      const q = ropePoint(r, w.frame, k);
+      if (Math.abs(q.x - hx) < 9 && Math.abs(q.y - hy) < 12) {
+        p.state = 'rope';
+        p.rope = r;
+        r.held = true;
+        r.k = Math.max(0.5, Math.min(1, k));
+        p.airJumps = 1;
+        p.dash = null;
+        w.emit('ropeGrab', { x: q.x, y: q.y });
+        break;
+      }
+    }
+  }
+}
+
 function lavaFall(w) {
   const p = w.player;
   const dmg = Math.max(8, Math.round(p.maxHp * (w.hasKey('flameGuard') ? 0.08 : 0.2) * w.diff.dmgTaken));
@@ -237,6 +326,7 @@ function lavaFall(w) {
   p.cast = null;
   p.inv = 60;
   p.onMover = null;
+  p.rope = null;
   w.camera.follow(p, w.level, true);
   if (p.hp <= 0) w.killPlayer();
 }
@@ -285,7 +375,7 @@ function updateBurning(w) {
     if (w.frame % 10 === 0) {
       const cx = b.tx * TS + 8, cy = b.ty * TS + 8;
       for (const f of w.fruits) if (!f.dead && Math.abs(f.x - cx) < 10 + f.r && Math.abs(f.y - f.r - cy) < 10 + f.r && !f.burn) f.burn = { t: 61, dmg: 3 };
-      if (Math.abs(p.x - cx) < 10 && p.y > cy - 8 && p.y - p.h < cy + 8 && !w.hasKey('flameGuard')) w.damagePlayer(4, { el: 'fire', x: cx, noKb: true });
+      if (Math.abs(p.x - cx) < 10 && p.y > cy - 8 && p.y - p.h < cy + 8 && !w.hasKey('flameGuard')) w.damagePlayer(4, { el: 'fire', x: cx, noKb: true, hazard: true });
     }
     if (b.t <= 0) {
       L.set(b.tx, b.ty, T.EMPTY);

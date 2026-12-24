@@ -4,6 +4,7 @@
 import { TS, T } from './level.js';
 import { moveX, moveY, supportTile, bodyOverlapsSolid, safeGround } from './physics.js';
 
+export const FLIP_FRAMES = 14; // Back-flip Slam: the flip before the dive
 export const P = {
   w: 10, h: 22, hSlide: 12,
   run: 1.9, accel: 0.32, decel: 0.5, airAccel: 0.24, airDecel: 0.07,
@@ -13,6 +14,8 @@ export const P = {
   slideTime: 26, slideSpeed: 3.1,
   climb: 1.35,
   springV: 7.7,
+  airJumpV: 5.0, // Gale Sheath second jump
+  updraft: 0.72, updraftMax: 4.4, // Gale Sheath lift inside an updraft column
 };
 
 export function createPlayer(x, y, name = 'RONIN') {
@@ -20,13 +23,17 @@ export function createPlayer(x, y, name = 'RONIN') {
     name, x, y, vx: 0, vy: 0, w: P.w, h: P.h, facing: 1,
     grounded: false, coyote: 0, buffer: 0, springBoost: false,
     wallDir: 0, wallSliding: false, wallLock: 0,
-    state: 'normal', // normal | slide | climb | mantle | dash | cast | hurt | dead
+    state: 'normal', // normal | slide | climb | mantle | dash | cast | hurt | flip | dead
     slideT: 0, mantle: null, dropT: 0, prevMoveY: 0, landT: 0, airT: 0,
     hp: 100, maxHp: 100, inv: 0, hurtT: 0, deadT: 0,
     slash: null, slashCd: 0, comboStep: 0, lastSlashEnd: -999, lastSlashFrame: -999,
     parry: { t: 0, recover: 0, start: -99, success: false },
-    cast: null, dash: null, ironbarkT: 0,
+    cast: null, dash: null, ironbarkT: 0, airJumps: 0, rope: null, ropeCd: 0, gripN: 0, sunT: 0,
     lastSafe: { x, y }, animT: 0,
+    // cutting combos: when we last jumped / pressed down; the back-flip slam
+    jumpFrame: -99, downFrame: -99, flip: null, slamLanded: false, string: null, lastMove: null,
+    // the sword: 'out' | 'sheathing' | 'in' (a slash from 'in' is a quick draw)
+    sheath: 'out', sheathT: 0, idleT: 0,
   };
 }
 
@@ -88,6 +95,7 @@ export function updatePlayerMovement(world, p, f) {
   const my = f.moveY;
   const downEdge = my > 0.5 && p.prevMoveY <= 0.5;
   p.prevMoveY = my;
+  if (downEdge) p.downFrame = world.frame;
 
   if (f.jump) p.buffer = P.buffer;
   else if (p.buffer > 0) p.buffer--;
@@ -107,6 +115,65 @@ export function updatePlayerMovement(world, p, f) {
       p.grounded = true;
       p.mantle = null;
     }
+    return;
+  }
+
+  // --- hanging on a swinging rope (hazards.js moves us with it) ---
+  if (p.state === 'rope') {
+    const r = p.rope;
+    if (mx) p.facing = mx;
+    if (r && my) r.k = Math.max(0.45, Math.min(1, r.k + my * 0.012));
+    if (p.buffer > 0 || my > 0.7) {
+      const jump = p.buffer > 0;
+      p.buffer = 0;
+      p.state = 'normal';
+      p.rope = null;
+      p.ropeCd = 20;
+      p.airJumps = airJumpsMax(st);
+      if (r) {
+        p.vx = r.vx * 1.15 + mx * 0.8;
+        p.vy = jump ? Math.min(r.vy, 0) - 4.6 : Math.max(0, r.vy);
+        r.held = false;
+      }
+      if (jump) world.emit('jump', { x: p.x, y: p.y });
+    }
+    return;
+  }
+  if (p.ropeCd > 0) p.ropeCd--;
+
+  // --- Back-flip Slam: a backwards flip, then a straight dive onto the sword ---
+  if (p.state === 'flip') {
+    const fl = p.flip;
+    fl.t++;
+    if (fl.phase === 'flip') {
+      p.vy = Math.min(P.maxFall, p.vy + P.grav * 0.85);
+      if (moveX(p, level, -fl.dir * 1.5)) p.vx = 0;
+      const hy = moveY(p, level, p.vy);
+      if (hy === -1) p.vy = 0;
+      p.grounded = hy === 1;
+      if (fl.t >= FLIP_FRAMES) {
+        fl.phase = 'dive';
+        fl.t = 0;
+        p.vy = 7;
+        world.emit('dive', { x: p.x, y: p.y });
+      }
+    } else {
+      p.vx = 0;
+      p.vy = 8;
+      const hy = moveY(p, level, p.vy);
+      if (hy === 1 || p.grounded) {
+        p.vy = 0;
+        p.grounded = true;
+        p.state = 'normal';
+        p.flip = null;
+        p.landT = 12;
+        p.slamLanded = true;
+      } else if (fl.t > 70) {
+        p.state = 'normal';
+        p.flip = null;
+      }
+    }
+    checkPit(world, p);
     return;
   }
 
@@ -146,6 +213,7 @@ export function updatePlayerMovement(world, p, f) {
 
   // --- climb ---
   if (p.state === 'climb') {
+    p.airJumps = airJumpsMax(st);
     if (!touchingVine(level, p)) {
       p.state = 'normal';
       if (my < -0.3) p.vy = -3.0;
@@ -206,6 +274,10 @@ export function updatePlayerMovement(world, p, f) {
 
   // --- vertical: gravity, walls ---
   p.wallSliding = false;
+  if (p.grounded && p.state === 'normal' && world.hasKey('galeSheath') && level.tileAt(p.x, p.y - p.h * 0.5) === T.UPDRAFT) {
+    p.grounded = false;
+    p.vy = -1.5;
+  }
   if (!p.grounded) {
     p.vy += P.grav;
     if (p.wallDir && control && mx === p.wallDir && p.vy > 0) {
@@ -213,6 +285,15 @@ export function updatePlayerMovement(world, p, f) {
       p.wallSliding = true;
     }
     p.vy = Math.min(p.vy, P.maxFall);
+    // Updrafts: the Gale Sheath rides them up; without it they only slow a fall.
+    p.inUpdraft = level.tileAt(p.x, p.y - p.h * 0.5) === T.UPDRAFT || level.tileAt(p.x, p.y - 2) === T.UPDRAFT;
+    if (p.inUpdraft && p.state === 'normal') {
+      if (world.hasKey('galeSheath')) {
+        p.vy = Math.max(-P.updraftMax, p.vy - P.updraft);
+        p.springBoost = true;
+        p.airJumps = airJumpsMax(st);
+      } else p.vy = Math.min(p.vy, 1.6);
+    }
     // Feather Fall: hold jump while falling to glide
     p.gliding = false;
     if (f.jumpHeld && p.vy > 1.1 && !p.wallSliding && p.state === 'normal' && st.passives.includes('featherFall')) {
@@ -237,7 +318,16 @@ export function updatePlayerMovement(world, p, f) {
       p.coyote = 0;
       p.buffer = 0;
       p.springBoost = false;
+      p.jumpFrame = world.frame;
       world.emit('jump', { x: p.x, y: p.y });
+    } else if (!p.wallDir && p.airJumps > 0 && p.state === 'normal' && p.vy > -2.6 && !p.inUpdraft && airJumpsMax(st) > 0 && !nearFloor(level, p)) {
+      // Gale Sheath: a second jump on a gust of wind
+      p.airJumps--;
+      p.vy = -P.airJumpV * Math.sqrt(st.jumpHeightMult);
+      p.buffer = 0;
+      p.springBoost = false;
+      p.jumpFrame = world.frame;
+      world.emit('airjump', { x: p.x, y: p.y });
     } else if (p.wallDir) {
       const toward = mx === p.wallDir;
       p.vx = -p.wallDir * (toward ? 1.1 : P.wallJumpX);
@@ -245,7 +335,9 @@ export function updatePlayerMovement(world, p, f) {
       p.facing = -p.wallDir;
       p.wallLock = toward ? 7 : P.wallLock;
       p.buffer = 0;
+      p.airJumps = airJumpsMax(st);
       p.springBoost = false;
+      p.jumpFrame = world.frame;
       world.emit('walljump', { x: p.x + p.wallDir * 5, y: p.y - 10, dir: p.wallDir });
     }
   }
@@ -305,6 +397,7 @@ export function updatePlayerMovement(world, p, f) {
     } else if (sup === T.CRUMBLE) {
       world.touchCrumble(p);
     }
+    p.airJumps = airJumpsMax(st);
     if (p.grounded && safeGround(p, level)) {
       p.lastSafe.x = p.x;
       p.lastSafe.y = p.y;
@@ -339,6 +432,23 @@ export function updatePlayerMovement(world, p, f) {
   }
 
   checkPit(world, p);
+}
+
+// A jump pressed just before landing should wait for the ground (buffer),
+// not spend the Gale Sheath's air jump.
+// Gale Sheath: one mid-air jump; Cloud-walker Geta: two, sheath or not.
+function airJumpsMax(st) {
+  return st.passives.includes('cloudWalk') ? 2 : st.passives.includes('galeSheath') ? 1 : 0;
+}
+function nearFloor(level, p) {
+  if (p.vy <= 0) return false;
+  for (const dx of [-p.w / 2 + 1, p.w / 2 - 1]) {
+    for (let d = 2; d <= 12; d += 5) {
+      const t = level.tileAt(p.x + dx, p.y + d);
+      if (level.solidAt(p.x + dx, p.y + d) || level.plat(t, Math.floor((p.x + dx) / TS))) return true;
+    }
+  }
+  return false;
 }
 
 function checkPit(world, p) {

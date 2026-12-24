@@ -48,6 +48,39 @@ export const SETS = {
       { n: 6, desc: '+12% damage, +5% move speed', stats: { dmgPct: 0.12, move: 0.05 } },
     ],
   },
+  frostlotus: {
+    name: 'Frost Lotus', color: '#bfe9ff', act: 4,
+    bonuses: [
+      { n: 2, desc: '+20% frost resistance, +4% move speed', stats: { res: { frost: 0.2 }, move: 0.04 } },
+      { n: 4, desc: '+10% damage', stats: { dmgPct: 0.1 } },
+      { n: 6, desc: 'Chilled fruit take 25% more damage', stats: { chillDmg: 0.25 }, ability: 'frostLotus' },
+    ],
+  },
+  storm: {
+    name: 'Storm', color: '#ffe95c', act: 5,
+    bonuses: [
+      { n: 2, desc: '+10 armour, +20% shock resistance', stats: { armor: 10, res: { shock: 0.2 } } },
+      { n: 4, desc: '+8% crit chance', stats: { crit: 0.08 } },
+      { n: 6, desc: 'Critical hits may call down a lightning bolt', stats: { dmgPct: 0.06 }, ability: 'stormCall' },
+    ],
+  },
+  spirit: {
+    name: 'Spirit', color: '#9fe8ff', act: 6,
+    bonuses: [
+      { n: 2, desc: '+25% blight resistance', stats: { res: { blight: 0.25 } } },
+      { n: 4, desc: '-15% special cooldowns', stats: { cdr: 0.15 } },
+      { n: 6, desc: '+15% damage, +10% attack speed', stats: { dmgPct: 0.15, aspd: 0.1 } },
+    ],
+  },
+  // The Mythical Blade and its five parts. All six awaken it.
+  mythic: {
+    name: 'Mythical', color: '#f4f0ff',
+    bonuses: [
+      { n: 2, desc: '+5% damage', stats: { dmgPct: 0.05 } },
+      { n: 4, desc: '+8% damage, +5% crit chance', stats: { dmgPct: 0.08, crit: 0.05 } },
+      { n: 6, desc: 'THE BLADE AWAKENS: +25% damage, +10% attack speed, Thousand Cuts', stats: { dmgPct: 0.25, aspd: 0.1, awakened: 1 }, ability: 'thousandCuts' },
+    ],
+  },
   ironwood: {
     name: 'Ironwood', color: '#c9a26b',
     bonuses: [

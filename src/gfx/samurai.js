@@ -34,15 +34,36 @@ const POSES = {
   land: P([14, 22], [14, 15], [14, 10.5], [17, 30], [10, 30], [18, 19], [10, 20]),
   mantle: P([14, 20], [15, 13], [15.5, 8.5], [17, 24], [12, 30], [19, 10], [17, 11]),
   dead: P([15, 28], [8, 28], [4, 27], [24, 29], [23, 30], [9, 24], [6, 25]),
+  // prompt_3 moves
+  // sword in its saya: front hand resting on the hilt, back hand on the saya
+  idleS0: P([14, 20], [14, 13], [14, 8.5], [16, 30], [11, 30], [16, 17.5], [11.5, 18.5]),
+  idleS1: P([14, 20], [14, 14], [14, 9.5], [16, 30], [11, 30], [16, 18.5], [11.5, 19.5]),
+  // sheathing: the flick (chiburi), then the blade back to the saya mouth
+  sheath0: P([14, 20], [14.5, 13], [15, 8.5], [17, 30], [11, 30], [21, 19], [10, 18]),
+  sheath1: P([14, 20], [14, 13], [14.5, 8.5], [16, 30], [11, 30], [17.5, 18], [11.5, 18.5]),
+  // vertical cut wind-up: sword raised overhead
+  cutHi: P([14.5, 20], [15, 13], [15.5, 8.5], [17, 30], [11, 30], [17, 7], [12, 12]),
+  // stab: a long lunge with the sword arm straight out
+  stab: P([15.5, 21], [18, 14.5], [19.5, 10], [23, 30], [8.5, 30], [24, 16], [12, 18]),
+  // low sweep: dropped into a deep crouch, sword low and level
+  sweep: P([14, 25], [17, 20], [19, 15.5], [22, 30], [7, 30], [22, 25], [11, 23]),
+  // back-flip tuck, the dive onto the sword, and the slam landing
+  tuck: P([14, 19], [14.5, 13], [15.5, 9], [18, 22], [12, 24], [18, 16], [10, 16]),
+  dive: P([14, 18], [14, 11], [14.5, 6.5], [15, 28], [13, 28], [15.5, 20], [12.5, 20]),
+  slamLand: P([14, 25], [16, 19], [17, 14.5], [20, 30], [8, 30], [19, 24], [12, 23]),
+  // zanshin: the stance after the finishing cut, blade held out low behind
+  zanshin: P([14, 20], [14.5, 13], [15, 8.5], [16.5, 30], [10.5, 30], [8.5, 19], [16.5, 17]),
 };
+// Running: a forward lean with the sword held out to the side, trailing
+// behind (the sword hand swings back low; the free hand pumps forward).
 for (let i = 0; i < 6; i++) {
   const ph = (i / 6) * Math.PI * 2;
   const bob = i % 3 === 0 ? 0 : -1;
   POSES['run' + i] = P(
-    [14.5, 20 + bob], [15.5, 13 + bob], [16, 8.5 + bob],
-    [14.5 + 4.5 * Math.cos(ph), 30 - Math.max(0, 2.5 * Math.sin(ph))],
-    [14.5 - 4.5 * Math.cos(ph), 30 - Math.max(0, -2.5 * Math.sin(ph))],
-    [19, 17 + bob], [12 - 2.5 * Math.cos(ph), 18 + bob],
+    [14.5, 20.5 + bob], [17, 14 + bob], [18.5, 9.5 + bob],
+    [14.5 + 5.5 * Math.cos(ph), 30 - Math.max(0, 3 * Math.sin(ph))],
+    [14.5 - 5.5 * Math.cos(ph), 30 - Math.max(0, -3 * Math.sin(ph))],
+    [11.5, 20.5 + bob], [20.5 - 1.5 * Math.cos(ph), 17 + bob],
   );
 }
 export const FRAMES = Object.keys(POSES);
@@ -305,7 +326,7 @@ function paintFrame(name, gear) {
   pb.outline(OUT);
   let top = CELL_H;
   for (let y = 0; y < CELL_H && top === CELL_H; y++) for (let x = 0; x < CELL_W; x++) if (pb.get(x, y)) { top = y; break; }
-  return { pb, hand: { x: fh[0], y: fh[1] }, top };
+  return { pb, hand: { x: fh[0], y: fh[1] }, top, hip: { x: hip[0], y: hip[1] } };
 }
 
 function gearFrom(equipped, dyes = {}) {
@@ -329,7 +350,7 @@ export function bakeSamurai(equipped, dyes = {}) {
   const g = ctx2d(atlas);
   const index = {}, anchors = {};
   FRAMES.forEach((name, i) => {
-    const { pb, hand, top } = paintFrame(name, gear);
+    const { pb, hand, top, hip } = paintFrame(name, gear);
     const c = pb.toCanvas();
     g.drawImage(c, i * CELL_W, 0);
     g.save();
@@ -338,7 +359,7 @@ export function bakeSamurai(equipped, dyes = {}) {
     g.drawImage(c, 0, 0);
     g.restore();
     index[name] = i;
-    anchors[name] = { hand, top };
+    anchors[name] = { hand, top, hip };
   });
   b = { atlas, index, anchors, key };
   if (bakeCache.size > 6) bakeCache.delete(bakeCache.keys().next().value);
@@ -360,6 +381,14 @@ export function handOffset(baked, frame, facing) {
   const hx = a.hand.x - FOOT_X;
   return { x: facing < 0 ? -hx : hx, y: a.hand.y - FOOT_Y };
 }
+// Where the saya's mouth is (the sheathed hilt sticks out of it), relative to
+// the feet, and the saya's angle (the way the blade points inside it).
+export const SAYA_ANGLE = Math.atan2(5, -11);
+export function sayaMouth(baked, frame, facing) {
+  const a = baked.anchors[frame] || baked.anchors.idle0;
+  const mx = a.hip.x - 2 - FOOT_X, my = a.hip.y - 1 - FOOT_Y;
+  return { x: facing < 0 ? -mx : mx, y: my, angle: facing < 0 ? Math.PI - SAYA_ANGLE : SAYA_ANGLE };
+}
 export function headTop(baked, frame) {
   const a = baked.anchors[frame] || baked.anchors.idle0;
   return a.top - FOOT_Y;
@@ -379,4 +408,99 @@ export function armourIcon(id, dye, size = 36) {
   const k = Math.max(1, Math.floor(size / Math.max(sw, sh)));
   g.drawImage(src, sx, sy, sw, sh, Math.floor((size - sw * k) / 2), Math.floor((size - sh * k) / 2), sw * k, sh * k);
   return c;
+}
+
+// Close-up of your samurai's face in profile (finisher cut-in), wearing the
+// equipped headgear. 48 x 40, facing right. eyes: 0 open .. 1 narrowed.
+export function facePortrait(equipped, dyes = {}, eyes = 1) {
+  const head = equipped.head ? itemColors(equipped.head, dyes.head) : null;
+  const pb = new PixelBuf(48, 40);
+  const cx = 26, cy = 24;
+  // neck and kimono collar (drawn first: the jaw sits over them)
+  pb.rect(cx - 5, cy + 6, 9, 10, SKIN_D);
+  for (let y = cy + 12; y < 40; y++) {
+    const k = y - (cy + 12);
+    pb.rect(cx - 12 - k, y, 10 + k, 1, '#2a2238');
+    pb.rect(cx - 2, y, 1 + Math.min(4, k), 1, '#f4ecd8');
+    pb.rect(cx - 1 + Math.min(4, k), y, 8 + k, 1, '#2a2238');
+  }
+  // hair behind, then the face
+  pb.ellipse(cx - 4, cy - 1, 13, 12, HAIR);
+  // rim light along the back of the head
+  pb.ellipse(cx - 4, cy - 1, 13, 12, (x, y) => (x + 0.5 < cx - 13 && y + 0.5 < cy + 4 ? '#3a3640' : null));
+  pb.ellipse(cx + 1, cy + 1, 11, 11.5, (x, y) => (x + 0.5 < cx - 6 ? HAIR : SKIN));
+  // jaw + chin + nose
+  for (let y = cy + 4; y <= cy + 11; y++) pb.set(cx + 11 - Math.max(0, y - cy - 8), y, SKIN);
+  pb.rect(cx + 11, cy - 1, 2, 3, SKIN);
+  pb.set(cx + 13, cy + 1, SKIN);
+  pb.set(cx + 11, cy + 2, SKIN_D);
+  // cheek shade, ear
+  for (let y = cy + 2; y <= cy + 9; y++) pb.set(cx - 3, y, SKIN_D);
+  pb.ellipse(cx - 4, cy + 2, 2, 3, SKIN_D);
+  pb.set(cx - 4, cy + 2, SKIN);
+  // brow (angled down to the nose: resolve) and the eye
+  pb.line(cx + 2, cy - 5, cx + 9, cy - 3, HAIR);
+  pb.line(cx + 2, cy - 6, cx + 8, cy - 4, HAIR);
+  const eh = eyes > 0.5 ? 1 : 2;
+  pb.rect(cx + 4, cy - 2, 5, eh, '#ffffff');
+  pb.rect(cx + 6, cy - 2, 2, eh, '#1d1b22');
+  pb.set(cx + 4, cy - 2 + eh, SKIN_D);
+  pb.line(cx + 3, cy - 3, cx + 9, cy - 3, OUT);
+  // mouth: a hard line
+  pb.rect(cx + 7, cy + 7, 4, 1, SKIN_D);
+  // hair: fringe and topknot
+  pb.rect(cx - 6, cy - 12, 14, 4, HAIR);
+  pb.rect(cx - 13, cy - 13, 5, 4, HAIR);
+  pb.rect(cx - 15, cy - 12, 3, 2, '#3a3640');
+  if (head) {
+    const { c, def } = head;
+    const p = c.p, s = c.s || shade(p, -0.3), t = c.t || shade(p, -0.5);
+    switch (def.shape) {
+      case 'kasa':
+        for (let row = 0; row < 9; row++) {
+          const half = 3 + row * 2.4;
+          for (let x = Math.round(cx - half); x <= Math.round(cx + half); x++) pb.set(x, cy - 20 + row, (x + row) % 4 === 0 ? s : p);
+        }
+        pb.rect(cx - 24, cy - 11, 48, 2, t);
+        break;
+      case 'band':
+        pb.rect(cx - 7, cy - 9, 18, 3, p);
+        pb.rect(cx - 7, cy - 9, 18, 1, shade(p, 0.2));
+        pb.line(cx - 8, cy - 8, cx - 15, cy - 4, t);
+        pb.line(cx - 8, cy - 7, cx - 14, cy - 2, p);
+        break;
+      case 'jingasa':
+        for (let row = 0; row < 4; row++) {
+          const half = 6 + row * 5;
+          pb.rect(Math.round(cx - half), cy - 16 + row, Math.round(half * 2), 1, row === 3 ? t : p);
+        }
+        break;
+      case 'tengu':
+        pb.ellipse(cx + 5, cy, 8, 8, '#c0283a');
+        pb.rect(cx + 11, cy - 1, 8, 3, '#c0283a');
+        pb.rect(cx + 4, cy - 3, 5, 2, '#1d1b22');
+        pb.rect(cx - 2, cy - 16, 7, 6, p);
+        break;
+      default: {
+        // kabuto: dome, visor and the neck guard, with crest or menpo
+        pb.ellipse(cx - 1, cy - 6, 14, 10, (x, y) => (y + 0.5 < cy - 6 ? ((x + y) % 5 === 0 ? s : p) : null));
+        for (let row = 0; row < 7; row++) pb.rect(cx - 16 - (row > 3 ? 1 : 0), cy - 5 + row * 2, 10, 2, row % 2 ? s : p);
+        pb.rect(cx - 3, cy - 7, 17, 2, t);
+        pb.rect(cx - 3, cy - 7, 17, 1, shade(t, 0.25));
+        if (def.shape === 'crest') {
+          pb.thick(cx + 2, cy - 15, cx - 6, cy - 29, 2, t);
+          pb.thick(cx + 4, cy - 15, cx + 14, cy - 29, 2, t);
+        } else pb.rect(cx + 1, cy - 17, 3, 2, t);
+        if (def.shape === 'menpo') {
+          pb.rect(cx + 4, cy + 3, 10, 8, p);
+          pb.rect(cx + 6, cy + 6, 2, 1, '#ffffff');
+          pb.rect(cx + 10, cy + 6, 2, 1, '#ffffff');
+        }
+      }
+    }
+  }
+  // the glint in the eye
+  pb.set(cx + 7, cy - 2, '#ffffff');
+  pb.outline(OUT);
+  return pb.toCanvas();
 }

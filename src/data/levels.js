@@ -5,9 +5,12 @@ import { generateLevel } from '../game/sim/levelgen.js';
 import { ACT1 } from './acts/act1.js';
 import { ACT2 } from './acts/act2.js';
 import { ACT3 } from './acts/act3.js';
+import { ACT4 } from './acts/act4.js';
+import { ACT5 } from './acts/act5.js';
+import { ACT6 } from './acts/act6.js';
 
-export const ACTS = [ACT1, ACT2, ACT3];
-export const ACT_BY_N = { 1: ACT1, 2: ACT2, 3: ACT3 };
+export const ACTS = [ACT1, ACT2, ACT3, ACT4, ACT5, ACT6];
+export const ACT_BY_N = { 1: ACT1, 2: ACT2, 3: ACT3, 4: ACT4, 5: ACT5, 6: ACT6 };
 
 const LEVEL_DEFS = {};
 for (const act of ACTS) for (const d of act.levels) LEVEL_DEFS[d.id] = { ...d, act: act.n };

@@ -10,6 +10,8 @@ import { profile } from '../profile.js';
 import { World } from '../sim/world.js';
 import { WorldRenderer, itemIcon } from '../render/worldRenderer.js';
 import { Hud, fmtTime } from '../render/hud.js';
+import { Finisher, finisherTrigger } from '../render/finisher.js';
+import { COMBOS, comboInput } from '../../data/combos.js';
 import { Cutscene } from '../cutscene.js';
 import { CUTSCENES } from '../../data/cutscenes.js';
 import { getLevel, levelDef } from '../../data/levels.js';
@@ -41,6 +43,8 @@ export const levelScene = {
     this.practice = practice || !this.def;
     const save = profile.save;
     const stats = profile.stats();
+    this.fin = null;
+    this.finAt = -9999;
     this.world = new World({
       levelData: getLevel(levelId),
       stats,
@@ -55,6 +59,7 @@ export const levelScene = {
       food: { ...save.food },
       quick: save.quick,
       foundSecrets: foundSecrets(save, levelId),
+      ng: this.practice ? 0 : save.ng || 0,
     });
     this.renderer.setWorld(this.world, profile.gear());
     this.hud.reset(this.world);
@@ -107,7 +112,7 @@ export const levelScene = {
 
   timeScale() {
     const w = this.world;
-    if (!w || this.paused || this.cut) return 1;
+    if (!w || this.paused || this.cut || this.fin) return 1;
     return (w.selectorOpen ? 0.3 : w.timeScale()) * (settings.gameSpeed || 1);
   },
 
@@ -147,6 +152,13 @@ export const levelScene = {
       hooks: {
         shake: (m, t) => this.renderer.shake(m, t),
         banner: (t, c) => this.renderer.banner(t, c),
+        ended: () => {
+          const save = profile.save;
+          save.flags.ended = true;
+          save.flags['ended' + (save.ng || 0)] = true;
+          profile.write();
+          achievements.check(save, {});
+        },
       },
       onEnd: () => {
         this.cut = null;
@@ -172,6 +184,7 @@ export const levelScene = {
         btn('Resume', () => ov.close()),
         btn('Loadout', () => { ov.close(); this.openLoadout(); }, 'alt'),
         btn('Settings', () => openSettings(), 'alt'),
+        btn('Combos', () => this.openCombos(), 'alt'),
         smoke ? btn('Smoke bomb: escape with loot (' + w.food.smoke_bomb + ')', () => { ov.close(); w.useItem(w.quick.indexOf('smoke_bomb')); }, 'alt') : null,
         btn('Restart level', () => confirmBox('Restart? Loot from this run will be lost.', () => { this.finish('fail'); scenes.go('level', { levelId: this.levelId, practice: this.practice }); }), 'alt'),
         btn('Quit to map', () => confirmBox('Leave the level? Loot from this run will be lost.', () => { this.finish('fail'); scenes.go('map'); }), 'alt'),
@@ -179,6 +192,22 @@ export const levelScene = {
       linksRow(),
     ), { onClose: () => this.pause(false) });
     this.modal = ov;
+  },
+
+  // The cutting combos: what to press on this device, how hard each hits.
+  openCombos() {
+    const ov = openOverlay(h('div', { class: 'panel narrow combos' },
+      h('h2', {}, 'Cutting combos'),
+      h('div', { class: 'small' }, 'The harder a combo is to pull off, the harder it hits.'),
+      h('div', { class: 'combo-list' },
+        ...COMBOS.map((c) => h('div', { class: 'combo-row' },
+          h('div', { class: 'combo-head' }, h('b', {}, c.name), h('span', { class: 'keys' }, comboInput(c.id))),
+          h('div', { class: 'small' }, c.does),
+          h('div', { class: 'small power' }, 'Damage ' + c.power),
+        )),
+      ),
+      h('div', { class: 'menu' }, btn('Back', () => ov.close())),
+    ));
   },
 
   openLoadout() {
@@ -311,6 +340,10 @@ export const levelScene = {
     }
     if (res.firstClear && this.def && this.def.act === 2 && this.def.n === 10) this.story('act2_end');
     if (res.firstClear && this.def && this.def.act === 3 && this.def.n === 10) this.story('act3_end');
+    if (res.firstClear && this.def && this.def.act === 4 && this.def.n === 10) this.story('act4_end');
+    if (res.firstClear && this.def && this.def.act === 5 && this.def.n === 10) this.story('act5_end');
+    // the ending plays after every first clear of 6-10 (once per New Game+ cycle)
+    if (res.firstClear && this.def && this.def.act === 6 && this.def.n === 10) this.story('ending', { force: true });
     if (res.barGained) this.story('health_gain', { force: true });
     if (this.cut || this.queue.length) this.queue.push({ id: null, then: go });
     else go();
@@ -322,6 +355,7 @@ export const levelScene = {
     if (!w) return;
     const f = input.consume((x, y) => this.toWorld(x, y));
     if (this.cut) {
+      if (this.fin) this.endFinisher();
       if (!this.paused) this.cut.update(f);
       this.renderer.tick();
       return;
@@ -337,14 +371,28 @@ export const levelScene = {
     }
     if (this.ended) return;
     if (f.pause) return this.openPause();
+    if (this.fin) {
+      // the finisher close-up: the world stands still until the cut lands
+      if (this.fin.t > 12 && (f.slash || f.swipe || f.jump)) this.fin.skip();
+      const held = this.fin.update();
+      if (held) this.process(held);
+      if (this.fin.done) this.endFinisher();
+      return;
+    }
     if (f.gear) return this.openLoadout();
     w.aimAssist = this.aimAssist();
     this.renderer.touchMode = input.mode === 'touch';
     const hs = w.hitstopT > 0;
     w.step(f);
     const ev = w.drainEvents();
-    this.renderer.handle(ev);
-    for (const e of ev) this.onEvent(e);
+    const trig = finisherTrigger(ev, w, this.finAt ?? -9999);
+    if (trig) {
+      // hold this frame's events back: they land with the cut
+      this.finAt = w.frame;
+      this.fin = new Finisher(this.renderer, w, trig, ev);
+      return;
+    }
+    this.process(ev);
     if (!hs) this.renderer.tick();
     if (w.merchant && !w.merchant.rescued && !this.merchantCue && Math.abs(w.player.x - w.merchant.x) < 260) {
       this.merchantCue = true;
@@ -354,6 +402,19 @@ export const levelScene = {
     if (w.state === 'cleared' && !this.modal) this.openResults('clear');
     if (w.state === 'escaped' && !this.modal) this.openResults('escape');
     if (this.modal && !document.body.contains(this.modal.el)) this.modal = null;
+  },
+
+  process(ev) {
+    this.renderer.handle(ev);
+    for (const e of ev) this.onEvent(e);
+  },
+
+  endFinisher() {
+    const held = this.fin && this.fin.release();
+    this.fin = null;
+    this.renderer.poseOverride = null;
+    this.renderer.finVictims = null;
+    if (held) this.process(held);
   },
 
   onEvent(e) {
@@ -391,6 +452,8 @@ export const levelScene = {
       c.x = ox;
       c.y = oy;
       this.cut.draw(g, vw, vh);
+    } else if (this.fin) {
+      this.fin.draw(g, vw, vh);
     } else {
       this.renderer.draw(g, vw, vh);
       this.hud.draw(g, w, this.renderer, vw, vh, { rightInset: 64, mode: input.mode });
