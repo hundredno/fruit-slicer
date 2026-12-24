@@ -1,0 +1,25 @@
+{
+  "name": "fruit-slicer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "GPL-3.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --mode single",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "sim": "node scripts/sim/balance.mjs",
+    "bot": "node scripts/bot/play.mjs",
+    "perf": "node scripts/perf.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

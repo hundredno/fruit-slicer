@@ -1,0 +1,160 @@
+// All equipment: 6 katana slots + 4 armour slots.
+// stats keys: dmg reach el aspd parry armor res{} move jump cdr draw crit kb luck
+// gold magnet stunRes kbRes contact dash iceGrip
+// colors: p primary, s secondary, t trim (used by the procedural sprites; dyes
+// replace the primary colour).
+import { RARITY } from './rarity.js';
+
+export const KATANA_SLOTS = ['blade', 'tsuba', 'tsuka', 'saya', 'kashira', 'charm'];
+export const ARMOUR_SLOTS = ['head', 'body', 'legs', 'feet'];
+export const SLOTS = [...KATANA_SLOTS, ...ARMOUR_SLOTS];
+export const SLOT_NAMES = {
+  blade: 'Blade', tsuba: 'Tsuba (guard)', tsuka: 'Tsuka (handle)', saya: 'Saya (sheath)', kashira: 'Kashira (pommel)',
+  charm: 'Charm', head: 'Head', body: 'Body', legs: 'Legs', feet: 'Feet',
+};
+
+const list = [];
+const I = (slot, id, name, rarity, stats, extra = {}) => list.push({ slot, id, name, rarity, stats, ...extra });
+
+// ---------------- Blades ----------------
+I('blade', 'iron_blade', 'Iron Blade', 'common', { dmg: 10, reach: 24 }, { colors: { p: '#c9d1db', s: '#f4f7fa', t: '#7d8794' }, desc: 'Balanced and reliable.' });
+I('blade', 'nodachi_steel', 'Nodachi Steel', 'common', { dmg: 11, reach: 30, aspd: -0.1 }, { colors: { p: '#b9c3cf', s: '#eef2f6', t: '#6f7a88' }, desc: 'Long reach, slower swings.' });
+I('blade', 'wakizashi_steel', 'Wakizashi Steel', 'common', { dmg: 8, reach: 19, aspd: 0.15 }, { colors: { p: '#d3d9e0', s: '#ffffff', t: '#808a96' }, desc: 'Short and quick.' });
+I('blade', 'tamahagane', 'Tamahagane Blade', 'uncommon', { dmg: 13, reach: 26 }, { colors: { p: '#d7dde6', s: '#ffffff', t: '#8b95a3' } });
+I('blade', 'frost_iron', 'Frost-Iron Blade', 'uncommon', { dmg: 12, reach: 25, el: 'frost' }, { colors: { p: '#bfe9ff', s: '#ffffff', t: '#6fb9d9' } });
+I('blade', 'jade_blade', 'Jade Blade', 'rare', { dmg: 16, reach: 27, crit: 0.03 }, { colors: { p: '#8fe0b0', s: '#e6fff0', t: '#3f9a6a' } });
+I('blade', 'ember_steel', 'Ember Steel', 'rare', { dmg: 15, reach: 26, el: 'fire' }, { colors: { p: '#ffb27a', s: '#fff0c2', t: '#c2502a' } });
+I('blade', 'obsidian_edge', 'Obsidian Edge', 'epic', { dmg: 20, reach: 28, crit: 0.05 }, { colors: { p: '#4b3f63', s: '#c9b6ff', t: '#241c33' } });
+I('blade', 'stormglass', 'Stormglass Blade', 'epic', { dmg: 18, reach: 29, el: 'shock' }, { colors: { p: '#d9f3ff', s: '#fff9a8', t: '#7aa9c9' } });
+I('blade', 'dragonfang', 'Dragonfang Blade', 'legendary', { dmg: 24, reach: 30, el: 'fire' }, { ability: 'flameArc', colors: { p: '#ff8a4a', s: '#ffe28a', t: '#a8321e' } });
+I('blade', 'moonfrost', 'Moonfrost Edge', 'legendary', { dmg: 22, reach: 31, el: 'frost' }, { ability: 'frostEdge', colors: { p: '#cfe8ff', s: '#ffffff', t: '#7a9fd9' } });
+// The Act 1 reward. It "sleeps" until every mythical part is found (Acts 2-6).
+I('blade', 'mythic_blade', 'Sleeping Mythical Blade', 'mythical', { dmg: 27, reach: 31, crit: 0.06, aspd: 0.05 }, { ability: 'sleepingEdge', drop: false, mythical: true, colors: { p: '#f4f0ff', s: '#ff3f5e', t: '#7a6aa8' }, desc: 'Sealed past Orchard Road. It sleeps; its true power wakes beside a mythical of every part.' });
+
+// ---------------- Tsuba (guard) ----------------
+I('tsuba', 'tsuba_iron', 'Iron Disc Guard', 'common', { armor: 2 }, { shape: 'round', colors: { p: '#5a5f66', s: '#8b9199' }, desc: 'Solid protection.' });
+I('tsuba', 'tsuba_wide', 'Wide Guard', 'common', { parry: 3, armor: 1, aspd: -0.03 }, { shape: 'square', colors: { p: '#3d3a40', s: '#c9a24a' }, desc: 'Longer parry window.' });
+I('tsuba', 'tsuba_open', 'Openwork Guard', 'common', { parry: -1, aspd: 0.05 }, { shape: 'ring', colors: { p: '#6b6f78', s: '#a9adb5' }, desc: 'Light, for faster swings.' });
+I('tsuba', 'tsuba_bronze', 'Bronze Guard', 'uncommon', { parry: 2, armor: 4 }, { shape: 'round', colors: { p: '#b07a3a', s: '#e0b070' } });
+I('tsuba', 'tsuba_lotus', 'Lotus Guard', 'rare', { parry: 4, armor: 5, res: { fire: 0.1 } }, { shape: 'flower', colors: { p: '#d98fb0', s: '#ffe0ee' } });
+I('tsuba', 'tsuba_ironwood', 'Ironwood Guard', 'rare', { parry: 3, armor: 7 }, { set: 'ironwood', shape: 'square', colors: { p: '#6b4a2f', s: '#a8835a' } });
+I('tsuba', 'tsuba_oni', 'Oni Guard', 'epic', { parry: 3, armor: 8, dmg: 1 }, { set: 'oni', shape: 'sun', colors: { p: '#8a1f2a', s: '#e0b040' } });
+I('tsuba', 'mirror_guard', 'Mirror Guard', 'legendary', { parry: 5, armor: 9 }, { ability: 'mirrorGuard', shape: 'round', colors: { p: '#dfe9ff', s: '#8fb3ff' } });
+// The Act 3 reward: the second mythical part.
+I('tsuba', 'mythic_tsuba', 'Mythical Tsuba', 'mythical', { parry: 6, armor: 10, res: { fire: 0.25 } }, { ability: 'wakingGuard', drop: false, mythical: true, shape: 'sun', colors: { p: '#f4f0ff', s: '#ff3f5e' }, desc: 'Woken in the Molten Lake. Beside the Mythical Blade it hums.' });
+I('tsuba', 'flame_guard', 'Flame Guard', 'legendary', { parry: 4, armor: 8, res: { fire: 0.5 } }, { ability: 'flameGuard', key: true, drop: false, shape: 'sun', colors: { p: '#ff6a2e', s: '#ffd04a' } });
+
+// ---------------- Tsuka (handle) ----------------
+I('tsuka', 'tsuka_cotton', 'Cotton Wrap', 'common', {}, { colors: { p: '#2b2f4a', s: '#e8e0c8' }, desc: 'Comfortable grip.' });
+I('tsuka', 'tsuka_leather', 'Leather Wrap', 'common', { aspd: -0.05, dmg: 1 }, { colors: { p: '#5a3a22', s: '#c9a26b' }, desc: 'Heavier, harder cuts.' });
+I('tsuka', 'tsuka_silk', 'Silk Wrap', 'common', { aspd: 0.08 }, { colors: { p: '#9e2230', s: '#f2d27a' }, desc: 'Quick hands.' });
+I('tsuka', 'tsuka_rayskin', 'Rayskin Wrap', 'uncommon', { aspd: 0.1 }, { colors: { p: '#1d1b22', s: '#efe9df' } });
+I('tsuka', 'tsuka_crane', 'Crane Wrap', 'rare', { aspd: 0.13, move: 0.03 }, { set: 'crane', colors: { p: '#efe9df', s: '#c0283a' } });
+I('tsuka', 'tsuka_tiger', 'Tiger Wrap', 'epic', { aspd: 0.18, dmg: 1 }, { colors: { p: '#e2862a', s: '#1d1b22' } });
+I('tsuka', 'dash_slice', 'Dash-Slice Handle', 'legendary', { aspd: 0.12 }, { ability: 'dashSlice', key: true, drop: false, colors: { p: '#3a6bd9', s: '#ffffff' } });
+I('tsuka', 'vampiric_wrap', 'Vampiric Wrap', 'legendary', { aspd: 0.12 }, { ability: 'vampiric', colors: { p: '#5a0f1e', s: '#ff5b6e' } });
+
+// ---------------- Saya (sheath) ----------------
+I('saya', 'saya_lacquer', 'Black Lacquer Saya', 'common', { draw: 0.2 }, { colors: { p: '#1d1b22', s: '#c9a24a' }, desc: 'Strong first strike (iai).' });
+I('saya', 'saya_wood', 'Plainwood Saya', 'common', { draw: 0.1, move: 0.03 }, { colors: { p: '#8a6a44', s: '#5a4028' }, desc: 'Light on the hip.' });
+I('saya', 'saya_red', 'Red Lacquer Saya', 'common', { draw: 0.15, cdr: 0.05 }, { colors: { p: '#9e2230', s: '#1d1b22' }, desc: 'Faster special cooldowns.' });
+I('saya', 'saya_ash', 'Ash Saya', 'uncommon', { draw: 0.25, cdr: 0.05 }, { colors: { p: '#b8a98a', s: '#5a4a3a' } });
+I('saya', 'saya_crane', 'Crane Saya', 'rare', { move: 0.05, cdr: 0.08 }, { set: 'crane', colors: { p: '#efe9df', s: '#c0283a' } });
+I('saya', 'saya_ironwood', 'Ironwood Saya', 'epic', { armor: 6, draw: 0.3 }, { set: 'ironwood', colors: { p: '#6b4a2f', s: '#a8835a' } });
+I('saya', 'thunderclap', 'Thunderclap Saya', 'legendary', { draw: 0.35, cdr: 0.08 }, { ability: 'stormDraw', colors: { p: '#2b2f4a', s: '#ffe95c' } });
+I('saya', 'gale_sheath', 'Gale Sheath', 'legendary', { move: 0.05 }, { ability: 'galeSheath', key: true, drop: false, colors: { p: '#6fd9c9', s: '#ffffff' } });
+
+// ---------------- Kashira (pommel) ----------------
+I('kashira', 'kashira_iron', 'Iron Cap', 'common', { crit: 0.05 }, { colors: { p: '#5a5f66', s: '#8b9199' }, desc: 'Steady crits.' });
+I('kashira', 'kashira_brass', 'Brass Cap', 'common', { crit: 0.03, kb: 0.2 }, { colors: { p: '#c9a24a', s: '#f2d27a' }, desc: 'More knockback.' });
+I('kashira', 'kashira_horn', 'Horn Cap', 'common', { crit: 0.07, kb: -0.1 }, { colors: { p: '#3a3028', s: '#8a6a44' }, desc: 'Sharper crits.' });
+I('kashira', 'kashira_silver', 'Silver Cap', 'uncommon', { crit: 0.08, kb: 0.1 }, { colors: { p: '#c9d1db', s: '#ffffff' } });
+I('kashira', 'kashira_oni', 'Oni Cap', 'rare', { crit: 0.1, kb: 0.2 }, { set: 'oni', colors: { p: '#8a1f2a', s: '#e0b040' } });
+I('kashira', 'kashira_tiger', 'Tigereye Cap', 'epic', { crit: 0.13, kb: 0.15 }, { colors: { p: '#b8742a', s: '#ffd04a' } });
+I('kashira', 'earthsplitter', 'Earthsplitter Pommel', 'legendary', { crit: 0.12, kb: 0.3 }, { ability: 'earthsplitter', colors: { p: '#8a6a44', s: '#e0c080' } });
+I('kashira', 'stonebreaker', 'Stonebreaker Pommel', 'legendary', { crit: 0.1, kb: 0.4 }, { ability: 'stonebreaker', key: true, drop: false, colors: { p: '#5a5f66', s: '#c9a26b' } });
+
+// ---------------- Charm ----------------
+I('charm', 'charm_cord', 'Red Cord', 'common', { gold: 0.05, magnet: 16 }, { colors: { p: '#c0283a', s: '#f2d27a' }, desc: 'Pulls coins in.' });
+I('charm', 'charm_bell', 'Brass Bell', 'common', { luck: 0.05, magnet: 8 }, { colors: { p: '#d9a22e', s: '#c0283a' }, desc: 'A little luck.' });
+I('charm', 'charm_coin', 'Old Coin', 'common', { gold: 0.1 }, { colors: { p: '#b07a3a', s: '#3a3028' }, desc: 'More gold.' });
+I('charm', 'charm_jade', 'Jade Bead', 'uncommon', { luck: 0.08, gold: 0.05, magnet: 20 }, { colors: { p: '#2f9a6a', s: '#c0283a' } });
+I('charm', 'charm_crane', 'Paper Crane', 'rare', { luck: 0.1, cdr: 0.05 }, { set: 'crane', colors: { p: '#efe9df', s: '#c0283a' } });
+I('charm', 'charm_fortune', 'Fortune Knot', 'epic', { luck: 0.15, gold: 0.15, magnet: 28 }, { colors: { p: '#ffb52e', s: '#c0283a' } });
+I('charm', 'blossom_charm', 'Blossom Charm', 'legendary', { luck: 0.12, magnet: 24 }, { ability: 'blossomStorm', colors: { p: '#ff9ecb', s: '#ffffff' } });
+I('charm', 'spirit_charm', 'Spirit Charm', 'legendary', { luck: 0.1, res: { blight: 0.5 } }, { ability: 'spiritCharm', key: true, drop: false, colors: { p: '#9fe8ff', s: '#ffffff' } });
+
+// ---------------- Head (hats / helmets) ----------------
+const A = (slot, id, name, rarity, family, weight, stats, extra) => I(slot, id, name, rarity, stats, { family, weight, ...extra });
+A('head', 'kasa', 'Straw Kasa', 'common', 'light', 1, { armor: 1, luck: 0.03 }, { shape: 'kasa', colors: { p: '#d8b25a', s: '#a8823a', t: '#7a5a2a' } });
+A('head', 'hachimaki', 'Hachimaki', 'common', 'light', 1, { cdr: 0.04 }, { shape: 'band', colors: { p: '#efe9df', s: '#c0283a', t: '#c0283a' } });
+A('head', 'jingasa', 'Iron Jingasa', 'common', 'heavy', 2, { armor: 4, stunRes: 0.1 }, { shape: 'jingasa', colors: { p: '#4a4f57', s: '#2b2f36', t: '#c9a24a' } });
+A('head', 'travel_hat', 'Wide Travel Hat', 'uncommon', 'light', 1, { armor: 2, luck: 0.06 }, { shape: 'kasa', colors: { p: '#7a5a3a', s: '#5a4028', t: '#3a2818' } });
+A('head', 'iron_kabuto', 'Iron Kabuto', 'uncommon', 'heavy', 3, { armor: 8, stunRes: 0.2 }, { shape: 'kabuto', colors: { p: '#5a6068', s: '#3a3f46', t: '#c9a24a' } });
+A('head', 'crane_kasa', 'Crane Kasa', 'rare', 'light', 1, { armor: 2, cdr: 0.08, luck: 0.05 }, { set: 'crane', shape: 'kasa', colors: { p: '#efe9df', s: '#c9c1b5', t: '#c0283a' } });
+A('head', 'ironwood_kabuto', 'Ironwood Kabuto', 'rare', 'heavy', 3, { armor: 11, stunRes: 0.25 }, { set: 'ironwood', shape: 'kabuto', colors: { p: '#6b4a2f', s: '#4a3220', t: '#d9a22e' } });
+A('head', 'dragon_kabuto', 'Dragon Kabuto', 'epic', 'heavy', 3, { armor: 14, res: { fire: 0.15 } }, { shape: 'crest', colors: { p: '#2f6b4a', s: '#1f4a33', t: '#ffd04a' } });
+A('head', 'oni_menpo', 'Oni Menpo Kabuto', 'legendary', 'heavy', 3, { armor: 15, stunRes: 0.3 }, { set: 'oni', ability: 'demonRoar', shape: 'menpo', colors: { p: '#8a1f2a', s: '#5a0f1a', t: '#e0b040' } });
+A('head', 'tengu_kasa', 'Tengu Kasa', 'legendary', 'light', 1, { armor: 4, cdr: 0.1, res: { pierce: 0.2 } }, { ability: 'tenguKasa', shape: 'tengu', colors: { p: '#2b2b2b', s: '#1a1a1a', t: '#c0283a' } });
+
+// ---------------- Body (shirts / chestplates) ----------------
+A('body', 'kimono', 'Cotton Kimono', 'common', 'light', 1, { move: 0.03, armor: 1 }, { shape: 'kimono', colors: { p: '#3b5a8a', s: '#e8e0c8', t: '#1d1b22' } });
+A('body', 'haori', 'Worn Haori', 'common', 'light', 1, { cdr: 0.05, armor: 1 }, { shape: 'haori', colors: { p: '#5a4a3a', s: '#2b2f4a', t: '#e8e0c8' } });
+A('body', 'padded_do', 'Padded D\u014D', 'common', 'heavy', 2, { armor: 6 }, { shape: 'do', colors: { p: '#6b5a44', s: '#3a3028', t: '#c9a24a' } });
+A('body', 'happi', 'Festival Happi', 'uncommon', 'light', 1, { move: 0.05, armor: 2 }, { shape: 'haori', colors: { p: '#c0283a', s: '#efe9df', t: '#1d1b22' } });
+A('body', 'lamellar_do', 'Lamellar D\u014D', 'uncommon', 'heavy', 3, { armor: 12, kbRes: 0.2 }, { shape: 'plate', colors: { p: '#4a4f57', s: '#2b2f36', t: '#c0283a' } });
+A('body', 'crane_robe', 'Crane Robe', 'rare', 'light', 1, { move: 0.05, cdr: 0.06, armor: 3 }, { set: 'crane', shape: 'kimono', colors: { p: '#efe9df', s: '#c0283a', t: '#1d1b22' } });
+A('body', 'ironwood_do', 'Ironwood D\u014D', 'rare', 'heavy', 3, { armor: 16, kbRes: 0.25 }, { set: 'ironwood', shape: 'plate', colors: { p: '#6b4a2f', s: '#4a3220', t: '#d9a22e' } });
+A('body', 'oni_do', 'Oni D\u014D', 'epic', 'heavy', 3, { armor: 18, kbRes: 0.3, dmg: 1 }, { set: 'oni', shape: 'plate', colors: { p: '#8a1f2a', s: '#1d1b22', t: '#e0b040' } });
+A('body', 'ironbark_do', 'Ironbark D\u014D', 'legendary', 'heavy', 3, { armor: 20, kbRes: 0.35 }, { ability: 'ironbark', shape: 'plate', colors: { p: '#5b4630', s: '#3a2a1a', t: '#9fd96a' } });
+A('body', 'wind_haori', 'Wind Haori', 'legendary', 'light', 1, { move: 0.07, cdr: 0.08, armor: 4 }, { ability: 'windHaori', shape: 'haori', colors: { p: '#6fb9d9', s: '#efe9df', t: '#2b5a8a' } });
+
+// ---------------- Legs (pants / leg armour) ----------------
+A('legs', 'hakama', 'Hakama', 'common', 'light', 1, { dash: 0.1, armor: 1 }, { shape: 'hakama', colors: { p: '#2b2f4a', s: '#1d1b22', t: '#e8e0c8' } });
+A('legs', 'trousers', 'Travel Trousers', 'common', 'light', 1, { move: 0.02, armor: 1 }, { shape: 'pants', colors: { p: '#6b5a44', s: '#4a3d2e', t: '#3a3028' } });
+A('legs', 'haidate', 'Haidate', 'common', 'heavy', 2, { armor: 4, contact: 0.1 }, { shape: 'haidate', colors: { p: '#4a4f57', s: '#2b2f4a', t: '#c9a24a' } });
+A('legs', 'ninja_wraps', 'Ninja Wraps', 'uncommon', 'light', 1, { move: 0.05, dash: 0.1 }, { shape: 'pants', colors: { p: '#1d1b22', s: '#3a3640', t: '#8a8f99' } });
+A('legs', 'iron_haidate', 'Iron Haidate', 'uncommon', 'heavy', 3, { armor: 8, contact: 0.15 }, { shape: 'haidate', colors: { p: '#5a6068', s: '#2b2f36', t: '#c0283a' } });
+A('legs', 'crane_hakama', 'Crane Hakama', 'rare', 'light', 1, { dash: 0.15, move: 0.03, armor: 2 }, { set: 'crane', shape: 'hakama', colors: { p: '#efe9df', s: '#c9c1b5', t: '#c0283a' } });
+A('legs', 'ironwood_haidate', 'Ironwood Haidate', 'rare', 'heavy', 3, { armor: 10, contact: 0.2 }, { set: 'ironwood', shape: 'haidate', colors: { p: '#6b4a2f', s: '#4a3220', t: '#d9a22e' } });
+A('legs', 'oni_haidate', 'Oni Haidate', 'epic', 'heavy', 3, { armor: 12, contact: 0.2 }, { set: 'oni', shape: 'haidate', colors: { p: '#8a1f2a', s: '#1d1b22', t: '#e0b040' } });
+A('legs', 'shadowstep_hakama', 'Shadowstep Hakama', 'legendary', 'light', 1, { dash: 0.2, move: 0.04, armor: 3 }, { ability: 'shadowstep', shape: 'hakama', colors: { p: '#3a2b52', s: '#241a36', t: '#b39bff' } });
+A('legs', 'thornward_haidate', 'Thornward Haidate', 'legendary', 'heavy', 3, { armor: 13, contact: 0.3 }, { ability: 'thornward', shape: 'haidate', colors: { p: '#3f6b3a', s: '#24401f', t: '#c9e86a' } });
+
+// ---------------- Feet (shoes / boots) ----------------
+A('feet', 'waraji', 'Waraji Sandals', 'common', 'light', 1, { move: 0.04 }, { shape: 'sandal', colors: { p: '#d8b25a', s: '#a8823a', t: '#e8e0c8' } });
+A('feet', 'tabi', 'Tabi', 'common', 'light', 1, { move: 0.02, armor: 1 }, { shape: 'tabi', colors: { p: '#e8e4da', s: '#b8b2a7', t: '#1d1b22' } });
+A('feet', 'suneate', 'Suneate Boots', 'common', 'heavy', 2, { armor: 4, iceGrip: 1 }, { shape: 'boot', colors: { p: '#4a4f57', s: '#2b2f36', t: '#c9a24a' } });
+A('feet', 'geta', 'Geta', 'uncommon', 'light', 1, { jump: 0.04, move: 0.02 }, { shape: 'geta', colors: { p: '#8a6a44', s: '#5a4028', t: '#c0283a' } });
+A('feet', 'kogake', 'K\u014Dgake Boots', 'uncommon', 'heavy', 3, { armor: 7, iceGrip: 1 }, { shape: 'boot', colors: { p: '#5a6068', s: '#2b2f36', t: '#c0283a' } });
+A('feet', 'crane_tabi', 'Crane Tabi', 'rare', 'light', 1, { move: 0.05, jump: 0.03 }, { set: 'crane', shape: 'tabi', colors: { p: '#efe9df', s: '#c9c1b5', t: '#c0283a' } });
+A('feet', 'ironwood_boots', 'Ironwood Boots', 'rare', 'heavy', 3, { armor: 9, iceGrip: 1 }, { set: 'ironwood', shape: 'boot', colors: { p: '#6b4a2f', s: '#4a3220', t: '#d9a22e' } });
+A('feet', 'oni_boots', 'Oni Boots', 'epic', 'heavy', 3, { armor: 11, iceGrip: 1, kbRes: 0.1 }, { set: 'oni', shape: 'boot', colors: { p: '#8a1f2a', s: '#1d1b22', t: '#e0b040' } });
+A('feet', 'ember_geta', 'Ember Geta', 'legendary', 'light', 1, { move: 0.05, jump: 0.04, res: { fire: 0.2 } }, { ability: 'emberTrail', shape: 'geta', colors: { p: '#c2502a', s: '#7a2a14', t: '#ffd04a' } });
+A('feet', 'iron_shod', 'Iron-shod Boots', 'legendary', 'heavy', 3, { armor: 12, iceGrip: 1, kbRes: 0.5 }, { ability: 'ironShod', shape: 'boot', colors: { p: '#3b3f47', s: '#24272d', t: '#ffb52e' } });
+
+export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
+export const ITEM_LIST = list;
+
+export function itemsBy(slot, rarity) {
+  return list.filter((d) => (!slot || d.slot === slot) && (!rarity || d.rarity === rarity));
+}
+export function droppable(slot, rarity) {
+  return itemsBy(slot, rarity).filter((d) => d.drop !== false && d.rarity !== 'mythical');
+}
+export const rarityIndex = (def) => RARITY[def.rarity].i;
+
+// New-game choices (spec: pick 1 of 3 commons per katana slot, then 1 of 3 outfits).
+export const STARTER_KATANA = {
+  blade: ['iron_blade', 'nodachi_steel', 'wakizashi_steel'],
+  tsuba: ['tsuba_iron', 'tsuba_wide', 'tsuba_open'],
+  tsuka: ['tsuka_cotton', 'tsuka_leather', 'tsuka_silk'],
+  saya: ['saya_lacquer', 'saya_wood', 'saya_red'],
+  kashira: ['kashira_iron', 'kashira_brass', 'kashira_horn'],
+  charm: ['charm_cord', 'charm_bell', 'charm_coin'],
+};
+export const STARTER_OUTFITS = [
+  { id: 'wanderer', name: 'Wanderer', desc: 'Light and quick.', items: { head: 'kasa', body: 'kimono', legs: 'hakama', feet: 'waraji' } },
+  { id: 'ashigaru', name: 'Ashigaru', desc: 'Heavier, sturdier.', items: { head: 'jingasa', body: 'padded_do', legs: 'haidate', feet: 'tabi' } },
+  { id: 'ronin', name: 'Ronin', desc: 'A bit of both.', items: { head: 'hachimaki', body: 'haori', legs: 'hakama', feet: 'suneate' } },
+];

@@ -1,0 +1,1072 @@
+// The simulation: one World per level attempt. Pure logic (no DOM), fixed
+// 60 Hz steps, seeded RNG. Emits events for the renderer and audio.
+import { bossIntercept } from './boss23.js';
+import { Level, TS, T } from './level.js';
+import { createPlayer, updatePlayerMovement, P } from './player.js';
+import { createFruit, updateFruit, resetFruitIds } from './fruit.js';
+import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle } from './combat.js';
+import { useAbility, tickAbilities } from './abilities.js';
+import { crackPlate } from './boss.js';
+import { damageTaken } from './equipment.js';
+import { rollItem, rollDye } from './loot.js';
+import { Camera } from './camera.js';
+import { Rng } from '../../core/rng.js';
+import { elementFactor } from '../../data/elements.js';
+import { ITEMS } from '../../data/items.js';
+import { FRUITS } from '../../data/fruits.js';
+import { FOOD, BUFFS, ORB_IDS } from '../../data/food.js';
+import { bodyOverlapsSolid } from './physics.js';
+import { updateHazards, initHazards, inWater } from './hazards.js';
+
+export const DIFFICULTY = {
+  easy: { id: 'easy', name: 'Easy', fruitHp: 0.8, fruitSpeed: 0.95, dmgTaken: 0.6, lanterns: 5, smart: false, desc: 'Fruit hit softer and have less health. 5 lanterns.' },
+  normal: { id: 'normal', name: 'Normal', fruitHp: 1, fruitSpeed: 1, dmgTaken: 1, lanterns: 3, smart: false, desc: 'The intended challenge. 3 lanterns.' },
+  hard: { id: 'hard', name: 'Hard', fruitHp: 1.2, fruitSpeed: 1.08, dmgTaken: 1.3, lanterns: 2, smart: true, desc: 'Tougher, smarter fruit. 2 lanterns.' },
+};
+
+const CHEST_LOOT = {
+  wood: { gold: [10, 22], item: 0.55, minRarity: 'common', food: ['sushi_salmon', 'sushi_tuna', 'tamago', 'maki'], foodChance: 0.5, dye: 0.1 },
+  iron: { gold: [24, 40], item: 0.85, minRarity: 'uncommon', food: ['ramen', 'unagi', 'dragon_roll', 'smoke_bomb'], foodChance: 0.45, dye: 0.3 },
+  gold: { gold: [50, 80], item: 1, minRarity: 'epic', food: ['dragon_roll', 'ramen'], foodChance: 0.3, dye: 0.5 },
+};
+
+export class World {
+  constructor({
+    levelData, stats, name = 'RONIN', seed = 1, difficulty = 'normal', viewW = 480, viewH = 270, bars = 1, bossRewards = [],
+    aimAssist = false, food = {}, quick = [], foundSecrets = [], keyParts = [],
+  }) {
+    resetFruitIds();
+    this.level = new Level(levelData);
+    this.rng = new Rng(seed);
+    this.diff = DIFFICULTY[difficulty] || DIFFICULTY.normal;
+    this.frame = 0;
+    this.events = [];
+    this.fruits = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.crumbles = new Map();
+    this.checkpoints = [];
+    this.chests = [];
+    this.camera = new Camera(viewW, viewH);
+    this.hitstopT = 0;
+    this.slowmoT = 0;
+    this.slowmoScale = 1;
+    this.slashSeq = 0;
+    this.combo = { n: 0, t: 0 };
+    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [] };
+    this.state = 'play'; // play | clearing | cleared | dead | escaping | escaped
+    this.stateT = 0;
+    this.lanterns = this.diff.lanterns;
+    this.bars = bars;
+    this.bossRewards = bossRewards;
+    this.aimAssist = aimAssist;
+    this.keyParts = new Set(keyParts);
+    this.selected = 0;
+    this.selectorOpen = false;
+    this.lastFrame = null;
+    this.food = { ...food };
+    this.quick = quick.slice(0, 4);
+    this.selItem = 0;
+    this.buffs = {};
+    this.mods = { dmg: 1, def: 1, speed: 1, aspd: 1, cdr: 1, magnet: false, twin: false, inv: false, regen: 0 };
+    this.foundSecrets = new Set(foundSecrets);
+    this.run = {
+      gold: 0, items: [], dyes: {}, food: {}, foodUsed: {}, kills: 0, killsBy: {}, killsEl: {}, perfectParries: 0, perfectCuts: 0, maxCombo: 0,
+      damageTaken: 0, deaths: 0, pitFalls: 0, abilities: 0, multiCuts: 0, frames: 0, secrets: [], bossHurt: 0, bossKilled: false,
+      rescued: false, rivalSeen: false, chests: 0, orbs: 0, walls: 0,
+    };
+    const ps = this.level.spawns.find((s) => s.type === 'player') || { x: 2, y: 2 };
+    this.start = { x: ps.x * TS + 8, y: (ps.y + 1) * TS };
+    this.respawnPoint = { ...this.start };
+    this.player = createPlayer(this.start.x, this.start.y, name);
+    this.applyStats(stats, true);
+    this.merchant = null;
+    this.rival = null;
+    for (const s of this.level.spawns) {
+      const x = s.x * TS + 8, y = (s.y + 1) * TS;
+      const def = FRUITS[s.type];
+      if (def) {
+        const opts = { mods: s.mods, glowing: s.glowing };
+        const f = this.addFruit(s.type, x, y, opts);
+        if (def.pair) {
+          const g = this.addFruit(s.type, x + 12, y, { mods: s.mods });
+          f.partner = g.id;
+          g.partner = f.id;
+        }
+      } else if (s.type === 'coin') this.pickups.push({ kind: 'coin', x, y: y - 8, vx: 0, vy: 0, w: 6, h: 6, t: 99, value: 1, fixed: true });
+      else if (s.type === 'checkpoint') this.checkpoints.push({ x, y, active: false });
+      else if (s.type === 'chest') this.chests.push({ id: s.id, tier: s.tier || 'wood', x, y, opened: false, found: this.foundSecrets.has(s.id), openT: 0 });
+      else if (s.type === 'merchant') this.merchant = { x, y, rescued: false };
+      else if (s.type === 'rival') this.rival = { x, y, seen: false, t: 0, gone: false, cut: s.cut || null };
+    }
+    this.secretsTotal = this.level.meta.secrets || this.chests.length;
+    this.arena = this.level.meta.arena ? { ...this.level.meta.arena, triggered: false } : null;
+    this.boss = null;
+    this.bossActive = false;
+    this.bossIntroT = 0;
+    initHazards(this);
+    this.camera.follow(this.player, this.level, true);
+  }
+
+  applyStats(stats, initial = false) {
+    this.stats = stats;
+    const p = this.player;
+    const ratio = initial ? 1 : p.hp / p.maxHp;
+    p.maxHp = 100 * this.bars;
+    p.hp = Math.max(1, Math.round(p.maxHp * ratio));
+    const prev = this.ab || {};
+    this.ab = {};
+    for (const id of stats.actives) this.ab[id] = prev[id] || { cd: 0, max: 1 };
+    this.actives = stats.actives.slice();
+    if (this.selected >= this.actives.length) this.selected = 0;
+    this.keyParts = new Set([...this.keyParts, ...stats.passives.filter((k) => ['flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm'].includes(k)), ...(stats.actives.includes('dashSlice') ? ['dashSlice'] : [])]);
+  }
+
+  hasKey(k) {
+    return this.stats.passives.includes(k) || this.stats.actives.includes(k);
+  }
+
+  emit(type, data = {}) {
+    this.events.push({ type, f: this.frame, ...data });
+    if (this.events.length > 600) this.events.splice(0, this.events.length - 600);
+  }
+  drainEvents() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  timeScale() {
+    return this.slowmoT > 0 ? this.slowmoScale : 1;
+  }
+  slowmo(frames, scale) {
+    this.slowmoT = Math.max(this.slowmoT, frames);
+    this.slowmoScale = Math.min(this.slowmoT > 0 ? this.slowmoScale : 1, scale);
+  }
+  hitstop(n) {
+    this.hitstopT = Math.max(this.hitstopT, n);
+  }
+
+  aimAngle(p) {
+    const f = this.lastFrame;
+    const { x: sx, y: sy } = shoulder(p);
+    if (f && f.aim) return Math.atan2(f.aim.y - sy, f.aim.x - sx);
+    if (f && f.aimAngle != null) return f.aimAngle;
+    return p.facing > 0 ? 0 : Math.PI;
+  }
+
+  addFruit(type, x, y, opts = {}) {
+    const f = createFruit(type, x, y, this.diff, opts);
+    f.facing = Math.sign(this.player ? this.player.x - x : -1) || -1;
+    this.fruits.push(f);
+    return f;
+  }
+
+  spawnProjectile(pr) {
+    pr.dead = false;
+    pr.age = 0;
+    this.projectiles.push(pr);
+    return pr;
+  }
+
+  spawnCoins(x, y, n, spread = 1) {
+    for (let i = 0; i < n; i++) {
+      this.pickups.push({ kind: 'coin', x, y, vx: this.rng.range(-1.6, 1.6) * spread, vy: this.rng.range(-4.2, -2), w: 6, h: 6, t: 0, value: 1 });
+    }
+  }
+  spawnItem(id, x, y, extra = {}) {
+    this.pickups.push({ kind: 'item', id, rarity: ITEMS[id].rarity, x, y, vx: this.rng.range(-0.8, 0.8), vy: -4.5, w: 10, h: 10, t: 0, ...extra });
+    this.emit('drop', { id, rarity: ITEMS[id].rarity, x, y });
+  }
+  spawnDye(dye, x, y) {
+    this.pickups.push({ kind: 'dye', dye, x, y, vx: this.rng.range(-0.8, 0.8), vy: -4, w: 8, h: 8, t: 0 });
+  }
+  spawnFood(id, x, y, vx = this.rng.range(-0.8, 0.8)) {
+    this.pickups.push({ kind: 'food', id, x, y, vx, vy: -4, w: 8, h: 8, t: 0 });
+  }
+  spawnOrb(id, x, y) {
+    this.pickups.push({ kind: 'orb', id, x, y, vx: 0, vy: -3, w: 10, h: 10, t: 0, float: true });
+    this.emit('orbDrop', { id, x, y });
+  }
+
+  // ---------- buffs (food + power-ups) ----------
+  addBuff(id) {
+    const b = BUFFS[id];
+    if (!b) return;
+    this.buffs[id] = Math.round(b.t * 60);
+    this.recomputeMods();
+    this.emit('buff', { id, x: this.player.x, y: this.player.y - 26 });
+  }
+  recomputeMods() {
+    const m = { dmg: 1, def: 1, speed: 1, aspd: 1, cdr: 1, magnet: false, twin: false, inv: false, regen: 0 };
+    for (const id in this.buffs) {
+      const b = BUFFS[id];
+      if (b.dmg) m.dmg += b.dmg;
+      if (b.def) m.def *= 1 - b.def;
+      if (b.speed) m.speed += b.speed;
+      if (b.aspd) m.aspd += b.aspd;
+      if (b.cdr) m.cdr += b.cdr;
+      if (b.magnet) m.magnet = true;
+      if (b.twin) m.twin = true;
+      if (b.inv) m.inv = true;
+      if (b.regen) m.regen += (b.regen * this.player.maxHp) / (b.t * 60);
+    }
+    this.mods = m;
+  }
+  tickBuffs() {
+    let changed = false;
+    for (const id in this.buffs) {
+      if (--this.buffs[id] <= 0) {
+        delete this.buffs[id];
+        changed = true;
+        this.emit('buffEnd', { id });
+      }
+    }
+    if (changed) this.recomputeMods();
+    if (this.mods.regen > 0 && this.player.state !== 'dead') {
+      const p = this.player;
+      p.regenAcc = (p.regenAcc || 0) + this.mods.regen;
+      if (p.regenAcc >= 1) {
+        const n = Math.floor(p.regenAcc);
+        p.regenAcc -= n;
+        p.hp = Math.min(p.maxHp, p.hp + n);
+      }
+    }
+  }
+
+  useItem(slot) {
+    const id = this.quick[slot];
+    const p = this.player;
+    const def = id && FOOD[id];
+    if (!def || !(this.food[id] > 0) || p.state === 'dead' || this.state !== 'play') {
+      this.emit('denied', { item: true });
+      return false;
+    }
+    if (def.escape) {
+      this.food[id]--;
+      this.run.foodUsed[id] = (this.run.foodUsed[id] || 0) + 1;
+      this.state = 'escaping';
+      this.stateT = 50;
+      p.inv = 999;
+      this.emit('smoke', { x: p.x, y: p.y });
+      return true;
+    }
+    if (def.heal >= 1 && p.hp >= p.maxHp && !def.buff) {
+      this.emit('denied', { item: true });
+      return false;
+    }
+    this.food[id]--;
+    this.run.foodUsed[id] = (this.run.foodUsed[id] || 0) + 1;
+    if (def.heal) this.heal(Math.round(p.maxHp * def.heal));
+    if (def.buff) this.addBuff(def.buff);
+    this.emit('eat', { id, x: p.x, y: p.y - 20 });
+    return true;
+  }
+
+  // ---------- combo ----------
+  addCombo() {
+    const c = this.combo;
+    c.n++;
+    c.t = 120;
+    if (c.n > this.run.maxCombo) this.run.maxCombo = c.n;
+    if (c.n % 5 === 0) this.emit('combo', { n: c.n });
+  }
+  comboMult() {
+    return Math.min(3, 1 + Math.floor(this.combo.n / 5) * 0.25);
+  }
+  multiCut(n) {
+    this.run.multiCuts++;
+    const p = this.player;
+    this.emit('multicut', { n, x: p.x, y: p.y - 30 });
+    this.slowmo(36, 0.35);
+    this.spawnCoins(p.x, p.y - 26, n * n);
+  }
+
+  // ---------- damage ----------
+  damageFruit(f, raw, opts = {}) {
+    if (f.dead) return 0;
+    if (f.boss && bossIntercept(this, f, opts)) return 0;
+    const st = this.stats;
+    if (!opts.dot) raw *= this.mods.dmg;
+    let dmg = raw * elementFactor(opts.el, f.def);
+    const weak = opts.el && f.def.weak.includes(opts.el);
+    if (f.def.armor && raw < f.def.staggerAt) dmg *= 1 - f.def.armor;
+    else if (f.def.staggerAt && raw >= f.def.staggerAt && !f.boss) {
+      f.state = 'stagger';
+      f.t = 24;
+      f.attacking = false;
+      this.emit('stagger', { x: f.x, y: f.y - f.r });
+    }
+    if (f.mods.includes('armoured')) dmg *= 0.65;
+    if (f.plates > 0) {
+      if (f.state === 'dizzy' && !opts.dot) crackPlate(this, f);
+      dmg *= f.plates > 0 ? 0.25 : 1;
+    }
+    dmg = Math.max(1, Math.round(dmg));
+    f.hp -= dmg;
+    f.hurtT = 8;
+    f.barT = 180;
+    f.aggro = true;
+    f.lastHit = this.frame;
+    if (opts.kb && !f.boss) {
+      const m = 7 / f.r;
+      f.vx += Math.cos(opts.kb.angle) * opts.kb.power * m;
+      f.vy = Math.min(f.vy, -1.4 * m * (opts.kb.power / 1.5));
+    }
+    if (opts.el === 'fire' && !opts.dot) f.burn = { t: 91, dmg: Math.max(1, Math.round(raw * 0.12)) };
+    if (opts.el === 'frost') {
+      const edge = st.passives.includes('frostEdge');
+      if (edge && f.chill > 0 && !f.boss && this.rng.chance(0.25)) {
+        f.frozen = 90;
+        this.emit('freeze', { x: f.x, y: f.y - f.r, r: f.r });
+      }
+      f.chill = edge ? 150 : 90;
+    }
+    if (opts.el === 'shock' && !opts.chain) {
+      let best = null, bd = 60;
+      for (const o of this.fruits) {
+        if (o === f || o.dead) continue;
+        const d = Math.hypot(o.x - f.x, o.y - f.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best) {
+        this.emit('chain', { x0: f.x, y0: f.y - f.r, x1: best.x, y1: best.y - best.r });
+        this.damageFruit(best, raw * 0.35, { el: 'shock', chain: true });
+      }
+      // shock conducts through water to every fruit standing in it nearby
+      if (this.hz.water && inWater(this, f)) {
+        for (const o of this.fruits) {
+          if (o === f || o === best || o.dead || !inWater(this, o) || Math.abs(o.x - f.x) > 200) continue;
+          this.emit('chain', { x0: f.x, y0: f.y - 2, x1: o.x, y1: o.y - 2, water: true });
+          this.damageFruit(o, raw * 0.6, { el: 'shock', chain: true });
+        }
+      }
+    }
+    this.emit('hit', { x: f.x, y: f.y - f.r, dmg, crit: !!opts.crit, perfect: !!opts.perfect, el: opts.el || null, weak, id: f.id, draw: !!opts.draw, dot: !!opts.dot, plated: f.plates > 0 });
+    if (!opts.dot) this.addCombo();
+    if (f.hp <= 0) this.killFruit(f, opts);
+    return dmg;
+  }
+
+  killFruit(f, opts = {}) {
+    f.dead = true;
+    f.hp = 0;
+    const cut = opts.cut || { angle: this.rng.range(0, Math.PI), offset: 0 };
+    this.emit('kill', { id: f.id, type: f.type, x: f.x, y: f.y - f.r, r: f.r, cutAngle: cut.angle, offset: cut.offset, vx: f.vx, vy: f.vy, facing: f.facing, boss: f.boss, perfect: !!opts.perfect, shield: f.shield, phase: f.phase, golden: f.mods.includes('golden') });
+    this.run.kills++;
+    this.run.killsBy[f.type] = (this.run.killsBy[f.type] || 0) + 1;
+    const el = opts.el || this.stats.el;
+    if (el) this.run.killsEl[f.type + ':' + el] = (this.run.killsEl[f.type + ':' + el] || 0) + 1;
+    if (opts.slash) opts.slash.kills++;
+    const st = this.stats;
+    const [g0, g1] = f.def.gold;
+    const goldMult = f.mods.includes('golden') ? 3 : 1;
+    this.spawnCoins(f.x, f.y - f.r, Math.round(this.rng.int(g0, g1) * goldMult));
+    if (st.passives.includes('vampiric')) this.heal(3);
+    if (st.killHeal) this.heal(st.killHeal);
+    if (f.partner) {
+      const o = this.fruits.find((x) => x.id === f.partner && !x.dead);
+      if (o) o.partnerDead = true;
+    }
+    if (f.def.splits && !f.fellOut) {
+      for (let i = 0; i < 3; i++) {
+        const m = this.addFruit(f.def.splits, f.x + (i - 1) * 6, f.y - 2);
+        m.vx = (i - 1) * 1.6;
+        m.vy = -2.5 - i * 0.3;
+        m.aggro = true;
+        m.t = 20 + i * 8;
+        if (f.summoned) m.summoned = true;
+      }
+      this.emit('split', { x: f.x, y: f.y - f.r });
+    }
+    if (f.boss) {
+      this.bossDefeated(f);
+    } else {
+      const eliteBonus = f.elite ? 2 : 1;
+      if (this.rng.chance(f.def.drop * (1 + st.luck) * eliteBonus)) {
+        const id = rollItem(this.rng, { luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common' });
+        if (id) this.spawnItem(id, f.x, f.y - f.r);
+      }
+      if (this.rng.chance(0.03 * (1 + st.luck))) this.spawnDye(rollDye(this.rng), f.x, f.y - f.r);
+      if (f.glowing) this.spawnOrb(this.rng.pick(ORB_IDS), f.x, f.y - f.r);
+      else if (this.rng.chance(0.012)) this.spawnFood(this.rng.pick(['sushi_salmon', 'sushi_tuna', 'tamago', 'maki']), f.x, f.y - f.r);
+    }
+  }
+
+  heal(n) {
+    const p = this.player;
+    if (p.state === 'dead') return;
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + n);
+    if (p.hp > before) this.emit('heal', { x: p.x, y: p.y - 26, n: p.hp - before });
+  }
+
+  damagePlayer(raw, opts = {}) {
+    const p = this.player;
+    if (p.state === 'dead' || p.inv > 0 || p.state === 'mantle' || this.mods.inv) return false;
+    const st = this.stats;
+    if (st.passives.includes('ironbark') && p.ironbarkT <= 0) {
+      p.ironbarkT = 600;
+      p.inv = 30;
+      this.emit('ironbark', { x: p.x, y: p.y - 12 });
+      return false;
+    }
+    const dmg = Math.max(1, Math.round(damageTaken(raw, st, { el: opts.el, pierce: opts.pierce, contact: opts.contact, diff: this.diff.dmgTaken }) * this.mods.def));
+    p.hp -= dmg;
+    this.run.damageTaken += dmg;
+    if (this.bossActive) this.run.bossHurt += dmg;
+    this.combo.n = 0;
+    this.combo.t = 0;
+    p.inv = 60;
+    this.emit('hurt', { x: p.x, y: p.y - 12, dmg });
+    this.hitstop(4);
+    const kbScale = 1 - st.kbResist;
+    if (!(st.noFlinch && raw < 12) && kbScale > 0.05 && (p.state === 'normal' || p.state === 'cast') && !opts.noKb) {
+      p.state = 'hurt';
+      p.cast = null;
+      p.hurtT = 12;
+      const dir = Math.sign(p.x - (opts.x != null ? opts.x : p.x - p.facing)) || -p.facing;
+      // Airborne hits barely push you sideways so a stray spike can't knock
+      // you back into a pit you were jumping over.
+      const air = !p.grounded;
+      p.vx = dir * (air ? 0.8 : 2.6) * kbScale + (air ? p.vx * 0.5 : 0);
+      p.vy = air ? Math.min(p.vy, -1.2 * kbScale) : -2.4 * kbScale;
+      p.grounded = false;
+    }
+    if (p.hp <= 0) this.killPlayer();
+    return true;
+  }
+
+  killPlayer() {
+    const p = this.player;
+    p.hp = 0;
+    p.state = 'dead';
+    p.deadT = 0;
+    p.slash = null;
+    p.cast = null;
+    p.dash = null;
+    this.run.deaths++;
+    this.emit('death', { x: p.x, y: p.y });
+    this.slowmo(40, 0.4);
+  }
+
+  pitFall() {
+    const p = this.player;
+    const dmg = Math.max(5, Math.round(p.maxHp * 0.1));
+    p.hp -= dmg;
+    this.run.pitFalls++;
+    this.emit('pit', { x: p.x, y: p.y, dmg });
+    p.x = p.lastSafe.x;
+    p.y = p.lastSafe.y;
+    p.vx = p.vy = 0;
+    p.h = P.h;
+    p.state = 'normal';
+    p.dash = null;
+    p.cast = null;
+    p.grounded = true;
+    p.inv = 60;
+    this.camera.follow(p, this.level, true);
+    if (p.hp <= 0) this.killPlayer();
+  }
+
+  // ---------- parry ----------
+  parryActive() {
+    return this.player.parry.t > 0;
+  }
+  parryPerfect() {
+    const pa = this.player.parry;
+    return pa.t > 0 && this.frame - pa.start < PERFECT_PARRY_FRAMES;
+  }
+  parrySuccess(x, y) {
+    const pa = this.player.parry;
+    const perfect = this.parryPerfect();
+    pa.success = true;
+    pa.t = Math.max(pa.t, 6);
+    if (perfect) this.run.perfectParries++;
+    this.emit(perfect ? 'perfectParry' : 'parry', { x, y });
+    if (perfect && this.stats.passives.includes('wakingGuard')) {
+      // Mythical Tsuba: a perfect parry flares fire around the samurai
+      const p = this.player;
+      this.heal(3);
+      this.emit('explode', { x: p.x, y: p.y - 10, small: true });
+      for (const f of this.fruits) if (!f.dead && Math.abs(f.x - p.x) < 40 && Math.abs(f.y - p.y) < 40) this.damageFruit(f, 10, { el: 'fire', source: 'guard' });
+    }
+    this.hitstop(perfect ? 7 : 3);
+    if (perfect) this.slowmo(14, 0.4);
+    return perfect;
+  }
+
+  touchCrumble(p) {
+    const ty = Math.round(p.y / TS);
+    for (let tx = Math.floor((p.x - p.w / 2) / TS); tx <= Math.floor((p.x + p.w / 2 - 0.01) / TS); tx++) {
+      if (this.level.tile(tx, ty) !== T.CRUMBLE) continue;
+      const k = tx + ',' + ty;
+      if (!this.crumbles.has(k)) {
+        this.crumbles.set(k, { tx, ty, state: 'shake', t: 30, tile: T.CRUMBLE });
+        this.emit('crumbleShake', { x: tx * TS + 8, y: ty * TS });
+      }
+    }
+  }
+
+  // ---------- props: chests and cracked walls (slash or interact) ----------
+  slashProps(s, sx, sy, reach, inArc) {
+    if (!s.props) s.props = new Set();
+    for (const c of this.chests) {
+      if (c.opened || s.props.has(c.id)) continue;
+      const cx = c.x, cy = c.y - 6;
+      const d = Math.hypot(cx - sx, cy - sy);
+      if (d > reach + 6 || !inArc(cx, cy, 8)) continue;
+      s.props.add(c.id);
+      this.openChest(c);
+    }
+    // cracked walls: break the whole connected patch
+    const L = this.level;
+    const tx0 = Math.floor((sx - reach) / TS), tx1 = Math.floor((sx + reach) / TS);
+    const ty0 = Math.floor((sy - reach) / TS), ty1 = Math.floor((sy + reach) / TS);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (L.tile(tx, ty) !== T.CRACKED) continue;
+        const cx = tx * TS + 8, cy = ty * TS + 8;
+        if (Math.hypot(cx - sx, cy - sy) > reach + 8 || !inArc(cx, cy, 10)) continue;
+        this.breakWall(tx, ty);
+      }
+    }
+  }
+  breakWall(tx, ty) {
+    const L = this.level;
+    const stack = [[tx, ty]];
+    const tiles = [];
+    while (stack.length) {
+      const [x, y] = stack.pop();
+      if (L.tile(x, y) !== T.CRACKED) continue;
+      L.set(x, y, T.EMPTY);
+      tiles.push([x, y]);
+      stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    if (tiles.length) {
+      this.run.walls++;
+      this.emit('wallBreak', { tiles, x: tx * TS + 8, y: ty * TS + 8 });
+      this.hitstop(3);
+    }
+  }
+  nearestChest(range = 22) {
+    const p = this.player;
+    let best = null, bd = range;
+    for (const c of this.chests) {
+      if (c.opened) continue;
+      const d = Math.abs(c.x - p.x);
+      if (d < bd && Math.abs(c.y - p.y) < 26) { bd = d; best = c; }
+    }
+    return best;
+  }
+  openChest(c) {
+    c.opened = true;
+    c.openT = 1;
+    this.run.chests++;
+    const first = !c.found && !this.foundSecrets.has(c.id);
+    if (first) this.run.secrets.push(c.id);
+    const L = CHEST_LOOT[c.tier] || CHEST_LOOT.wood;
+    const out = Math.sign(this.player.x - c.x) || -1;
+    const x = c.x, y = c.y - 10;
+    if (first) {
+      this.spawnCoins(x, y, this.rng.int(L.gold[0], L.gold[1]), 0.8);
+      if (this.rng.chance(L.item)) {
+        const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: L.minRarity });
+        if (id) this.spawnItem(id, x, y, { vx: out * 1.2 });
+      }
+      if (this.rng.chance(L.foodChance)) this.spawnFood(this.rng.pick(L.food), x, y, out * 1.4);
+      if (this.rng.chance(L.dye)) this.spawnDye(rollDye(this.rng), x, y);
+    } else {
+      this.spawnCoins(x, y, 4, 0.6);
+    }
+    for (const k of this.pickups) if (k.t === 0 && Math.abs(k.x - x) < 1 && k.kind === 'coin') k.vx = Math.abs(k.vx) * out;
+    this.emit('chestOpen', { id: c.id, tier: c.tier, x: c.x, y: c.y, first });
+  }
+
+  // ---------- main step ----------
+  step(f) {
+    this.lastFrame = f;
+    if (this.state === 'dead' || this.state === 'escaped') return;
+    if (this.hitstopT > 0) {
+      this.hitstopT--;
+      return;
+    }
+    if (this.slowmoT > 0) this.slowmoT--;
+    this.frame++;
+    this.run.frames++;
+    const p = this.player;
+    const st = this.stats;
+
+    // selector + special
+    this.selectorOpen = !!f.selector && this.actives.length > 0;
+    if (f.specialCycle && this.actives.length) {
+      const n = this.actives.length;
+      this.selected = (((this.selected + f.specialCycle) % n) + n) % n;
+      this.emit('select', { id: this.actives[this.selected] });
+    }
+    if (f.itemCycle) {
+      this.selItem = (((this.selItem + f.itemCycle) % 4) + 4) % 4;
+      this.emit('select', { item: this.selItem });
+    }
+    const live = this.state === 'play' || this.state === 'clearing';
+    if (p.state !== 'dead' && live) {
+      // parry
+      const pa = p.parry;
+      if (pa.t > 0) {
+        pa.t--;
+        if (pa.t === 0 && !pa.success) {
+          pa.recover = 22;
+          this.emit('whiff', { x: p.x, y: p.y });
+        }
+      } else if (pa.recover > 0) pa.recover--;
+      if ((f.parry || (f.parryHeld && f.parryRepeat)) && pa.t === 0 && pa.recover === 0 && p.state !== 'mantle') {
+        p.parry = { t: st.parryFrames, start: this.frame, recover: 0, success: false };
+        this.emit('parryStart', { x: p.x, y: p.y });
+      }
+      if (f.special && this.actives.length) useAbility(this, this.actives[this.selected], f);
+      if (f.item) this.useItem(f.item > 0 ? f.item - 1 : this.selItem);
+      // interact (Space / Enter / pad A) or push up next to a chest
+      const upEdge = f.moveY < -0.5 && !this.prevUp;
+      this.prevUp = f.moveY < -0.5;
+      if (f.interact || upEdge) {
+        const c = this.nearestChest();
+        if (c && p.state !== 'climb') this.openChest(c);
+      }
+      // slash
+      if (p.slashCd > 0) p.slashCd--;
+      if ((f.slash || f.swipe) && p.slashCd <= 0) {
+        if (p.state === 'slide' && !bodyOverlapsSolid(this.level, p, P.h)) {
+          p.state = 'normal';
+          p.h = P.h;
+        }
+        if (p.state === 'normal') {
+          startSlash(this, p, f);
+          if (this.mods.twin && p.slash) this.twinWave(p);
+        }
+      }
+    }
+    updatePlayerMovement(this, p, live ? f : { moveX: 0, moveY: 0, jumpHeld: false });
+    updateSlash(this, p);
+    tickAbilities(this);
+    this.tickBuffs();
+
+    // combo timer
+    if (this.combo.t > 0 && --this.combo.t === 0) this.combo.n = 0;
+
+    // fruits
+    for (const fr of this.fruits) updateFruit(this, fr);
+    this.contacts();
+    this.updateProjectiles();
+    this.updatePickups();
+    this.updateCrumbles();
+    updateHazards(this);
+    this.updateCheckpoints();
+    this.updateArena();
+    this.updateNpcs();
+    for (const c of this.chests) if (c.openT > 0 && c.openT < 60) c.openT++;
+
+    if (this.fruits.length > 80) this.fruits = this.fruits.filter((fr) => !fr.dead);
+    else if (this.frame % 60 === 0) this.fruits = this.fruits.filter((fr) => !fr.dead);
+
+    this.camera.follow(p, this.level);
+
+    // death / clear / escape transitions
+    if (p.state === 'dead' && this.state === 'play') {
+      if (p.deadT > 100) {
+        this.state = 'dead';
+        this.emit('fallen', {});
+      }
+    }
+    if (this.state === 'clearing') {
+      this.stateT--;
+      if (this.stateT <= 0) {
+        this.state = 'cleared';
+        this.emit('clear', {});
+      }
+    }
+    if (this.state === 'escaping') {
+      this.stateT--;
+      if (this.stateT <= 0) {
+        this.state = 'escaped';
+        this.emit('escaped', {});
+      }
+    }
+  }
+
+  twinWave(p) {
+    const a = p.slash.angle;
+    const { x: sx, y: sy } = shoulder(p);
+    this.spawnProjectile({ type: 'wave', x: sx + Math.cos(a) * 10, y: sy + Math.sin(a) * 10, vx: Math.cos(a) * 4.5, vy: Math.sin(a) * 4.5, angle: a, r: 8, dmg: this.stats.damage * 0.6, owner: 'player', pierce: true, el: this.stats.el, life: 45, hitSet: new Set() });
+  }
+
+  updateNpcs() {
+    const p = this.player;
+    const m = this.merchant;
+    if (m && !m.rescued && p.state !== 'dead') {
+      const near = Math.abs(p.x - m.x) < 150;
+      const threats = this.fruits.some((f) => !f.dead && Math.abs(f.x - m.x) < 200 && Math.abs(f.y - m.y) < 120);
+      if (near && !threats) {
+        m.rescued = true;
+        this.run.rescued = true;
+        this.emit('rescue', { x: m.x, y: m.y });
+      }
+    }
+    const r = this.rival;
+    if (r && !r.gone) {
+      if (!r.seen && Math.abs(p.x - r.x) < 150 && p.state !== 'dead') {
+        r.seen = true;
+        this.run.rivalSeen = true;
+        this.emit('rivalSeen', { x: r.x, y: r.y, cut: r.cut });
+      }
+      if (r.seen) {
+        r.t++;
+        if (r.t > 170) r.gone = true;
+      }
+    }
+  }
+
+  contacts() {
+    const p = this.player;
+    if (p.state === 'dead') return;
+    const pl = p.x - p.w / 2, pr = p.x + p.w / 2, pt = p.y - p.h, pb = p.y;
+    const dashInv = p.state === 'dash';
+    for (const f of this.fruits) {
+      if (f.dead || f.frozen > 0) continue;
+      const cx = f.x, cy = f.y - f.r;
+      const nx = Math.max(pl, Math.min(cx, pr)), ny = Math.max(pt, Math.min(cy, pb));
+      const r = f.r - 1;
+      if ((cx - nx) ** 2 + (cy - ny) ** 2 > r * r) continue;
+      if (f.contactCd > 0) continue;
+      if (this.parryActive()) {
+        if (f.attacking) {
+          const perfect = this.parrySuccess((cx + p.x) / 2, (cy + p.y - 12) / 2);
+          f.state = 'stagger';
+          f.attacking = false;
+          f.t = perfect ? 90 : 45;
+          f.stun = f.boss ? (perfect ? 50 : 25) : perfect ? 90 : 45;
+          f.vx = Math.sign(f.x - p.x) * (f.boss ? 1.5 : 3);
+          f.vy = f.boss ? -1 : -2.5;
+          if (f.shield) {
+            f.shield = false;
+            if (f.boss) f.shieldBack = this.frame + 480;
+            this.emit('shieldBreak', { x: f.x + f.facing * f.r, y: cy, facing: f.facing });
+          }
+          if (f.plates > 0 && perfect) crackPlate(this, f);
+          f.contactCd = 30;
+        } else {
+          f.vx = Math.sign(f.x - p.x) * 2;
+          f.contactCd = 20;
+        }
+        continue;
+      }
+      if (this.fx.mirror > 0) {
+        f.vx = Math.sign(f.x - p.x) * 2.5;
+        f.contactCd = 30;
+        this.damageFruit(f, 4);
+        continue;
+      }
+      if (p.inv > 0 || dashInv || this.mods.inv) continue;
+      let raw = f.attacking ? f.def.charge || f.def.bash || f.def.hopDmg || f.def.dashDmg || f.def.contact : f.def.contact;
+      if (f.state === 'hop-air') raw = f.def.hopDmg || raw;
+      if (f.state === 'dash' || f.state === 'firedash' || f.state === 'riposte') raw = f.def.dashDmg || raw;
+      if (f.state === 'roll') raw = f.def.roll || raw;
+      if (f.mods.includes('spiked')) raw *= 1.5;
+      if (this.damagePlayer(raw, { x: f.x, contact: true })) {
+        f.contactCd = 30;
+        if (this.stats.passives.includes('thornward')) this.damageFruit(f, raw * 0.6, { kb: { angle: Math.atan2(cy - p.y, cx - p.x), power: 2 } });
+      }
+    }
+    // a boss's shield grows back after a while
+    for (const f of this.fruits) if (f.shieldBack && this.frame > f.shieldBack && !f.dead) { f.shield = true; f.shieldBack = 0; }
+  }
+
+  updateProjectiles() {
+    const p = this.player;
+    const level = this.level;
+    for (const pr of this.projectiles) {
+      if (pr.dead) continue;
+      pr.age++;
+      pr.life--;
+      if (pr.g) pr.vy += pr.g;
+      if (pr.ax) pr.vx += pr.ax;
+      if (pr.ay) pr.vy += pr.ay;
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      if (pr.ground) {
+        const below = level.solidAt(pr.x, pr.y + 8);
+        const wall = level.solidAt(pr.x + Math.sign(pr.vx) * 4, pr.y);
+        if (!below || wall) pr.dead = true;
+      } else if (!pr.passWalls && level.solidAt(pr.x, pr.y)) {
+        pr.dead = true;
+        this.emit('pop', { x: pr.x, y: pr.y, type: pr.type });
+        if (pr.onLand) pr.onLand(this, pr);
+      }
+      if (pr.life <= 0) pr.dead = true;
+      if (pr.dead) continue;
+      if (pr.owner === 'fruit') {
+        if (p.state === 'dead') continue;
+        const h = pr.h || pr.r * 2;
+        const hit = pr.x + pr.r > p.x - p.w / 2 && pr.x - pr.r < p.x + p.w / 2 && pr.y + h / 2 > p.y - p.h && pr.y - h / 2 < p.y;
+        if (!hit) continue;
+        if (pr.type !== 'shockwave' && pr.type !== 'flame' && (this.parryActive() || this.fx.mirror > 0)) {
+          const perfect = this.parryActive() ? this.parrySuccess(pr.x, pr.y) : false;
+          const src = this.fruits.find((o) => o.id === pr.src && !o.dead);
+          let a = Math.atan2(-pr.vy, -pr.vx);
+          if (src) a = Math.atan2(src.y - src.r - pr.y, src.x - pr.x);
+          const sp = Math.min(6, Math.hypot(pr.vx, pr.vy) * 1.4 + 1);
+          pr.vx = Math.cos(a) * sp;
+          pr.vy = Math.sin(a) * sp;
+          pr.g = 0;
+          pr.ax = 0;
+          pr.ay = 0;
+          pr.owner = 'player';
+          pr.dmg = pr.dmg * (perfect ? 2 : 1.2) + 4;
+          pr.hitSet = new Set();
+          pr.life = 120;
+          pr.reflected = true;
+          pr.passWalls = false;
+          continue;
+        }
+        if (this.stats.passives.includes('tenguKasa') && pr.vy > 0.8 && pr.y < p.y - p.h + 4) {
+          pr.dead = true;
+          this.emit('deflect', { x: pr.x, y: pr.y });
+          continue;
+        }
+        if (p.inv > 0 || p.state === 'dash' || this.mods.inv) continue;
+        if (this.damagePlayer(pr.dmg, { x: pr.x, pierce: !!pr.pierce, el: pr.el })) pr.dead = !pr.lingers;
+      } else {
+        for (const f of this.fruits) {
+          if (f.dead || pr.hitSet.has(f.id)) continue;
+          const cx = f.x, cy = f.y - f.r;
+          const h = pr.h ? pr.h / 2 : 0;
+          const dy = Math.max(0, Math.abs(cy - pr.y) - h);
+          if (Math.hypot(cx - pr.x, dy) > f.r + pr.r) continue;
+          pr.hitSet.add(f.id);
+          this.damageFruit(f, pr.dmg, { el: pr.el, cut: { angle: Math.atan2(pr.vy, pr.vx), offset: 0 }, kb: { angle: Math.atan2(pr.vy, pr.vx), power: 1.6 } });
+          if (!pr.pierce) {
+            pr.dead = true;
+            break;
+          }
+        }
+      }
+    }
+    if (this.projectiles.length > 40 || this.frame % 30 === 0) this.projectiles = this.projectiles.filter((pr) => !pr.dead);
+  }
+
+  updatePickups() {
+    const p = this.player;
+    const st = this.stats;
+    const level = this.level;
+    const magR = this.mods.magnet ? 220 : st.magnet;
+    for (const k of this.pickups) {
+      if (k.gone) continue;
+      k.t++;
+      if (!k.fixed) {
+        const dx = p.x - k.x, dy = p.y - 10 - k.y;
+        const d = Math.hypot(dx, dy);
+        const pulls = k.kind === 'coin' || (this.mods.magnet && k.kind !== 'item');
+        const magnet = pulls && k.t > 18 && d < magR && p.state !== 'dead';
+        if (magnet) {
+          k.vx += (dx / d) * 0.6;
+          k.vy += (dy / d) * 0.6;
+          k.vx *= 0.9;
+          k.vy *= 0.9;
+          k.x += k.vx;
+          k.y += k.vy;
+        } else if (k.float) {
+          k.vy *= 0.92;
+          k.vx *= 0.9;
+          k.x += k.vx;
+          k.y += k.vy + Math.sin(k.t * 0.08) * 0.15;
+          if (k.t > 900) k.gone = true;
+        } else {
+          k.vy = Math.min(4, k.vy + 0.22);
+          k.x += k.vx;
+          if (level.solidAt(k.x, k.y)) {
+            k.x -= k.vx;
+            k.vx *= -0.5;
+          }
+          k.y += k.vy;
+          if (level.solidAt(k.x, k.y + k.h / 2) || (level.tileAt(k.x, k.y + k.h / 2) === T.ONEWAY && k.vy > 0)) {
+            k.y = Math.floor((k.y + k.h / 2) / TS) * TS - k.h / 2;
+            k.vy = Math.abs(k.vy) > 1.2 ? -k.vy * 0.4 : 0;
+            k.vx *= 0.8;
+          }
+          if (k.y > level.pxH + 30) k.gone = true;
+        }
+      }
+      if (p.state === 'dead') continue;
+      const reach = k.kind === 'coin' ? 12 : 14;
+      if (k.t > (k.kind === 'coin' ? 10 : 30) || k.fixed) {
+        if (Math.abs(p.x - k.x) < reach && Math.abs(p.y - p.h / 2 - k.y) < p.h / 2 + 6) this.collect(k);
+      }
+    }
+    if (this.frame % 30 === 0) this.pickups = this.pickups.filter((k) => !k.gone);
+  }
+
+  collect(k) {
+    k.gone = true;
+    const st = this.stats;
+    if (k.kind === 'coin') {
+      const v = Math.max(1, Math.round(k.value * this.comboMult() * (1 + st.gold)));
+      this.run.gold += v;
+      this.emit('coin', { x: k.x, y: k.y, v });
+    } else if (k.kind === 'item') {
+      this.run.items.push(k.id);
+      this.emit('item', { id: k.id, rarity: k.rarity, x: k.x, y: k.y });
+    } else if (k.kind === 'dye') {
+      this.run.dyes[k.dye] = (this.run.dyes[k.dye] || 0) + 1;
+      this.emit('dye', { dye: k.dye, x: k.x, y: k.y });
+    } else if (k.kind === 'food') {
+      this.run.food[k.id] = (this.run.food[k.id] || 0) + 1;
+      this.food[k.id] = (this.food[k.id] || 0) + 1;
+      this.emit('foodGet', { id: k.id, x: k.x, y: k.y });
+    } else if (k.kind === 'orb') {
+      this.run.orbs++;
+      this.addBuff(k.id);
+    }
+  }
+
+  updateCrumbles() {
+    for (const [key, c] of this.crumbles) {
+      c.t--;
+      if (c.state === 'shake' && c.t <= 0) {
+        this.level.set(c.tx, c.ty, T.EMPTY);
+        c.state = 'gone';
+        c.t = 200;
+        this.emit('crumble', { x: c.tx * TS + 8, y: c.ty * TS + 8 });
+      } else if (c.state === 'gone' && c.t <= 0) {
+        const p = this.player;
+        const overlap = p.x + p.w / 2 > c.tx * TS && p.x - p.w / 2 < (c.tx + 1) * TS && p.y > c.ty * TS && p.y - p.h < (c.ty + 1) * TS;
+        if (overlap) {
+          c.t = 30;
+        } else {
+          this.level.set(c.tx, c.ty, c.tile || T.CRUMBLE);
+          this.crumbles.delete(key);
+        }
+      }
+    }
+  }
+
+  updateCheckpoints() {
+    const p = this.player;
+    if (p.state === 'dead') return;
+    for (const c of this.checkpoints) {
+      if (c.active) continue;
+      if (Math.abs(p.x - c.x) < 16 && Math.abs(p.y - c.y) < 32) {
+        for (const o of this.checkpoints) o.active = false;
+        c.active = true;
+        this.respawnPoint = { x: c.x, y: c.y };
+        this.heal(Math.round(p.maxHp * 0.3));
+        this.emit('checkpoint', { x: c.x, y: c.y });
+      }
+    }
+  }
+
+  updateArena() {
+    const a = this.arena;
+    if (!a) return;
+    const p = this.player;
+    if (!a.triggered && p.x > a.triggerX * TS && p.state !== 'dead') {
+      a.triggered = true;
+      for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.GATE);
+      this.camera.bounds = { x0: a.gateX * TS, x1: a.x1 * TS };
+      this.boss = this.addFruit(a.boss, a.bossX * TS + 8, -30);
+      this.boss.aggro = true;
+      this.bossIntroT = a.cutscene ? 9999 : 150;
+      this.bossActive = false;
+      this.run.bossHurt = 0;
+      this.emit('bossIntro', { name: this.boss.def.name, title: this.boss.def.title, x: this.boss.x, cutscene: a.cutscene || null, boss: a.boss });
+    }
+    if (this.bossIntroT > 0 && --this.bossIntroT === 0) this.bossActive = true;
+  }
+  // The scene calls this when a boss-intro cutscene ends.
+  startBoss() {
+    this.bossIntroT = 1;
+  }
+
+  bossDefeated(f) {
+    this.run.bossKilled = true;
+    this.emit('bossDead', { x: f.x, y: f.y - f.r, actBoss: !!f.def.actBoss });
+    this.slowmo(100, 0.25);
+    this.spawnCoins(f.x, f.y - f.r, 12);
+    for (const id of this.bossRewards) this.spawnItem(id, f.x, f.y - f.r - 10, { reward: true });
+    const id = rollItem(this.rng, { luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare' });
+    if (id) this.spawnItem(id, f.x + 10, f.y - f.r);
+    for (const o of this.fruits) if (o.summoned && !o.dead) this.killFruit(o, {});
+    for (const pr of this.projectiles) if (pr.owner === 'fruit') pr.dead = true;
+    const a = this.arena;
+    for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.EMPTY);
+    this.state = 'clearing';
+    this.stateT = 300;
+  }
+
+  canRespawn() {
+    return this.lanterns > 0;
+  }
+  respawn() {
+    if (this.lanterns <= 0) return false;
+    this.lanterns--;
+    const p = this.player;
+    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, cast: null, dash: null, grounded: true });
+    p.lastSafe = { ...this.respawnPoint };
+    p.parry = { t: 0, recover: 0, start: -99, success: false };
+    this.projectiles = [];
+    this.fx.vortex = null;
+    const a = this.arena;
+    if (a && a.triggered && this.boss && !this.boss.dead) {
+      this.boss.dead = true;
+      for (const o of this.fruits) if (o.summoned) o.dead = true;
+      a.triggered = false;
+      a.cutscene = null; // the intro plays once per attempt
+      this.bossActive = false;
+      this.boss = null;
+      this.camera.bounds = null;
+      for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.EMPTY);
+    }
+    this.state = 'play';
+    this.camera.follow(p, this.level, true);
+    this.emit('respawn', { x: p.x, y: p.y });
+    return true;
+  }
+
+  // What the HUD / touch UI can interact with right now.
+  interactTarget() {
+    const c = this.nearestChest();
+    return c ? { kind: 'chest', x: c.x, y: c.y } : null;
+  }
+
+  // Bot perception: only what's on screen, like a human player.
+  observe() {
+    const cam = this.camera;
+    const p = this.player;
+    const vis = (x, y) => cam.visible(x, y, 8);
+    return {
+      frame: this.frame,
+      state: this.state,
+      player: {
+        x: p.x, y: p.y, vx: p.vx, vy: p.vy, w: p.w, h: p.h, hp: p.hp, maxHp: p.maxHp, grounded: p.grounded, facing: p.facing,
+        state: p.state, wallDir: p.wallDir, parryReady: p.parry.t === 0 && p.parry.recover === 0, slashReady: p.slashCd <= 0, inv: p.inv,
+      },
+      fruits: this.fruits.filter((f) => !f.dead && vis(f.x, f.y - f.r)).map((f) => ({
+        id: f.id, type: f.type, x: f.x, y: f.y, r: f.r, hp: f.hp, maxHp: f.maxHp, state: f.state, facing: f.facing,
+        attacking: f.attacking, shield: f.shield, boss: f.boss, vx: f.vx, vy: f.vy, stun: f.stun, flying: f.flying,
+      })),
+      projectiles: this.projectiles.filter((pr) => !pr.dead && vis(pr.x, pr.y)).map((pr) => ({ x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, r: pr.r, h: pr.h || 0, owner: pr.owner, type: pr.type })),
+      pickups: this.pickups.filter((k) => !k.gone && k.kind !== 'coin' && vis(k.x, k.y)).map((k) => ({ x: k.x, y: k.y, kind: k.kind })),
+      chests: this.chests.filter((c) => !c.opened && vis(c.x, c.y)).map((c) => ({ x: c.x, y: c.y })),
+      camera: { x: cam.x, y: cam.y, w: cam.w, h: cam.h },
+      actives: this.actives.slice(),
+      cooldowns: this.actives.map((id) => this.ab[id].cd),
+      selected: this.selected,
+      arena: this.arena ? { triggered: this.arena.triggered, x0: this.arena.gateX * TS, bossActive: this.bossActive } : null,
+      lanterns: this.lanterns,
+      food: { ...this.food },
+      quick: this.quick.slice(),
+      hazards: this.hazardView ? this.hazardView() : null,
+      run: { ...this.run, items: this.run.items.length },
+    };
+  }
+}
+
+export { wrapAngle };

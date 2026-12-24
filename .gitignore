@@ -147,3 +147,11 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# Fruit Slicer
+dist-single/
+recordings/
+reports/
+test-results/
+playwright-report/
+.wrangler/

@@ -1,0 +1,130 @@
+// Stat aggregation for the 10 equipment slots: katana parts + armour, weight
+// class and set bonuses. Pure (runs in Node for sims and tests).
+import { ITEMS, SLOTS } from '../../data/items.js';
+import { SETS } from '../../data/sets.js';
+import { ABILITIES } from '../../data/abilities.js';
+
+const RES_KEYS = ['fire', 'frost', 'shock', 'blight', 'pierce'];
+export const WEIGHT_CLASSES = { light: { max: 6 }, medium: { max: 9 }, heavy: { max: 99 } };
+
+export function weightClass(weight) {
+  return weight <= 6 ? 'light' : weight <= 9 ? 'medium' : 'heavy';
+}
+
+function addStats(s, stats) {
+  for (const k in stats) {
+    const v = stats[k];
+    if (k === 'res') {
+      for (const r in v) s.res[r] = (s.res[r] || 0) + v[r];
+    } else if (k === 'el') {
+      s.el = v;
+    } else if (k === 'iceGrip') {
+      s.iceGrip = s.iceGrip || !!v;
+    } else {
+      s[k] = (s[k] || 0) + v;
+    }
+  }
+}
+
+// equipped: { slot: itemDef | itemId }
+// keys: key-ability ids the player has earned (they work from the bag once
+// owned, so a gate part never has to be swapped in).
+export function computeStats(equipped, { keys = [] } = {}) {
+  const s = {
+    dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
+    crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
+    dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0,
+    actives: [], passives: [], sets: {}, setBonuses: [],
+  };
+  for (const r of RES_KEYS) s.res[r] = 0;
+  for (const slot of SLOTS) {
+    let def = equipped[slot];
+    if (typeof def === 'string') def = ITEMS[def];
+    if (!def) continue;
+    addStats(s, def.stats || {});
+    if (def.weight) s.weight += def.weight;
+    if (def.set) s.sets[def.set] = (s.sets[def.set] || 0) + 1;
+    if (def.ability && ABILITIES[def.ability]) {
+      const a = ABILITIES[def.ability];
+      (a.type === 'active' ? s.actives : s.passives).push(def.ability);
+    }
+  }
+  for (const k of keys) {
+    const a = ABILITIES[k];
+    if (!a) continue;
+    const list = a.type === 'active' ? s.actives : s.passives;
+    if (!list.includes(k)) list.push(k);
+  }
+  for (const id in s.sets) {
+    const set = SETS[id];
+    if (!set) continue;
+    for (const b of set.bonuses) {
+      if (s.sets[id] >= b.n) {
+        addStats(s, b.stats);
+        s.setBonuses.push({ set: id, n: b.n, desc: b.desc });
+      }
+    }
+  }
+  s.weightClass = weightClass(s.weight);
+  let jumpMult = 1 + s.jump;
+  if (s.weightClass === 'light') s.move += 0.05;
+  if (s.weightClass === 'heavy') {
+    s.move -= 0.12;
+    jumpMult *= 0.92;
+    s.kbRes += 0.5;
+  }
+  if (s.passives.includes('ironShod')) s.kbRes = 1;
+  // derived values used by the simulation
+  s.damage = Math.max(1, s.dmg) * (1 + s.dmgPct);
+  s.reachPx = 14 + Math.max(10, s.reach);
+  s.aspdMult = clamp(1 + s.aspd, 0.6, 1.6);
+  s.parryFrames = Math.round(clamp(15 + s.parry, 8, 26));
+  s.dr = Math.min(0.6, s.armor / (s.armor + 100));
+  s.moveMult = clamp(1 + s.move, 0.7, 1.35);
+  s.jumpHeightMult = clamp(jumpMult, 0.8, 1.15);
+  s.cdrTotal = Math.min(0.4, s.cdr);
+  s.critChance = Math.min(0.5, s.crit);
+  s.kbMult = clamp(1 + s.kb, 0.5, 2);
+  s.kbResist = clamp(s.kbRes, 0, 1);
+  s.contactDR = Math.min(0.5, s.contact);
+  s.dashMult = 1 + s.dash;
+  for (const r of RES_KEYS) s.res[r] = Math.min(0.75, s.res[r]);
+  s.noFlinch = s.weightClass === 'heavy';
+  return s;
+}
+
+// Damage a player takes from a raw hit (spec: R = A/(A+100), capped at 60%).
+export function damageTaken(raw, stats, { el = null, pierce = false, contact = false, diff = 1 } = {}) {
+  let d = raw * (1 - stats.dr) * diff;
+  if (el) d *= 1 - (stats.res[el] || 0);
+  if (pierce) d *= 1 - (stats.res.pierce || 0);
+  if (contact) d *= 1 - stats.contactDR;
+  return Math.max(1, Math.round(d));
+}
+
+function clamp(v, a, b) {
+  return v < a ? a : v > b ? b : v;
+}
+
+// Human-readable stat lines for the UI.
+export function statLines(s) {
+  const pct = (v) => Math.round(v * 100) + '%';
+  const lines = [
+    ['Damage', s.damage.toFixed(0)],
+    ['Reach', Math.round(s.reachPx) + 'px'],
+    ['Attack speed', pct(s.aspdMult)],
+    ['Element', s.el ? s.el[0].toUpperCase() + s.el.slice(1) : '-'],
+    ['Crit chance', pct(s.critChance)],
+    ['Parry window', Math.round((s.parryFrames * 1000) / 60) + 'ms'],
+    ['Armour', s.armor + ' (-' + pct(s.dr) + ' dmg)'],
+    ['Move speed', pct(s.moveMult)],
+    ['Jump height', pct(s.jumpHeightMult)],
+    ['Cooldowns', '-' + pct(s.cdrTotal)],
+    ['Quick-draw', '+' + pct(s.draw)],
+    ['Luck', '+' + pct(s.luck)],
+    ['Weight', s.weight + ' (' + s.weightClass + ')'],
+  ];
+  const res = Object.entries(s.res).filter(([, v]) => v > 0).map(([k, v]) => k + ' ' + pct(v));
+  if (res.length) lines.push(['Resist', res.join(', ')]);
+  return lines;
+}

@@ -1,0 +1,283 @@
+// Procedural pixel fruit: idle/blink frames, a white hit-flash frame, shields
+// and per-fruit cross-section ("flesh") colours used when sliced.
+import { PixelBuf, makeCanvas, ctx2d, shade } from './canvas.js';
+import { FRUITS } from '../data/fruits.js';
+
+const OUT = '#1a0f14';
+const cache = new Map();
+
+function face(pb, cx, cy, r, { angry = true, blink = false, dizzy = false } = {}) {
+  const ex = Math.max(2, Math.round(r * 0.38));
+  const ey = Math.round(cy - r * 0.05);
+  for (const s of [-1, 1]) {
+    const x = Math.round(cx + s * ex - (s > 0 ? 1 : 0));
+    if (dizzy) {
+      pb.set(x - 1, ey - 1, '#fff'); pb.set(x + 1, ey + 1, '#fff'); pb.set(x + 1, ey - 1, '#fff'); pb.set(x - 1, ey + 1, '#fff');
+      continue;
+    }
+    if (blink) {
+      pb.rect(x - 1, ey, 3, 1, OUT);
+    } else {
+      pb.rect(x - 1, ey - 1, 2, 2, '#fff');
+      pb.set(x - (s > 0 ? 1 : 0), ey, OUT);
+    }
+    if (angry) {
+      pb.set(x - s * 1, ey - 3, OUT);
+      pb.set(x, ey - 2, OUT);
+      pb.set(x + s * 1, ey - 2, OUT);
+    }
+  }
+  // mouth
+  const my = Math.round(cy + r * 0.38);
+  pb.rect(Math.round(cx) - 1, my, 3, 1, OUT);
+}
+
+function body(pb, cx, cy, rx, ry, c, pattern) {
+  pb.ellipse(cx, cy, rx, ry, (x, y, dx, dy, d) => {
+    let col = c.body;
+    const l = -dx * 0.6 - dy * 0.8;
+    if (l > 0.55 && d < 0.6) col = c.light;
+    else if (dx * 0.6 + dy * 0.8 > 0.55) col = c.dark;
+    if (pattern) col = pattern(x, y, dx, dy, d, col) || col;
+    return col;
+  });
+}
+
+const R = Math.round;
+
+// Accessories that mark Captains and act bosses.
+function accessory(pb, acc, cx, cy, r) {
+  const top = R(cy - r);
+  if (acc === 'headband') {
+    pb.rect(R(cx - r + 2), R(cy - r * 0.5), R(r * 2 - 4), 2, '#efe9df');
+    pb.rect(R(cx + r - 4), R(cy - r * 0.5) + 1, 4, 3, '#c0283a');
+    pb.rect(R(cx + r - 1), R(cy - r * 0.5) + 3, 3, 2, '#c0283a');
+  } else if (acc === 'kabuto') {
+    pb.ellipse(cx, top + 3, r * 0.85, 4, (x, y, dx, dy) => (dy < -0.2 ? '#4a4f5a' : '#2a2e36'));
+    pb.rect(R(cx - r * 0.95), top + 4, R(r * 1.9), 2, '#2a2e36');
+    // gold crest (kuwagata)
+    pb.line(cx - 1, top + 1, cx - 5, top - 4, '#f2c230');
+    pb.line(cx + 1, top + 1, cx + 5, top - 4, '#f2c230');
+  } else if (acc === 'crown') {
+    pb.rect(R(cx - 5), top - 2, 11, 3, '#f2c230');
+    for (let i = -1; i <= 1; i++) pb.rect(R(cx + i * 4) - 1, top - 5, 2, 3, '#f2c230');
+    pb.set(R(cx), top - 1, '#d8343f');
+  } else if (acc === 'shogun') {
+    // great helmet with a crescent crest and lamellar shoulder plates
+    pb.ellipse(cx, top + 5, r * 0.8, 6, (x, y, dx, dy) => (dy < -0.3 ? '#5a2a2a' : '#3a1a1e'));
+    pb.rect(R(cx - r * 0.95), top + 7, R(r * 1.9), 3, '#2a1418');
+    for (let k = -6; k <= 6; k++) pb.set(R(cx + k), top - 3 + R(Math.abs(k) * Math.abs(k) / 12) - 2, '#f2c230');
+    pb.rect(R(cx - 1), top - 1, 3, 4, '#f2c230');
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < 3; k++) pb.rect(R(cx + sd * (r - 3)) - 3, R(cy + 2 + k * 4), 7, 3, k % 2 ? '#7a2a2a' : '#5a1a1e');
+    }
+  } else if (acc === 'daimyo') {
+    pb.rect(R(cx - r * 0.7), top - 2, R(r * 1.4), 4, '#1e2a3a');
+    pb.rect(R(cx - 2), top - 7, 5, 6, '#1e2a3a');
+    pb.rect(R(cx - r * 0.7), top + 1, R(r * 1.4), 1, '#c9a030');
+  } else if (acc === 'wyrm') {
+    for (const sd of [-1, 1]) {
+      pb.line(cx + sd * r * 0.4, top + 2, cx + sd * r * 0.8, top - 6, '#f2e0a0');
+      pb.line(cx + sd * r * 0.8, top - 6, cx + sd * r * 0.7, top - 9, '#f2e0a0');
+    }
+  }
+}
+
+function leafTop(pb, cx, top, leaf) {
+  pb.rect(R(cx) - 1, top - 2, 2, 3, '#5a3a1a');
+  pb.rect(R(cx) + 1, top - 2, 3, 2, leaf);
+  pb.set(R(cx) + 4, top - 1, leaf);
+}
+
+function drawShape(pb, shape, def, cx, cy, r, c, o) {
+  switch (shape) {
+    case 'apple':
+      body(pb, cx, cy + 0.5, r, r - 0.5, c);
+      leafTop(pb, cx, R(cy - r), c.leaf);
+      return { fy: cy + 1 };
+    case 'cherry': {
+      body(pb, cx, cy + 1, r, r, c);
+      pb.line(cx, cy - r + 1, cx + r * 0.6, cy - r - 4, '#3f6a1a');
+      pb.rect(R(cx + r * 0.6), R(cy - r - 5), 3, 2, c.leaf);
+      return { fy: cy + 1.5, small: r < 8 };
+    }
+    case 'grape':
+    case 'grapeMini': {
+      if (shape === 'grapeMini') {
+        body(pb, cx, cy, r, r, c);
+        return { fy: cy, tiny: true };
+      }
+      const k = r / 8;
+      const berries = [[0, -0.55], [-0.5, -0.15], [0.5, -0.15], [0, 0.25], [-0.45, 0.6], [0.45, 0.6], [0, 0.85]];
+      for (const [bx, by] of berries) body(pb, cx + bx * r, cy + by * r - 1, 3.4 * k, 3.4 * k, c);
+      pb.rect(R(cx) - 1, R(cy - r) - 3, 2, 3, '#5a4a1a');
+      pb.rect(R(cx) + 1, R(cy - r) - 3, 4, 2, c.leaf);
+      return { fy: cy + 1 };
+    }
+    case 'banana': {
+      // a curved crescent standing upright
+      pb.ellipse(cx, cy, r * 0.75, r, (x, y, dx, dy, d) => {
+        const bend = (dx + 0.55) * (dx + 0.55) + dy * dy * 0.75;
+        if (bend < 0.42) return null;
+        let col = c.body;
+        if (dx < -0.1) col = c.light;
+        else if (dx > 0.55) col = c.dark;
+        return col;
+      });
+      pb.rect(R(cx + r * 0.1), R(cy - r) - 2, 2, 3, '#5a4a2a');
+      pb.rect(R(cx + r * 0.1), R(cy + r) - 1, 2, 2, '#3a2a1a');
+      return { fy: cy, fx: cx + r * 0.25, small: true };
+    }
+    case 'coconut':
+      body(pb, cx, cy, r, r, c, (x, y, dx, dy, d, col) => ((x * 7 + y * 3) % 5 === 0 ? shade(col, -0.25) : null));
+      for (let i = -1; i <= 1; i++) pb.set(R(cx + i * 2), R(cy - r + 3), '#2a1a0e');
+      return { fy: cy + 1 };
+    case 'pineapple': {
+      body(pb, cx, cy + 1, r - 1, r, c, (x, y, dx, dy, d, col) => (((x + y) % 4 === 0 || (x - y + 64) % 4 === 0) ? shade(col, -0.3) : null));
+      const top = R(cy + 1 - r);
+      for (let i = -3; i <= 3; i++) {
+        const h = 4 - Math.abs(i) + (i % 2 === 0 ? 1 : 0);
+        pb.rect(R(cx) + i, top - h, 1, h, i % 2 ? shade(c.leaf, 0.2) : c.leaf);
+      }
+      for (const sd of [-1, 1]) for (let k = -1; k <= 1; k++) pb.set(R(cx + sd * r), R(cy + 1 + k * 4), '#fff3c0');
+      return { fy: cy + 2 };
+    }
+    case 'watermelon':
+      body(pb, cx, cy + 1, r, r - (r > 16 ? 2 : 1), c, (x, y, dx) => (Math.abs(Math.sin(dx * 5.5)) < 0.33 ? shade(c.body, -0.35) : null));
+      if (r > 16 && !def.acc) pb.line(cx - r * 0.5, cy + 2, cx - r * 0.2, cy + r * 0.55, '#f0d8c0');
+      return { fy: cy + 2, fr: r > 16 ? r * 0.8 : r };
+    case 'kiwi':
+      body(pb, cx, cy + 1, r, r - 1, c, (x, y) => ((x * 5 + y * 11) % 7 === 0 ? c.dark : null));
+      return { fy: cy + 1 };
+    case 'blueberry': {
+      // a bat: berry body with leathery wings
+      for (const sd of [-1, 1]) {
+        const wx = cx + sd * (r + 2);
+        pb.ellipse(wx, cy - 1, r * 0.9, r * 0.45, (x, y, dx, dy) => (dy > 0.3 && Math.abs(Math.sin(dx * 6)) > 0.7 ? null : '#2a2a4a'));
+      }
+      body(pb, cx, cy, r, r, c);
+      pb.rect(R(cx) - 2, R(cy - r), 5, 1, c.leaf);
+      return { fy: cy, small: true };
+    }
+    case 'lemon':
+      body(pb, cx, cy + 1, r, r * 0.85, c, (x, y, dx, dy, d, col) => ((x + y * 2) % 6 === 0 ? shade(col, 0.15) : null));
+      pb.rect(R(cx - r) - 1, R(cy) + 1, 2, 2, c.dark);
+      pb.rect(R(cx + r) - 1, R(cy) + 1, 2, 2, c.dark);
+      return { fy: cy + 1 };
+    case 'durian': {
+      body(pb, cx, cy + 1, r, r, c);
+      const n = Math.max(10, R(r * 1.6));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        const x0 = cx + Math.cos(a) * (r - 1), y0 = cy + 1 + Math.sin(a) * (r - 1);
+        pb.line(x0, y0, cx + Math.cos(a) * (r + 3), cy + 1 + Math.sin(a) * (r + 3), c.light);
+      }
+      return { fy: cy + 2 };
+    }
+    case 'chili': {
+      // a tall thin pepper in a ninja mask
+      pb.ellipse(cx, cy + 1, r * 0.6, r, (x, y, dx, dy) => (dx < -0.3 ? c.light : dx > 0.4 ? c.dark : c.body));
+      pb.rect(R(cx) - 1, R(cy - r) - 2, 3, 3, c.leaf);
+      pb.rect(R(cx - r * 0.6), R(cy - r * 0.2), R(r * 1.2) + 1, 3, '#1a1a22');
+      pb.rect(R(cx + r * 0.5), R(cy - r * 0.2), 4, 1, '#1a1a22');
+      return { fy: cy - r * 0.08, ninja: true, fr: r * 0.7 };
+    }
+    case 'dragonfruit': {
+      body(pb, cx, cy + 1, r, r - 1, c);
+      for (let k = 0; k < 6; k++) {
+        const a = -Math.PI / 2 + (k - 2.5) * 0.55;
+        const x0 = cx + Math.cos(a) * r * 0.85, y0 = cy + 1 + Math.sin(a) * r * 0.85;
+        pb.line(x0, y0, x0 + Math.cos(a) * 3, y0 + Math.sin(a) * 4, c.leaf);
+      }
+      if (def.flying) {
+        for (const sd of [-1, 1]) pb.ellipse(cx + sd * (r + 3), cy - 2, r * 0.7, r * 0.35, () => c.leaf);
+      }
+      return { fy: cy + 1 };
+    }
+    case 'pomegranate': {
+      body(pb, cx, cy + 1, r, r, c);
+      for (let i = -2; i <= 2; i++) pb.rect(R(cx) + i, R(cy - r) - 2 + (Math.abs(i) === 2 ? 0 : -1), 1, 3, c.dark);
+      return { fy: cy + 2 };
+    }
+    default:
+      body(pb, cx, cy, r, r, c);
+      return { fy: cy };
+  }
+}
+
+function draw(type, frame) {
+  const def = FRUITS[type];
+  const c = def.colors;
+  const r = def.r;
+  const shape = def.shape || type;
+  const big = r >= 14;
+  const pad = big ? 12 : shape === 'blueberry' ? r + 6 : shape === 'durian' ? 8 : 6;
+  const S = Math.ceil(r * 2 + pad * 2);
+  const pb = new PixelBuf(S, S);
+  const cx = S / 2, cy = S / 2 + (big ? 4 : 0);
+  const blink = frame === 'blink';
+  const dizzy = frame === 'dizzy';
+  const o = drawShape(pb, shape, def, cx, cy, r, c);
+  if (!o.tiny) face(pb, o.fx ?? cx, o.fy, o.fr ?? (o.small ? r * 0.9 : r), { blink, dizzy });
+  else {
+    pb.set(R(cx) - 1, R(cy) - 1, '#fff');
+    pb.set(R(cx) + 1, R(cy) - 1, '#fff');
+  }
+  if (big && shape === 'watermelon') pb.rect(R(cx) - 3, R(cy + r * 0.45), 7, 2, OUT);
+  if (def.acc) accessory(pb, def.acc, cx, cy, r);
+  pb.outline(OUT);
+  const canvas = pb.toCanvas();
+  if (frame === 'flash') {
+    const g = ctx2d(canvas);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, S, S);
+  }
+  return { canvas, w: S, h: S, ox: S / 2, oy: cy + r };
+}
+
+// Returns { canvas, w, h, ox, oy } where (ox, oy) is the feet anchor.
+export function fruitSprite(type, frame = 'idle') {
+  const key = type + ':' + frame;
+  let s = cache.get(key);
+  if (!s) {
+    s = draw(type, frame);
+    cache.set(key, s);
+  }
+  return s;
+}
+
+export function shieldSprite() {
+  let s = cache.get('shield');
+  if (s) return s;
+  const pb = new PixelBuf(8, 16);
+  pb.ellipse(4, 8, 3.5, 7.5, (x, y, dx) => (dx < -0.3 ? '#c9a26b' : dx > 0.4 ? '#5a3a1a' : '#8a6038'));
+  pb.rect(3, 2, 2, 12, '#3a2414');
+  pb.set(4, 8, '#e0c080');
+  pb.outline(OUT);
+  s = pb.toCanvas();
+  cache.set('shield', s);
+  return s;
+}
+
+export function fleshColor(type) {
+  return FRUITS[type].colors.flesh;
+}
+export function juiceColor(type) {
+  return FRUITS[type].colors.flesh;
+}
+
+// Pre-bake every fruit (called during load / per act).
+export function bakeFruits(types = Object.keys(FRUITS).filter((k) => (FRUITS[k].act || 1) <= 1 || k === 'pineapple')) {
+  for (const t of types) for (const f of ['idle', 'blink', 'flash', 'dizzy']) fruitSprite(t, f);
+  shieldSprite();
+}
+
+export function spriteIcon(type, size = 32) {
+  const s = fruitSprite(type);
+  const c = makeCanvas(size, size);
+  const g = ctx2d(c);
+  const k = Math.max(1, Math.floor(size / s.w));
+  g.drawImage(s.canvas, (size - s.w * k) / 2, (size - s.h * k) / 2, s.w * k, s.h * k);
+  return c;
+}

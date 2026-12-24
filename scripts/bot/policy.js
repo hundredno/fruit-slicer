@@ -1,0 +1,434 @@
+// Human-like bot policy. It only uses what a player can see: on-screen fruit
+// and projectiles (world.observe()) plus the visible terrain. Threat responses
+// wait a human reaction time (180-300 ms), aim has a few degrees of error and
+// a small share of parries and jumps are fumbled on purpose.
+// Output: { moveX, moveY, jump, jumpHeld, slash: {x,y}|null, parry, special }.
+
+const TS = 16;
+const T = {
+  EMPTY: 0, GROUND: 1, STONE: 2, BARK: 3, ONEWAY: 4, VINE: 5, CRUMBLE: 6, SPRING: 7, GATE: 8, CRACKED: 9, LAVA: 10, ICE: 11, WATER: 12,
+  DRYGRASS: 13, BAMBOOWALL: 14, CONVL: 15, CONVR: 16, CHASM: 17, GEYSER: 18, SINK: 19, COLLAPSE: 20, BLIGHT: 21,
+};
+const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE]);
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Minimal terrain view over a tile array {w, h, tiles}.
+export class TerrainView {
+  constructor(data) { this.set(data); }
+  set({ w, h, tiles }) { this.w = w; this.h = h; this.tiles = tiles; this.movers = []; }
+  tile(tx, ty) {
+    if (tx < 0 || tx >= this.w) return T.STONE;
+    if (ty < 0 || ty >= this.h) return T.EMPTY;
+    return this.tiles[ty * this.w + tx];
+  }
+  at(px, py) { return this.tile(Math.floor(px / TS), Math.floor(py / TS)); }
+  solid(px, py) { return SOLID.has(this.at(px, py)); }
+  standable(px, py) {
+    const t = this.at(px, py);
+    if (SOLID.has(t) || t === T.ONEWAY) return true;
+    for (const m of this.movers) if (px >= m.x && px <= m.x + m.w && py >= m.y - 2 && py <= m.y + 8) return true;
+    return false;
+  }
+  // the moving ledge under (px, py), if any
+  moverAt(px, py) {
+    for (const m of this.movers) if (px >= m.x - 2 && px <= m.x + m.w + 2 && Math.abs(py - m.y) < 4) return m;
+    return null;
+  }
+}
+
+const DANGER_STATES = new Set([
+  'windup', 'charge-windup', 'telegraph', 'spray-windup', 'slam-crouch', 'bash', 'charge', 'slam-air',
+  'hop-crouch', 'hop-air', 'dash-windup', 'dash', 'roll', 'swoop-windup', 'swoop', 'firedash-windup', 'firedash', 'burst-windup', 'breath-windup',
+]);
+const HEALS = ['ramen', 'sushi_salmon', 'sushi_tuna', 'tamago', 'maki', 'unagi', 'dragon_roll'];
+
+export class BotPolicy {
+  // lead: input latency in frames to anticipate (browser runs act at ~20 Hz).
+  constructor({ seed = 1, reaction = [11, 18], aimErrDeg = 8, mistake = 0.07, lead = 0 } = {}) {
+    this.lead = lead;
+    this.rand = mulberry(seed);
+    this.reaction = reaction;
+    this.aimErr = (aimErrDeg * Math.PI) / 180;
+    this.mistake = mistake;
+    this.reset();
+  }
+
+  reset() {
+    this.seen = new Map(); // threat key -> frame first seen
+    this.seq = new Map(); // fruit id -> attack sequence counter
+    this.react = new Map(); // threat key -> reaction delay
+    this.fumbled = new Set();
+    this.lastSlash = -99;
+    this.slashGap = 10;
+    this.lastParry = -99;
+    this.jumpUntil = -1;
+    this.jumpPrev = false;
+    this.lastJump = -99;
+    this.bestX = -1;
+    this.bestXFrame = 0;
+    this.unstickUntil = -1;
+    this.unstickDir = 1;
+    this.slideUntil = -1;
+    this.retreat = null;
+    this.downPrev = false;
+    this.dashPlan = null;
+    this.steer = null;
+    this.frame = 0;
+  }
+
+  r(a, b) { return a + this.rand() * (b - a); }
+
+  reacted(key, frame) {
+    if (!this.seen.has(key)) {
+      this.seen.set(key, frame);
+      this.react.set(key, Math.round(this.r(this.reaction[0], this.reaction[1])));
+      if (this.rand() < this.mistake) this.fumbled.add(key);
+    }
+    if (this.fumbled.has(key)) return false;
+    return frame - this.seen.get(key) >= this.react.get(key);
+  }
+
+  decide(obs, terrain) {
+    const frame = obs.frame;
+    this.frame = frame;
+    const p = obs.player;
+    const out = { moveX: 0, moveY: 0, jump: false, jumpHeld: false, slash: null, parry: false, special: false };
+    if (p.state === 'dead' || obs.state !== 'play' && obs.state !== 'clearing') return out;
+    let dir = 1;
+    const reach = (obs.reach || 38);
+    const sx = p.x, sy = p.y - (p.state === 'slide' ? 7 : 14);
+
+    // ---------- progress / stuck tracking ----------
+    if (p.x > this.bestX + 4) { this.bestX = p.x; this.bestXFrame = frame; }
+    if (frame - this.bestXFrame > 150 && frame > this.unstickUntil && obs.state === 'play') {
+      this.unstickUntil = frame + 50;
+      this.unstickDir = this.rand() < 0.5 ? -1 : 1;
+      this.bestXFrame = frame;
+    }
+
+    // ---------- clean-up phase: collect loot ----------
+    if (obs.state === 'clearing') {
+      const loot = obs.pickups.slice().sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
+      if (loot) {
+        out.moveX = Math.abs(loot.x - p.x) > 4 ? Math.sign(loot.x - p.x) : 0;
+        if (loot.y < p.y - 30 && p.grounded) out.jump = true;
+      }
+      return this.finish(out, p);
+    }
+
+    let wantMove = dir;
+    let threatened = false;
+
+    // ---------- eat when low (quick slots 1-4) ----------
+    if (p.hp < p.maxHp * 0.35 && obs.quick && frame - (this.lastEat || -999) > 240) {
+      const order = obs.arena && obs.arena.bossActive ? HEALS : HEALS.slice(1).concat('ramen');
+      for (const id of order) {
+        const slot = obs.quick.indexOf(id);
+        if (slot >= 0 && obs.food[id] > 0) {
+          out.item = slot + 1;
+          this.lastEat = frame;
+          break;
+        }
+      }
+    }
+
+    // ---------- projectiles ----------
+    for (const pr of obs.projectiles) {
+      if (pr.owner !== 'fruit') continue;
+      const dx = pr.x - p.x, dy = pr.y - (p.y - 11);
+      const dist = Math.hypot(dx, dy);
+      const closing = dx * pr.vx + dy * pr.vy < 0;
+      if (!closing || dist > 70) continue;
+      const key = 'pr' + Math.round(pr.x / 64) + ':' + pr.type;
+      if (!this.reacted(key, frame)) continue;
+      const eta = dist / Math.max(0.5, Math.hypot(pr.vx, pr.vy));
+      if (pr.type === 'shockwave') {
+        if (eta < 14 && p.grounded) this.press(out, 14);
+        threatened = true;
+      } else if (eta < 9 && p.parryReady && frame - this.lastParry > 20) {
+        out.parry = true;
+        this.lastParry = frame;
+        threatened = true;
+      } else if (eta < 16 && p.slashReady) {
+        out.slash = this.aim(sx, sy, pr.x, pr.y);
+      }
+    }
+
+    // ---------- fruit ----------
+    const fruits = obs.fruits.filter((f) => f.state !== 'dead');
+    let target = null, td = 1e9;
+    for (const f of fruits) {
+      const cx = f.x, cy = f.y - f.r;
+      const d = Math.hypot(cx - sx, cy - sy) - f.r;
+      if (Math.abs(cy - sy) > 90) continue;
+      if (cx < p.x - 60 && !f.boss) continue;
+      if (d < td) { td = d; target = f; }
+    }
+    if (target) {
+      const f = target;
+      const cx = f.x, cy = f.y - f.r;
+      const fdir = Math.sign(cx - p.x) || 1;
+      const danger = DANGER_STATES.has(f.state) || f.attacking;
+      // One reaction per attack sequence (windup -> strike), like a human
+      // who reads the telegraph and then times the parry.
+      const seqs = this.seq;
+      const st0 = seqs.get(f.id) || { n: 0, danger: false };
+      if (danger && !st0.danger) st0.n++;
+      st0.danger = danger;
+      seqs.set(f.id, st0);
+      const key = 'f' + f.id + ':' + st0.n;
+      const canReact = danger ? this.reacted(key, frame) : true;
+      const stunned = f.stun > 0 || f.state === 'stagger' || f.state === 'dizzy' || f.state === 'recover' || f.state === 'reload';
+      const inReach = td <= reach - 2;
+      const shieldFront = f.shield && Math.sign(p.x - f.x) === f.facing && !stunned;
+
+      if (danger && canReact) {
+        threatened = true;
+        const speed = Math.abs(f.vx);
+        if (f.attacking && td < 18 + speed * 7 && p.parryReady && frame - this.lastParry > 20) {
+          out.parry = true;
+          this.lastParry = frame;
+        }
+        if (!f.attacking && td < 34 && !f.boss) wantMove = -fdir * 0.0; // hold position, wait for the hit
+        if (f.boss && (f.state === 'charge-windup' || f.state === 'slam-crouch') && td < 60) wantMove = 0;
+        if (f.boss && f.state === 'slam-air' && Math.abs(cx - p.x) < 50) wantMove = -fdir;
+      }
+
+      if (!threatened || stunned) {
+        if (inReach) {
+          wantMove = shieldFront ? 0 : 0;
+          const gap = this.slashGap;
+          if (p.slashReady && frame - this.lastSlash >= gap && !(shieldFront && f.state === 'walk' && this.rand() < 0.7)) {
+            out.slash = this.aim(sx, sy, cx, cy);
+            this.lastSlash = frame;
+            this.slashGap = Math.round(this.r(8, 15));
+          }
+        } else if (td < 140) {
+          wantMove = shieldFront && td < 40 ? 0 : fdir;
+        }
+      }
+      if (fdir < 0 && Math.abs(cx - p.x) < 60) dir = -1;
+    }
+
+    // ---------- chests: a short detour to open one that's in view ----------
+    if (!threatened && !target && obs.chests && obs.chests.length) {
+      const c = obs.chests.find((c) => Math.abs(c.x - p.x) < 120 && Math.abs(c.y - p.y) < 20);
+      if (c) {
+        if (Math.abs(c.x - p.x) > 14) wantMove = Math.sign(c.x - p.x);
+        else {
+          wantMove = 0;
+          out.interact = true;
+        }
+      }
+    }
+
+    if (this.retreat) {
+      if (frame > this.retreat.until || Math.abs(p.x - this.retreat.x) < 6) this.retreat = null;
+      else if (!threatened) wantMove = Math.sign(this.retreat.x - p.x);
+    }
+    if (frame < this.unstickUntil) wantMove = this.unstickDir;
+    out.moveX = wantMove;
+    const moveDir = Math.sign(wantMove) || dir;
+
+    // ---------- terrain (only when we intend to move) ----------
+    if (terrain) terrain.movers = (obs.hazards && obs.hazards.movers) || [];
+    this.obs = obs;
+    if (wantMove !== 0 && terrain) this.terrain(out, p, terrain, moveDir, frame);
+    if (this.dashPlan) this.dashStep(out, p, frame);
+    else if (this.steer) this.steerStep(out, p, frame, terrain);
+    if (frame < this.unstickUntil && p.grounded && (this.unstickUntil - frame) % 25 < 3) this.press(out, 18);
+    return this.finish(out, p);
+  }
+
+  terrain(out, p, tv, dir, frame) {
+    const front = p.x + dir * (p.w / 2 + 1);
+    const feet = p.y;
+    // vine: climb when touching one and the way ahead is a wall
+    const onVine = tv.at(p.x, p.y - 11) === T.VINE || tv.at(p.x, p.y - 4) === T.VINE;
+    const vineAhead = tv.at(front + dir * 6, p.y - 8) === T.VINE;
+    const wallAhead = tv.solid(front + dir * 5, feet - 4) || tv.solid(front + dir * 5, feet - 18);
+    if (p.state === 'climb') {
+      out.moveY = -1;
+      out.moveX = dir;
+      return;
+    }
+    if (onVine && (tv.solid(front + dir * 6, feet - 8) || vineAhead)) {
+      out.moveY = -1;
+      return;
+    }
+    if (vineAhead && p.grounded) return; // walk into the vine
+    if (p.grounded) {
+      // tunnel: solid at head height but open at the feet -> slide
+      const hx = front + dir * 10;
+      const lowCeil = tv.solid(hx, feet - 20) && !tv.solid(hx, feet - 6) && !tv.solid(hx, feet - 12);
+      if (lowCeil && Math.abs(p.vx) > 0.9 && p.state !== 'slide' && frame >= this.slideUntil) {
+        out.moveY = this.downPrev ? 0 : 1;
+        this.slideUntil = frame + 8;
+        return;
+      }
+      if (wallAhead && p.state !== 'slide') {
+        if (tv.at(front + dir * 5, feet - 10) === T.BARK || tv.at(front + dir * 5, feet - 20) === T.BARK) {
+          this.press(out, 18);
+          return;
+        }
+        // climbable step? count wall height in tiles
+        const tx = Math.floor((front + dir * 5) / TS);
+        let ty = Math.floor((feet - 1) / TS), hgt = 0;
+        while (hgt < 6 && tv.solid(tx * TS + 8, ty * TS + 8)) { hgt++; ty--; }
+        if (hgt <= 3) this.press(out, 18);
+        else if (!this.retreat) {
+          // too tall: is there a springboard behind us?
+          const row = Math.floor((feet + 2) / TS);
+          for (let k = 1; k <= 10; k++) {
+            const bx = Math.floor(p.x / TS) - dir * k;
+            if (tv.tile(bx, row) === T.SPRING || tv.tile(bx, row - 1) === T.SPRING) {
+              this.retreat = { x: (bx - dir * 3) * TS + 8, until: frame + 180 };
+              break;
+            }
+          }
+        }
+        return;
+      }
+      // riding a moving ledge: stay near its middle until a landing is in range
+      const ride = tv.moverAt(p.x, feet);
+      if (ride && ride.kind === 'mover') {
+        let land = false;
+        for (let d = 24; d <= 64; d += 8) {
+          const lx = p.x + dir * d;
+          if (lx >= ride.x && lx <= ride.x + ride.w) continue;
+          for (let up = -32; up <= 8; up += 8) if (tv.standable(lx, feet + up + 2) && !tv.standable(lx, feet + up - 6)) land = true;
+        }
+        if (!land) {
+          const mid = ride.x + ride.w / 2;
+          out.moveX = Math.abs(mid - p.x) > 4 ? Math.sign(mid - p.x) : 0;
+          this.bestXFrame = frame;
+          return;
+        }
+      }
+      // gap ahead? look for footing below the next few pixels
+      const probe = front + dir * (4 + Math.abs(p.vx) * this.lead);
+      if (!tv.standable(probe, feet + 2)) {
+        let drop = 0;
+        for (let k = 1; k <= 7; k++) if (tv.standable(probe, feet + k * TS - 2)) { drop = k; break; }
+        // is there a landing across within jump range?
+        let across = false, landD = 99;
+        for (let d = 16; d <= 80; d += 8) {
+          for (let up = -40; up <= 24; up += 8) {
+            if (tv.standable(p.x + dir * d, feet + up + 2) && !tv.standable(p.x + dir * d, feet + up - 6)) { across = true; landD = d; break; }
+          }
+          if (across) break;
+        }
+        const onLedge = !!tv.moverAt(p.x, feet);
+        const spring = tv.at(probe, feet + TS - 2) === T.SPRING || tv.at(probe + dir * 12, feet + TS - 2) === T.SPRING;
+        // a moving ledge in the gap: wait at the edge until it comes close
+        if (!across && drop === 0) {
+          const mv = tv.movers.find((m) => m.kind === 'mover' && Math.abs(m.y - feet) < 40 && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
+          if (mv) {
+            const near = dir > 0 ? mv.x - front : front - (mv.x + mv.w);
+            if (near < 10 && near > -mv.w + 12) this.press(out, 18);
+            else out.moveX = 0;
+            this.bestXFrame = frame; // waiting, not stuck
+            return;
+          }
+          // too wide to jump: run-up, jump and Dash-Slice at the top of the arc
+          const o = this.obs;
+          const di = o.actives ? o.actives.indexOf('dashSlice') : -1;
+          if (di >= 0) {
+            let far = false;
+            for (let d = 80; d <= 168; d += 8) if (tv.standable(p.x + dir * d, feet + 2) && !tv.standable(p.x + dir * d, feet - 6)) { far = true; break; }
+            if (far) {
+              if (Math.abs(p.vx) < 1.6 && !this.retreat) {
+                this.retreat = { x: p.x - dir * 40, until: frame + 60 };
+                out.moveX = -dir;
+              } else if (o.cooldowns[di] <= 0) {
+                this.press(out, 18);
+                this.dashPlan = { dir, idx: di, t: frame };
+              } else out.moveX = 0;
+              return;
+            }
+          }
+        }
+        if ((drop === 0 || drop > 3 || across) && !spring) {
+          if (drop === 0 && Math.abs(p.vx) < 1.4 && !this.retreat && !onLedge && landD > 40) {
+            // standing start at a real gap: back up for a run-up first
+            this.retreat = { x: p.x - dir * 40, until: frame + 60 };
+            out.moveX = -dir;
+          } else if (this.rand() > this.mistake * 0.3) {
+            this.press(out, 18);
+            // jumping at a small moving/sinking ledge: steer onto it in the air
+            const lx = p.x + dir * landD;
+            const mi = tv.movers.findIndex((m) => lx >= m.x - 8 && lx <= m.x + m.w + 8 && Math.abs(m.y - feet) < 48);
+            if (mi >= 0 && across) this.steer = { mi, t: frame };
+          }
+        }
+      }
+      // spring under us: hold toward the ledge
+    } else {
+      // airborne: wall jump on bark
+      if (p.wallDir === dir && p.vy > 0.2 && frame - this.lastJump > 6) this.press(out, 18);
+    }
+  }
+
+  // after the jump: select the Dash-Slice, then fire it near the apex
+  dashStep(out, p, frame) {
+    const d = this.dashPlan;
+    const o = this.obs;
+    out.moveX = d.dir;
+    if (o.selected !== d.idx) out.specialCycle = 1;
+    else if (!p.grounded && p.vy > -1.2) {
+      out.special = true;
+      this.dashPlan = null;
+    }
+    if (frame - d.t > 60 || (p.grounded && frame - d.t > 6)) this.dashPlan = null;
+  }
+
+  steerStep(out, p, frame, tv) {
+    const st = this.steer;
+    const m = tv && tv.movers[st.mi];
+    if (!m || frame - st.t > 70 || (p.grounded && frame - st.t > 4)) { this.steer = null; return; }
+    const dx = m.x + m.w / 2 - p.x;
+    out.moveX = Math.abs(dx) > 3 ? Math.sign(dx) : 0;
+  }
+
+  press(out, hold) {
+    if (this.jumpPrev) return; // need a fresh press
+    out.jump = true;
+    this.jumpUntil = this.frame + hold;
+    this.lastJump = this.frame;
+  }
+
+  aim(sx, sy, tx, ty) {
+    const a = Math.atan2(ty - sy, tx - sx) + (this.rand() * 2 - 1) * this.aimErr;
+    const d = Math.hypot(tx - sx, ty - sy);
+    return { x: sx + Math.cos(a) * d, y: sy + Math.sin(a) * d };
+  }
+
+  finish(out, p) {
+    if (this.frame < this.jumpUntil) out.jumpHeld = true;
+    if (out.jump) out.jumpHeld = true;
+    this.downPrev = out.moveY > 0.5;
+    this.jumpPrev = out.jump;
+    void p;
+    return out;
+  }
+}
+
+// Turn a policy action into a sim ActionFrame (headless runs).
+export function toFrame(a) {
+  return {
+    moveX: a.moveX, moveY: a.moveY, jump: a.jump, jumpHeld: a.jumpHeld,
+    slash: !!a.slash, aim: a.slash ? { x: a.slash.x, y: a.slash.y } : null, aimAngle: null, swipe: null,
+    parry: a.parry, parryHeld: a.parry, special: a.special, specialCycle: a.specialCycle || 0, selector: false,
+    gear: false, pause: false, item: a.item || 0, interact: !!a.interact, itemCycle: 0,
+  };
+}
