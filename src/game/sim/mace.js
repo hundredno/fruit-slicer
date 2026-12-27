@@ -107,7 +107,7 @@ export function smash(w, p, f, blocks) {
 export function maceMove(w, p, f) {
   if (f.swipe) return null;
   const n = w.frame, sy = p.y - 14;
-  let up = f.moveY < -0.5 ? -1 : 0;
+  let up = f.moveY < -0.5 && !f.upJump ? -1 : 0;
   if (f.aim) up = (f.aim.y - sy) / Math.max(1, Math.hypot(f.aim.x - p.x, f.aim.y - sy));
   else if (f.aimAngle != null) up = Math.sin(f.aimAngle);
   const down = f.moveY > 0.5 || n - p.downFrame <= 12;

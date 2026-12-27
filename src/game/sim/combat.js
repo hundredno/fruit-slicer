@@ -121,7 +121,7 @@ export function startSlash(world, p, f, move = null) {
     angle = f.aimAngle;
   } else {
     angle = p.facing > 0 ? 0 : Math.PI;
-    if (f.moveY < -0.5) angle = -Math.PI / 2;
+    if (f.moveY < -0.5 && !f.upJump) angle = -Math.PI / 2;
     else if (f.moveY > 0.5 && !p.grounded) angle = Math.PI / 2;
   }
   if (world.aimAssist && !swipe) {

@@ -89,6 +89,7 @@ export function updatePlayerMovement(world, p, f) {
   if (p.inv > 0) p.inv--;
   if (p.wallLock > 0) p.wallLock--;
   if (p.dropT > 0) p.dropT--;
+  if (p.vineT > 0) p.vineT--;
   if (p.landT > 0) p.landT--;
   p.animT++;
 
@@ -107,7 +108,7 @@ export function updatePlayerMovement(world, p, f) {
   p.prevMoveY = my;
   if (downEdge) p.downFrame = world.frame;
 
-  if (f.jump) p.buffer = P.buffer;
+  if (f.jump) { p.buffer = P.buffer; p.softJump = !!f.softJump; }
   else if (p.buffer > 0) p.buffer--;
 
   // --- mantle animation ---
@@ -132,7 +133,7 @@ export function updatePlayerMovement(world, p, f) {
   if (p.state === 'rope') {
     const r = p.rope;
     if (mx) p.facing = mx;
-    if (r && my) r.k = Math.max(0.45, Math.min(1, r.k + my * 0.012));
+    if (r && my && !f.upJump) r.k = Math.max(0.45, Math.min(1, r.k + my * 0.012));
     if (p.buffer > 0 || my > 0.7) {
       const jump = p.buffer > 0;
       p.buffer = 0;
@@ -231,9 +232,12 @@ export function updatePlayerMovement(world, p, f) {
     } else {
       p.vy = my * P.climb;
       p.vx = mx * 0.9;
+      // the key that climbs also jumps off, but only towards a side
+      if (p.buffer > 0 && p.softJump && !mx) p.buffer = 0;
       if (p.buffer > 0) {
         p.buffer = 0;
         p.state = 'normal';
+        if (p.softJump) p.vineT = 16;
         p.vy = -P.jumpV * 0.85;
         p.vx = mx * 1.8;
         world.emit('jump', { x: p.x, y: p.y });
@@ -321,7 +325,12 @@ export function updatePlayerMovement(world, p, f) {
   // --- jumping ---
   if (p.grounded) p.coyote = P.coyote;
   else if (p.coyote > 0) p.coyote--;
-  if (control && p.buffer > 0 && p.state !== 'slide') {
+  p.dropHold = f.dropHeld && p.grounded && !mx && p.state === 'normal' && !p.slash ? (p.dropHold || 0) + 1 : 0;
+  if (control && p.dropHold === 16 && supportTile(p, level) === T.ONEWAY) {
+    p.dropT = 14;
+    p.grounded = false;
+    p.y += 1;
+  } else if (control && p.buffer > 0 && p.state !== 'slide') {
     const st0 = supportTile(p, level);
     if (my > 0.5 && p.grounded && st0 === T.ONEWAY) {
       p.dropT = 14;
@@ -438,7 +447,9 @@ export function updatePlayerMovement(world, p, f) {
   }
 
   // vines
-  if (p.state === 'normal' && touchingVine(level, p) && (my < -0.5 || (!p.grounded && my > 0.5))) {
+  // (still holding the jump key: a running jump passes a vine on its way up)
+  const past = p.vineT > 0 || (f.upJump && mx && p.vy < -1.5);
+  if (p.state === 'normal' && !(past && my < 0) && touchingVine(level, p) && (my < -0.5 || (!p.grounded && my > 0.5))) {
     p.state = 'climb';
     p.vx = 0;
     p.vy = 0;

@@ -66,8 +66,8 @@ export function buildTestLevel() {
   b.ground(0, 18, 15);
   b.ground(18, 12, 14);
   b.spawn('player', 3, 14);
-  b.sign(6, 14, 'A/D MOVE - W JUMP', 'STICK MOVES - JUMP BUTTON');
-  b.sign(12, 14, 'CLICK TO SLICE TOWARD CURSOR', 'TAP OR SWIPE TO SLICE');
+  b.sign(6, 14, 'A/D MOVE - W OR SPACE JUMP', 'LEFT STICK MOVES - PUSH IT UP TO JUMP');
+  b.sign(12, 14, 'CLICK TO SLICE TOWARD CURSOR', 'RIGHT STICK SLICES - TAP IT OR FLICK IT');
   b.spawn('apple', 23, 13);
   b.coins(24, 11, 3, 2);
   b.ground(33, 12, 14);
@@ -80,7 +80,7 @@ export function buildTestLevel() {
   b.ground(61, 9, 14);
   b.ground(70, 10, 9);
   b.vine(69, 9, 5);
-  b.sign(63, 13, 'HOLD SPACE ON VINES TO CLIMB', 'PUSH UP ON VINES TO CLIMB');
+  b.sign(63, 13, 'HOLD W OR SPACE ON VINES TO CLIMB', 'PUSH UP ON VINES TO CLIMB');
   b.spawn('apple', 66, 13);
   b.coins(72, 8, 3, 2);
   b.ground(80, 31, 14);

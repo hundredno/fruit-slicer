@@ -152,6 +152,7 @@ export const dojoScene = {
     if (!w) return;
     input.noDrag = !!this.world && this.world.stats.weapon === 'spear';
     const f = input.consume((x, y) => this.toWorld(x, y));
+    if (touchUI.waiting) return;
     if (this.over || this.paused || overlayCount()) {
       if (f.pause && overlayCount()) closeTop();
       return;
@@ -185,6 +186,7 @@ export const dojoScene = {
   render(g, vw, vh) {
     const w = this.world;
     if (!w) return;
+    touchUI.sync(w);
     if (this.fin && !this.fin.keepHud) return this.fin.draw(g, vw, vh);
     if (this.fin) this.fin.draw(g, vw, vh);
     else this.renderer.draw(g, vw, vh);

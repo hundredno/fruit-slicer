@@ -255,6 +255,7 @@ export class Hud {
     font.draw(g, hpText, Math.round(vw / 2), barY + 1, '#ffffff', { align: 'center' });
     if (bars > 1) font.draw(g, 'x' + bars, bx - 3, barY + 1, '#ffcf4a', { align: 'right' });
 
+    this.touch = opts.mode === 'touch';
     // cooldowns under the health bar
     if (n) {
       const cw = Math.min(42, Math.floor((barW + 40) / n) - 2);
@@ -382,7 +383,7 @@ export class Hud {
     }
     const sel = ABILITIES[world.actives[world.selected]];
     font.draw(g, sel.name.toUpperCase(), Math.round(vw / 2), y0 - 14, sel.color, { align: 'center' });
-    font.draw(g, 'SCROLL / SLIDE TO CHOOSE', Math.round(vw / 2), y0 + cell + 5, '#cbb8e0', { align: 'center' });
+    font.draw(g, this.touch ? 'TAP LEFT OR RIGHT TO CHOOSE' : 'SCROLL TO CHOOSE', Math.round(vw / 2), y0 + cell + 5, '#cbb8e0', { align: 'center' });
   }
 
   drawCard(g, vw, vh, t, big, small, color) {

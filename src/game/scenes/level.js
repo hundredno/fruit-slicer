@@ -388,6 +388,7 @@ export const levelScene = {
     if (!w) return;
     input.noDrag = w.stats.weapon === 'spear';
     const f = input.consume((x, y) => this.toWorld(x, y));
+    if (touchUI.waiting) return this.renderer.tick();
     if (this.cut) {
       if (this.fin) this.endFinisher();
       if (!this.paused) this.cut.update(f);
@@ -479,6 +480,7 @@ export const levelScene = {
   },
 
   render(g, vw, vh, dt) {
+    if (this.world) touchUI.sync(this.world);
     const w = this.world;
     if (!w) {
       g.fillStyle = '#0d0912';

@@ -358,7 +358,7 @@ export class World {
     let up; // how far up the slash is aimed, -1 = straight up
     if (f.aim) up = (f.aim.y - sy) / Math.max(1, Math.hypot(f.aim.x - sx, f.aim.y - sy));
     else if (f.aimAngle != null) up = Math.sin(f.aimAngle);
-    else up = f.moveY < -0.5 ? -1 : 0;
+    else up = f.moveY < -0.5 && !f.upJump ? -1 : 0;
     const down = f.moveY > 0.5 || n - p.downFrame <= 12;
     const low = p.state === 'slide' && bodyOverlapsSolid(this.level, p, P.h); // no room to stand
     if (this.stats.second && p.grounded && !low && n - p.lastSlashFrame <= FOLLOW) {
@@ -969,6 +969,7 @@ export class World {
       // a button pressed during the freeze counts as soon as it ends
       const k = this.pressed || (this.pressed = {});
       for (const b of PRESSES) if (f[b]) k[b] = f[b];
+      if (f.jump) k.softJump = f.softJump;
       if (f.slash) { k.aim = f.aim; k.aimAngle = f.aimAngle; k.slashTick = this.ticks; }
       return;
     }
@@ -1016,11 +1017,14 @@ export class World {
       if (f.special && this.actives.length) useAbility(this, this.actives[this.selected], f);
       if (f.item) this.useItem(f.item > 0 ? f.item - 1 : this.selItem);
       // interact (Space / Enter / pad A) or push up next to a chest
-      const upEdge = f.moveY < -0.5 && !this.prevUp;
+      const upEdge = f.moveY < -0.5 && !f.upJump && !this.prevUp;
       this.prevUp = f.moveY < -0.5;
       if (f.interact || upEdge) {
         const c = this.nearestChest();
-        if (c && p.state !== 'climb') this.openChest(c);
+        if (c && p.state !== 'climb') {
+          this.openChest(c);
+          if (f.jump) f = { ...f, jump: false }; // the same key: open it, do not hop
+        }
       }
       // slash, or a cutting combo (button sequences read from input edges)
       if (p.slashCd > 0) p.slashCd--;

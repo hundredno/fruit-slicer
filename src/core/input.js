@@ -28,12 +28,15 @@ export const input = {
   pointer: { x: 0, y: 0, seen: false },
   mouseDrag: null,
   touches: new Map(),
-  touchState: { moveX: 0, moveY: 0, jump: false, parry: false, slash: false },
+  // aim: the attack stick's angle while it is pushed out; aimT: steps it still
+  // counts after letting go, so that a charged cut flies where it pointed
+  touchState: { moveX: 0, moveY: 0, parry: false, slash: false, aim: null, aimT: 0 },
   // slash held down (Moon Cut): a swipe breaks the hold until it is let go
   mouseHeld: false,
   holdBroken: false,
   noDrag: false, // the spear: moving the mouse while slash is held aims it
   sp: { held: false, t0: 0, cycled: false, src: null },
+  picking: false, // touch: the arrows beside the special button are out
   pad: { prev: [], aim: null, connected: false },
   lastTouch: 0,
   listeners: { mode: new Set() },
@@ -51,6 +54,8 @@ export const input = {
       if (e.repeat) return;
       this.keys.add(e.code);
       for (const a of acts) this.press(a);
+      // a key that jumps and climbs: on a vine it climbs (sim/player.js)
+      if (acts.includes('jump') && acts.includes('up')) this.latch.jump = 'up';
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
@@ -214,7 +219,7 @@ export const input = {
     this.cycleFlash = now();
   },
   selectorOpen() {
-    return (this.sp.held && (this.sp.cycled || now() - this.sp.t0 > 180)) || (this.cycleFlash && now() - this.cycleFlash < 900);
+    return this.picking || (this.sp.held && this.sp.src !== 'touch' && (this.sp.cycled || now() - this.sp.t0 > 180)) || (this.cycleFlash && this.mode !== 'touch' && now() - this.cycleFlash < 900);
   },
 
   // Held long enough to skip a cutscene: Esc/P, pad Start, a held tap or click.
@@ -231,7 +236,8 @@ export const input = {
     this.mouseHeld = this.holdBroken = false;
     this.sp.held = false;
     this.touchState.moveX = this.touchState.moveY = 0;
-    this.touchState.jump = this.touchState.parry = this.touchState.slash = false;
+    this.touchState.parry = this.touchState.slash = this.picking = false;
+    this.touchState.aim = null;
     this.resetLatch();
   },
   resetLatch() {
@@ -297,14 +303,18 @@ export const input = {
     }
     f.moveX = mx;
     f.moveY = my;
-    f.jumpHeld = this.held('jump') || ts.jump || !!(pad && pad.jumpHeld);
+    // up from a jump key or the stick: it climbs, but does not aim or pull on ropes
+    f.upJump = my < 0 && !(pad && pad.my < 0) && !(settings.bindings.up || []).some((c) => this.keys.has(c) && !(settings.bindings.jump || []).includes(c));
+    f.jumpHeld = this.held('jump') || ts.moveY < 0 || !!(pad && pad.jumpHeld);
     f.parryHeld = this.held('parry') || ts.parry || !!(pad && pad.parryHeld);
     const held = this.held('slash') || this.mouseHeld || ts.slash || !!(pad && pad.slashHeld);
     f.slashHeld = held && !this.holdBroken;
     f.chargeBroken = this.holdBroken;
     if (!held) this.holdBroken = false;
     const L = this.latch;
-    f.jump = L.jump;
+    f.dropHeld = ts.moveY > 0; // one stick cannot be down and jump at once: held down, it drops through
+    f.jump = !!L.jump;
+    f.softJump = L.jump === 'up';
     f.parry = L.parry;
     // hold mode: keep the parry button down to parry again whenever ready
     f.parryRepeat = settings.parryMode === 'hold';
@@ -319,6 +329,7 @@ export const input = {
     if (L.slash) {
       f.slash = true;
       if (L.slash.pad) f.aimAngle = this.pad.aim;
+      else if (L.slash.angle != null) f.aimAngle = L.slash.angle;
       else if (L.slash.x != null) f.aim = toWorld(L.slash.x, L.slash.y);
       // touch Slash button: no aim point, sim uses facing / stick + aim assist
     }
@@ -326,6 +337,10 @@ export const input = {
       f.aim = toWorld(this.pointer.x, this.pointer.y);
     }
     if (this.mode === 'pad' && this.pad.aim != null && f.aimAngle == null) f.aimAngle = this.pad.aim;
+    if (this.mode === 'touch' && ts.aim != null) {
+      if (!f.aim && f.aimAngle == null && !L.swipe) f.aimAngle = ts.aim;
+      if (!ts.slash && --ts.aimT <= 0) ts.aim = null;
+    }
     if (L.swipe) {
       const a = toWorld(L.swipe.x0, L.swipe.y0);
       const b = toWorld(L.swipe.x1, L.swipe.y1);

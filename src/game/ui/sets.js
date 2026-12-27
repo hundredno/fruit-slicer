@@ -48,7 +48,7 @@ export function setProgress(save, id) {
 
 // The right-click prompt, for the device in use.
 export function specialPrompt() {
-  if (input.mode === 'touch') return 'Tap SPECIAL to use it. Hold and slide to choose.';
+  if (input.mode === 'touch') return 'Tap the button beside the SLASH stick to use it. Hold it, then tap left or right to choose.';
   if (input.mode === 'pad') {
     const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
     return 'Press ' + (names[settings.padBindings.special] || 'special') + ' to use it. Hold it and press LB / RB to choose.';

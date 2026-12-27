@@ -13,13 +13,14 @@ export const keyName = (c) => (c ? KEY_NAMES[c] || c.replace(/^Key/, '').replace
 
 // Remappable keyboard actions, grouped. Actions in the same group can't share a key.
 const KB_ACTIONS = [
-  ['left', 'Move left', 'play'], ['right', 'Move right', 'play'], ['jump', 'Jump', 'play'], ['up', 'Climb / aim up', 'play'],
+  ['left', 'Move left', 'play'], ['right', 'Move right', 'play'], ['jump', 'Jump', 'play'], ['up', 'Climb', 'play'],
   ['down', 'Down / slide / drop', 'play'], ['slash', 'Slice (key)', 'play'], ['parry', 'Parry', 'play'],
   ['specialFire', 'Special', 'play'], ['specialPrev', 'Previous special', 'play'], ['specialNext', 'Next special', 'play'],
   ['item1', 'Quick slot 1', 'play'], ['item2', 'Quick slot 2', 'play'], ['item3', 'Quick slot 3', 'play'], ['item4', 'Quick slot 4', 'play'],
   ['itemCycle', 'Choose quick slot', 'play'], ['interact', 'Interact / open', 'ui'], ['gear', 'Loadout', 'play'], ['pause', 'Pause', 'play'],
   ['mapUp', 'Map: walk up', 'map'],
 ];
+const BOTH = ['jump', 'up']; // these two may share a key
 const PAD_ACTIONS = [
   ['jump', 'Jump / interact'], ['slash', 'Slice'], ['parry', 'Parry'], ['special', 'Special (hold to pick)'],
   ['specialPrev', 'Previous special'], ['specialNext', 'Next special'], ['item', 'Use quick slot'], ['itemCycle', 'Choose quick slot'],
@@ -97,14 +98,14 @@ function controlsSection() {
     const b = settings.bindings;
     const kb = h('table', { class: 'keys remap' }, KB_ACTIONS.map(([a, label, grp]) => h('tr', {},
       h('td', {}, label),
-      [0, 1].map((i) => h('td', {}, h('button', {
+      [0, 1, ...(BOTH.includes(a) ? [2] : [])].map((i) => h('td', {}, h('button', {
         class: 'kbtn', type: 'button',
         onclick: () => captureKey((code) => {
           const next = { ...settings.bindings };
           const list = (next[a] || []).slice();
           if (code) {
             // take the key away from other actions in the same group
-            for (const [o, , g2] of KB_ACTIONS) if (o !== a && g2 === grp && next[o]) next[o] = next[o].filter((c) => c !== code);
+            for (const [o, , g2] of KB_ACTIONS) if (o !== a && g2 === grp && next[o] && !(BOTH.includes(o) && BOTH.includes(a))) next[o] = next[o].filter((c) => c !== code);
             list[i] = code;
           } else list.splice(i, 1);
           next[a] = [...new Set(list.filter(Boolean))];
@@ -203,7 +204,8 @@ export function openSettings(onClose, { extra = null } = {}) {
           h('h3', {}, 'Touch controls'),
           row('Button size', range('touchSize', 0.75, 1.4, 0.05)),
           row('Opacity', range('touchOpacity', 0.25, 1, 0.05)),
-          row('Left-handed', toggle('lefty')),
+          row('Left-handed', toggle('lefty'), 'swaps the two sticks'),
+          row('Play upright', toggle('upright'), 'do not ask to turn the phone'),
           pwaEnabled() ? h('h3', {}, 'App') : null,
           pwaEnabled() ? h('div', { class: 'row' }, btn('Reset cache', () => resetCache(), 'sm alt'), h('span', { class: 'small' }, ' Fetch a fresh copy of the game. Saves are kept.')) : null,
           extra,

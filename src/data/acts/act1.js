@@ -13,8 +13,8 @@ const CH = {
     c.flat(12);
     c.b.spawn('player', x + 2, c.g - 1);
     if (c.n === 1) {
-      c.b.sign(x + 5, c.g - 1, 'A/D MOVE - W JUMP', 'STICK MOVES - JUMP BUTTON');
-      c.b.sign(x + 9, c.g - 1, 'CLICK TO SLICE TOWARD CURSOR', 'TAP OR SWIPE TO SLICE');
+      c.b.sign(x + 5, c.g - 1, 'A/D MOVE - W OR SPACE JUMP', 'LEFT STICK MOVES - PUSH IT UP TO JUMP');
+      c.b.sign(x + 9, c.g - 1, 'CLICK TO SLICE TOWARD CURSOR', 'RIGHT STICK SLICES - TAP IT OR FLICK IT');
     }
   },
 
@@ -85,7 +85,7 @@ const CH = {
     c.b.vine(x + 5, g - 5, 5);
     c.ground(x + 6, 8, g - 5);
     c.b.coins(x + 5, g - 7, 1).coins(x + 8, g - 7, 3);
-    c.intro('vine', x + 1, 'HOLD SPACE ON VINES TO CLIMB', 'PUSH UP ON VINES TO CLIMB');
+    c.intro('vine', x + 1, 'HOLD W OR SPACE ON VINES TO CLIMB', 'PUSH UP ON VINES TO CLIMB');
     c.g = g - 5;
     c.x += 14;
     if (c.rng.chance(0.5)) c.foe(x + 11);

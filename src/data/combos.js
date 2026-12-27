@@ -18,7 +18,7 @@ export const COMBOS = [
   {
     id: 'slam', only: 'katana', name: 'Back-flip Slam', power: 'x1.6 shockwave',
     does: 'Jump, then slash at once: flip back out of harm, then drive the sword into the ground.',
-    keys: ['jump', 'slash'], touch: 'JUMP then SLASH quickly', pad: ['jump', 'slash'],
+    keys: ['jump', 'slash'], touch: 'stick UP then SLASH quickly', pad: ['jump', 'slash'],
   },
   {
     id: 'quick', only: 'katana', name: 'Quick Draw', power: 'x1.3 + draw bonus',
@@ -48,7 +48,7 @@ export const COMBOS = [
   {
     id: 'rising', only: 'katana', name: 'Rising Dragon', power: 'x1.6',
     does: 'An uppercut that throws fruit into the air. Needs solid ground (S + jump drops through thin platforms).',
-    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
+    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, then UP, SLASH', pad: ['down', 'jump', 'slash'],
   },
   {
     id: 'riposte', name: 'Riposte', power: 'x1.8',
@@ -79,7 +79,7 @@ export const COMBOS = [
   {
     id: 'meteor', two: true, name: 'Twin Meteor', power: 'x2',
     does: 'Slash again during the back flip: the slam lands with both swords and an X runs out both ways.',
-    keys: ['jump', 'slash', 'slash'], touch: 'JUMP, SLASH, SLASH quickly', pad: ['jump', 'slash', 'slash'],
+    keys: ['jump', 'slash', 'slash'], touch: 'stick UP, SLASH, SLASH quickly', pad: ['jump', 'slash', 'slash'],
   },
   {
     id: 'crossing', two: true, name: 'Crossing Step', power: 'x2',
@@ -105,7 +105,7 @@ export const COMBOS = [
   {
     id: 'upswing', only: 'mace', name: 'Rising Swing', power: 'x1.5',
     does: 'Throws the fruit up and takes you with it, ready for a drop.',
-    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
+    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, then UP, SLASH', pad: ['down', 'jump', 'slash'],
   },
   // the spear (M12)
   {
@@ -126,7 +126,7 @@ export const COMBOS = [
   {
     id: 'vault', only: 'spear', name: 'Vault', power: 'x0.75 to x6, by your speed and charge',
     does: 'Jump with the spear levelled: twice as high. Let go of slash in the air and you come down on them, point first.',
-    keys: ['(hold)', 'slash', 'jump', '(let go)'], touch: 'hold SLASH, JUMP, let go', pad: ['(hold)', 'slash', 'jump', '(let go)'],
+    keys: ['(hold)', 'slash', 'jump', '(let go)'], touch: 'hold SLASH, stick UP, let go', pad: ['(hold)', 'slash', 'jump', '(let go)'],
   },
 ];
 // The combos this samurai can do with this weapon; five need the second sword.

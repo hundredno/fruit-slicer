@@ -271,3 +271,25 @@ Not checked: a real phone, a real gamepad, how sounds actually sound. The katana
 
 ## Next
 All five milestones of `plan_4.md` are built. I would play each road by hand before adding more, then decide on the multiplayer that M8 left as "Coming soon".
+
+---
+
+# After M12: phone controls and keys
+
+Asked for after M12. Not committed.
+
+**Phone, held sideways**
+- Left stick: move. Push it up to jump and to climb; hold it up to jump higher. There is no jump button. Held down while standing, it drops through a thin platform.
+- Right stick (marked SLASH): tap to slash, flick to slash that way, hold to charge (Moon Cut, spear) and push to aim it.
+- Special button beside the right stick: shows the power, and its cooldown as a shade and a number. Tap to use. Hold, and arrows come out on either side: tap left or right to change power, with a second finger or after letting go. The game slows down meanwhile.
+- PARRY and FOOD are smaller buttons above the right stick. "Left-handed" in Settings swaps the sides.
+- Held upright, the game waits and asks to turn the phone. "Turn the screen" does it where the browser can (not on iPhones); "Play upright" keeps the old way of holding it, with the same controls in a panel below. Setting: Play upright.
+- The installed app opens sideways.
+
+**Keyboard**
+- W and Space both jump and climb. On a vine the key climbs; press it with A or D to jump off.
+- A held jump key no longer counts as aiming up. The up arrow still aims up.
+- Next to a chest, Space opens it and does not hop.
+- Keyboard bindings that players changed are reset once, or the new keys would not reach them (`BINDINGS_VERSION` in `src/core/settings.js`).
+
+Code: `src/game/ui/touch.js`, `src/core/input.js`, `src/game/sim/player.js`. Tests: `tests/controls.test.js`.

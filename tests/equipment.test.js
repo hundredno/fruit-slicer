@@ -77,13 +77,12 @@ describe('damageTaken', () => {
 
 describe('key bindings', async () => {
   const { DEFAULT_BINDINGS } = await import('../src/core/settings.js');
-  it('W jumps and Space is up (swapped by request)', () => {
-    expect(DEFAULT_BINDINGS.jump).toContain('KeyW');
-    expect(DEFAULT_BINDINGS.up).toContain('Space');
+  it('W and Space both jump and climb (by request)', () => {
+    for (const k of ['KeyW', 'Space']) for (const a of ['jump', 'up']) expect(DEFAULT_BINDINGS[a]).toContain(k);
   });
-  it('no key drives two movement actions', () => {
+  it('no other key drives two movement actions', () => {
     const seen = new Map();
-    for (const a of ['left', 'right', 'up', 'down', 'jump']) {
+    for (const a of ['left', 'right', 'down', 'jump']) {
       for (const k of DEFAULT_BINDINGS[a]) {
         expect(seen.get(k), `${k} bound to ${seen.get(k)} and ${a}`).toBeUndefined();
         seen.set(k, a);

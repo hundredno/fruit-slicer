@@ -15,7 +15,7 @@ const MANIFEST = {
   scope: './',
   display: 'fullscreen',
   display_override: ['fullscreen', 'standalone'],
-  orientation: 'any',
+  orientation: 'landscape',
   background_color: '#0d0912',
   theme_color: '#1d1430',
   icons: [

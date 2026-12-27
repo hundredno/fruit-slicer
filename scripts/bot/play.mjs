@@ -57,11 +57,10 @@ class DesktopDriver {
   async apply(a, view) {
     await this.key('KeyD', a.moveX > 0.3);
     await this.key('KeyA', a.moveX < -0.3);
-    await this.key('Space', a.moveY < -0.5); // up / climb
     await this.key('KeyS', a.moveY > 0.5);
     if (!a.slashHeld) await this.key('KeyJ', false); // lower the spear first: jumping with it up is a Vault
     if (a.jump && this.held.has('KeyW')) await this.key('KeyW', false);
-    await this.key('KeyW', a.jump || a.jumpHeld); // jump
+    await this.key('KeyW', a.jump || a.jumpHeld || a.moveY < -0.5); // jump and climb
     if (a.parry) { await this.page.keyboard.down('ShiftLeft'); await this.page.keyboard.up('ShiftLeft'); }
     if (a.slash) {
       const [x, y] = view.toClient(a.slash.x, a.slash.y);
@@ -100,29 +99,39 @@ class TouchDriver {
     if (this.r && Date.now() - this.rt < 1500) return this.r;
     this.r = await this.page.evaluate(() => {
       const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, l: r.x, t: r.y }; };
-      return { zone: q('.tzone'), jump: q('.t-jump'), slash: q('.t-slash'), parry: q('.t-parry'), special: q('.t-special') };
+      return { zone: q('.tzone'), slash: q('.tatk'), parry: q('.t-parry'), special: q('.t-special') };
     });
     this.rt = Date.now();
     return this.r;
   }
   async tap(id, b) { await this.down(id, b.x, b.y); await sleep(16); await this.up(id); }
-  async apply(a) {
+  // a flick of the attack stick towards what the bot aims at
+  async flick(a, me) {
+    const s = this.r.slash, k = a.slash.x != null && me ? Math.atan2(a.slash.y - (me.y - 14), a.slash.x - me.x) : null;
+    await this.down(4, s.x, s.y);
+    if (k != null) await this.move(4, s.x + Math.cos(k) * 34, s.y + Math.sin(k) * 34);
+    await sleep(16);
+    await this.up(4);
+  }
+  async apply(a, view, me) {
     const r = await this.rects();
     if (!r.zone) return;
     const sx = r.zone.l + Math.min(90, r.zone.w * 0.3), sy = r.zone.t + r.zone.h - 80;
     const dx = a.moveX > 0.3 ? 1 : a.moveX < -0.3 ? -1 : 0;
-    const dy = a.moveY > 0.5 ? 1 : a.moveY < -0.5 ? -1 : 0;
+    // jumping is the same stick, pushed up; down + jump (drop through) is held down
+    const dy = a.moveY > 0.5 ? 1 : a.moveY < -0.5 || a.jump || a.jumpHeld ? -1 : 0;
+    if (this.points.has(4) && !a.slashHeld) { await this.up(4); this.let = true; } // lower the spear first: jumping with it up is a Vault
+    if (a.jump && dy < 0 && this.stickUp) { await this.move(1, sx + dx * 44, sy); await sleep(16); }
+    this.stickUp = dy < 0;
     if (dx || dy) {
       if (!this.points.has(1)) await this.down(1, sx, sy);
       await this.move(1, sx + dx * 44, sy + dy * 44);
     } else await this.up(1);
-    const held = this.points.has(4);
-    if (held && !a.slashHeld) await this.up(4); // lower the spear first: jumping with it up is a Vault
-    if (a.jump) { if (this.points.has(2)) await this.up(2); await this.down(2, r.jump.x, r.jump.y); }
-    else if (!a.jumpHeld) await this.up(2);
+    const held = this.let || this.points.has(4);
+    this.let = false;
     if (a.parry) await this.tap(3, r.parry);
     if (a.slashHeld) { if (!this.points.has(4)) await this.down(4, r.slash.x, r.slash.y); }
-    else if (a.slash && !held) await this.tap(4, r.slash);
+    else if (a.slash && !held) await this.flick(a, me);
   }
   async release() { for (const id of [...this.points.keys()]) await this.up(id); }
 }
@@ -130,10 +139,10 @@ class TouchDriver {
 // ---------- one session ----------
 async function session(browser, kind) {
   const mobile = kind === 'mobile';
-  const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 };
+  const viewport = mobile ? { width: 844, height: 390 } : { width: 1280, height: 720 };
   const ctx = await browser.newContext({
     viewport, deviceScaleFactor: mobile ? 3 : 1, isMobile: mobile, hasTouch: mobile,
-    recordVideo: { dir: OUT + '/' + kind, size: mobile ? { width: 390, height: 844 } : viewport },
+    recordVideo: { dir: OUT + '/' + kind, size: viewport },
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -299,7 +308,7 @@ async function session(browser, kind) {
       if (firstFrame == null) firstFrame = s.frame;
       lastFrame = s.frame;
       const a = bot.decide(s, terrain);
-      await drv.apply(a, view);
+      await drv.apply(a, view, s.player);
       // --trace: what was asked for, and what the game saw a decision later
       if (process.argv.includes('--trace')) {
         const bo = s.fruits.find((f) => f.boss);
@@ -311,21 +320,20 @@ async function session(browser, kind) {
       lastShot = el;
       await page.screenshot({ path: `${OUT}/${kind}-play-${String(shots++).padStart(2, '0')}.png` });
     }
-    // Mobile: rotate to landscape mid-level and back again.
+    // Mobile: turn the phone upright for a moment. The game asks to turn it
+    // back, and waits.
     if (mobile && rotated === 0 && el > 20000) {
       rotated = 1;
       await drv.release();
-      await page.setViewportSize({ width: 844, height: 390 });
-      drv.r = null;
-      await sleep(600);
-      await page.screenshot({ path: `${OUT}/${kind}-rotated-landscape.png` });
-    } else if (mobile && rotated === 1 && el > 45000) {
-      rotated = 2;
-      await drv.release();
       await page.setViewportSize({ width: 390, height: 844 });
+      await sleep(600);
+      const f0 = await page.evaluate(() => window.__game.world.frame);
+      await page.screenshot({ path: `${OUT}/${kind}-rotated-portrait.png` });
+      await sleep(600);
+      if ((await page.evaluate(() => window.__game.world.frame)) !== f0) errors.push('the game did not wait while held upright');
+      await page.setViewportSize(viewport);
       drv.r = null;
       await sleep(600);
-      await page.screenshot({ path: `${OUT}/${kind}-rotated-portrait.png` });
     }
     await sleep(mobile ? 30 : 40);
   }

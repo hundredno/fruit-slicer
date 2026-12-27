@@ -4,14 +4,14 @@ const KEY = 'fruitslicer.settings.v1';
 
 // Bump only when a default change must override what players saved: saved
 // keyboard bindings from an older version are reset.
-export const BINDINGS_VERSION = 3;
+export const BINDINGS_VERSION = 4;
 
 export const DEFAULT_BINDINGS = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
-  up: ['Space', 'ArrowUp'], // climb vines, aim slashes upward
+  up: ['KeyW', 'Space', 'ArrowUp'], // climb vines; the arrow alone (it does not jump) also aims up
   down: ['KeyS', 'ArrowDown'],
-  jump: ['KeyW'],
+  jump: ['KeyW', 'Space'],
   slash: ['KeyJ'],
   parry: ['ShiftLeft', 'ShiftRight'],
   gear: ['KeyE'],
@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS = {
   touchSize: 1,
   touchOpacity: 0.55,
   lefty: false,
+  upright: false, // a phone held upright: play that way instead of asking to turn it
   skipSeen: false,
   // controls
   parryMode: 'tap', // tap | hold (keep it held to parry again whenever ready)
