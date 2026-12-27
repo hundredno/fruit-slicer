@@ -228,6 +228,82 @@ A('body', 'dragon_do', 'Dragon-scale Dō', 'mythical', 'heavy', 3, { armor: 26, 
 A('legs', 'phantom_hakama', 'Phantom Hakama', 'mythical', 'light', 1, { dash: 0.25, move: 0.06, armor: 6 }, { ability: 'shadowstep', ability2: 'phantom', drop: false, mythical: true, secret: true, shape: 'hakama', colors: { p: '#3a2b52', s: '#9fe8ff', t: '#f4f0ff' }, desc: 'The dojo master\'s own, for surviving fifty waves.' });
 A('feet', 'cloud_geta', 'Cloud-walker Geta', 'mythical', 'light', 1, { jump: 0.08, move: 0.06 }, { ability: 'echoStep', ability2: 'cloudWalk', drop: false, mythical: true, secret: true, shape: 'geta', colors: { p: '#f4f0ff', s: '#bfd4ff', t: '#ff3f5e' }, desc: 'Only found on the second road (New Game+).' });
 
+// ---------------- prompt_4: the last parts of older sets, and four new sets ----------------
+const DRAGON = { p: '#2f6b4a', s: '#1f4a33', t: '#ffd04a' };
+const SNOW = { p: '#e8f0ff', s: '#7ab8d8', t: '#3a5a8a' };
+I('tsuba', 'tsuba_dragon', 'Dragon-eye Guard', 'epic', { parry: 4, armor: 9, res: { fire: 0.1 } }, { ...ACT3, shape: 'sun', colors: { p: DRAGON.p, s: DRAGON.t } });
+A('legs', 'dragon_haidate', 'Dragon Haidate', 'epic', 'heavy', 3, { armor: 13, contact: 0.2, res: { fire: 0.1 } }, { ...ACT3, shape: 'haidate', colors: DRAGON });
+A('legs', 'tengu_hakama', 'Tengu Hakama', 'epic', 'light', 1, { dash: 0.2, move: 0.04, armor: 3 }, { ...ACT2, shape: 'hakama', colors: { p: '#2b2b2b', s: '#c0283a', t: '#efe9df' } });
+I('tsuba', 'tsuba_snow', 'Snowdrift Guard', 'epic', { parry: 3, armor: 11, res: { frost: 0.1 } }, { ...ACT4, shape: 'round', colors: { p: SNOW.p, s: SNOW.s } });
+A('legs', 'avalanche_haidate', 'Avalanche Haidate', 'epic', 'heavy', 3, { armor: 15, contact: 0.2, res: { frost: 0.1 } }, { ...ACT4, shape: 'haidate', colors: SNOW });
+I('saya', 'saya_jade', 'Jade Saya', 'rare', { draw: 0.25, cdr: 0.07 }, { colors: { p: '#2f9a6a', s: '#e6fff0' } });
+// Firefly (light, Act 1)
+const FIREFLY = { p: '#2a3a2e', s: '#d8f26a', t: '#ffe98a' };
+A('head', 'firefly_kasa', 'Firefly Kasa', 'rare', 'light', 1, { armor: 2, luck: 0.06, crit: 0.02 }, { shape: 'kasa', colors: FIREFLY });
+A('body', 'firefly_haori', 'Firefly Haori', 'epic', 'light', 1, { move: 0.06, armor: 3, cdr: 0.05 }, { shape: 'haori', colors: FIREFLY });
+A('legs', 'firefly_wraps', 'Firefly Wraps', 'rare', 'light', 1, { move: 0.04, dash: 0.1, armor: 2 }, { shape: 'pants', colors: FIREFLY });
+A('feet', 'firefly_sandals', 'Firefly Sandals', 'rare', 'light', 1, { move: 0.06 }, { shape: 'sandal', colors: FIREFLY });
+I('saya', 'saya_firefly', 'Lantern Saya', 'rare', { draw: 0.2, cdr: 0.08 }, { colors: { p: FIREFLY.p, s: FIREFLY.s } });
+I('charm', 'charm_firefly', 'Firefly Jar', 'rare', { luck: 0.1, magnet: 20 }, { colors: { p: FIREFLY.s, s: FIREFLY.p } });
+// Tortoise (heavy, Act 2)
+const TORTOISE = { p: '#5a7a4a', s: '#3a4a2a', t: '#d8b25a' };
+A('head', 'tortoise_helm', 'Tortoise Helm', 'rare', 'heavy', 3, { armor: 13, stunRes: 0.3 }, { ...ACT2, shape: 'jingasa', colors: TORTOISE });
+A('body', 'tortoise_shell', 'Tortoise Shell Dō', 'epic', 'heavy', 3, { armor: 21, kbRes: 0.35 }, { ...ACT2, shape: 'plate', colors: TORTOISE });
+A('legs', 'tortoise_haidate', 'Tortoise Haidate', 'rare', 'heavy', 3, { armor: 12, contact: 0.25 }, { ...ACT2, shape: 'haidate', colors: TORTOISE });
+A('feet', 'tortoise_boots', 'Tortoise Boots', 'rare', 'heavy', 3, { armor: 11, iceGrip: 1 }, { ...ACT2, shape: 'boot', colors: TORTOISE });
+I('tsuba', 'tsuba_tortoise', 'Shell Guard', 'rare', { parry: 5, armor: 8 }, { ...ACT2, shape: 'round', colors: { p: TORTOISE.p, s: TORTOISE.t } });
+I('kashira', 'kashira_tortoise', 'Shell Cap', 'rare', { crit: 0.06, kb: 0.3, armor: 3 }, { ...ACT2, colors: { p: TORTOISE.p, s: TORTOISE.t } });
+// Salamander (light, Act 3)
+const SALAMANDER = { p: '#1f1a22', s: '#ff5a2a', t: '#ffc23a' };
+I('blade', 'salamander_blade', 'Salamander Tongue', 'epic', { dmg: 20, reach: 28, el: 'fire', aspd: 0.06 }, { ...ACT3, colors: { p: '#ff7a3a', s: '#ffe28a', t: '#5a1a1a' } });
+A('head', 'salamander_band', 'Salamander Band', 'rare', 'light', 1, { armor: 3, crit: 0.03, res: { fire: 0.1 } }, { ...ACT3, shape: 'band', colors: SALAMANDER });
+A('body', 'salamander_robe', 'Salamander Robe', 'epic', 'light', 1, { move: 0.07, armor: 5, res: { fire: 0.15 } }, { ...ACT3, shape: 'kimono', colors: SALAMANDER });
+A('legs', 'salamander_wraps', 'Salamander Wraps', 'rare', 'light', 1, { dash: 0.15, move: 0.04, armor: 3 }, { ...ACT3, shape: 'pants', colors: SALAMANDER });
+A('feet', 'salamander_tabi', 'Salamander Tabi', 'rare', 'light', 1, { move: 0.06, res: { fire: 0.1 } }, { ...ACT3, shape: 'tabi', colors: SALAMANDER });
+I('tsuka', 'tsuka_salamander', 'Emberskin Wrap', 'rare', { aspd: 0.14, crit: 0.02 }, { ...ACT3, colors: { p: SALAMANDER.p, s: SALAMANDER.s } });
+// Narwhal (heavy, Act 4)
+const NARWHAL = { p: '#4a6a8a', s: '#2a3a5a', t: '#f4f0e0' };
+I('blade', 'narwhal_tusk', 'Narwhal Tusk', 'epic', { dmg: 23, reach: 32, el: 'frost' }, { ...ACT4, colors: { p: '#f4f0e0', s: '#ffffff', t: '#a8b8c8' } });
+A('head', 'narwhal_helm', 'Narwhal Helm', 'rare', 'heavy', 3, { armor: 14, stunRes: 0.25, res: { frost: 0.1 } }, { ...ACT4, shape: 'crest', colors: NARWHAL });
+A('body', 'narwhal_do', 'Narwhal Dō', 'epic', 'heavy', 3, { armor: 22, kbRes: 0.3, res: { frost: 0.1 } }, { ...ACT4, shape: 'plate', colors: NARWHAL });
+A('legs', 'narwhal_haidate', 'Narwhal Haidate', 'rare', 'heavy', 3, { armor: 13, contact: 0.2 }, { ...ACT4, shape: 'haidate', colors: NARWHAL });
+A('feet', 'narwhal_boots', 'Narwhal Boots', 'rare', 'heavy', 3, { armor: 12, iceGrip: 1 }, { ...ACT4, shape: 'boot', colors: NARWHAL });
+I('kashira', 'kashira_narwhal', 'Tusk Cap', 'rare', { crit: 0.11, kb: 0.2 }, { ...ACT4, colors: { p: NARWHAL.t, s: NARWHAL.p } });
+
+// Every part belongs to a set. Parts that name theirs above keep it; this
+// table places the rest (bonuses and powers: data/sets.js).
+const SET_PARTS = {
+  wanderer: 'wakizashi_steel tsuba_open tsuka_silk saya_wood kashira_horn charm_cord kasa kimono hakama waraji',
+  ashigaru: 'nodachi_steel tsuba_iron tsuka_leather saya_lacquer kashira_brass charm_coin jingasa padded_do haidate suneate',
+  ronin: 'iron_blade tsuba_wide tsuka_cotton saya_red kashira_iron charm_bell hachimaki haori trousers tabi',
+  ironguard: 'tamahagane tsuba_bronze kashira_silver iron_kabuto lamellar_do iron_haidate kogake',
+  festival: 'frost_iron tsuka_rayskin saya_ash charm_jade travel_hat happi ninja_wraps geta',
+  pathfinder: 'dash_slice flame_guard gale_sheath stonebreaker spirit_charm',
+  celestial: 'sun_kabuto dragon_do phantom_hakama cloud_geta',
+  shadow: 'obsidian_edge kagemusha_guard vampiric_wrap echo_saya kunai_bandolier shadowstep_hakama',
+  dragon: 'dragonfang ember_steel dragon_kabuto ember_geta phoenix_feather tsuba_dragon dragon_haidate',
+  tengu: 'tengu_kasa wind_haori cloudstep_tabi cyclone_wrap blossom_charm tengu_hakama',
+  avalanche: 'glacier_edge tidebreaker yeti_hood avalanche_do shoal_boots tsuba_snow avalanche_haidate',
+  jadetiger: 'jade_blade tsuba_lotus tsuka_tiger kashira_tiger charm_fortune saya_jade',
+  firefly: 'firefly_kasa firefly_haori firefly_wraps firefly_sandals saya_firefly charm_firefly',
+  tortoise: 'tortoise_helm tortoise_shell tortoise_haidate tortoise_boots tsuba_tortoise kashira_tortoise',
+  salamander: 'salamander_blade salamander_band salamander_robe salamander_wraps salamander_tabi tsuka_salamander',
+  narwhal: 'narwhal_tusk narwhal_helm narwhal_do narwhal_haidate narwhal_boots kashira_narwhal',
+  crystal: 'mirror_guard geode_do',
+  magma: 'magma_edge',
+  frostlotus: 'moonfrost frostbloom',
+  storm: 'stormglass thunderclap thunderhead drum_wrap',
+  spirit: 'rotbane spirit_sheath grove_wraps',
+  ironwood: 'earthsplitter ironbark_do iron_shod thornward_haidate',
+};
+for (const set in SET_PARTS) {
+  for (const id of SET_PARTS[set].split(' ')) {
+    const d = list.find((x) => x.id === id);
+    if (!d || d.set) throw new Error('set table: ' + set + ' / ' + id);
+    d.set = set;
+  }
+}
+
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
 export const ITEM_LIST = list;
 

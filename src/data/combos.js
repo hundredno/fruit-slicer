@@ -1,4 +1,4 @@
-// Cutting combos (prompt_3): button sequences, how hard they hit and what else
+// Cutting combos (prompt_3, prompt_4): button sequences, how hard they hit and what else
 // they do. The sim lives in sim/combat.js + sim/world.js (comboMove); this is the
 // list the pause menu and the first-time pop-ups show.
 import { input } from '../core/input.js';
@@ -25,15 +25,56 @@ export const COMBOS = [
     does: 'Stand still and the samurai sheathes the sword. Slash from the saya to draw and cut in one motion.',
     keys: ['(stand still)', 'slash'], touch: '(stand still) then SLASH', pad: ['(stand still)', 'slash'],
   },
+  {
+    id: 'swallow', name: 'Swallow Turn', power: 'x1.3',
+    does: 'Turn round and slash at once: one cut that hits behind and in front of you.',
+    keys: ['(turn round)', 'slash'], touch: '(turn round) then SLASH', pad: ['(turn round)', 'slash'],
+  },
+  {
+    id: 'step', name: 'Step Cut', power: 'x1.4',
+    does: 'A long lunge that closes the gap. It never carries you off a ledge.',
+    keys: ['right', 'right', 'slash'], touch: 'flick the stick FORWARD twice, SLASH', pad: ['forward', 'forward', 'slash'],
+  },
+  {
+    id: 'wall', name: 'Wall Cut', power: 'x1.5',
+    does: 'Jump off a wall and slash: a flying cut across the gap.',
+    keys: ['(wall jump)', 'slash'], touch: '(wall jump) then SLASH', pad: ['(wall jump)', 'slash'],
+  },
+  {
+    id: 'helm', name: 'Helm Splitter', power: 'x1.6, breaks shields',
+    does: 'Drop straight down on their heads. Splits any shield below you.',
+    keys: ['(in the air)', 'down + slash'], touch: '(in the air) stick DOWN + SLASH', pad: ['(in the air)', 'down + slash'],
+  },
+  {
+    id: 'rising', name: 'Rising Dragon', power: 'x1.6',
+    does: 'An uppercut that throws fruit into the air. Needs solid ground (S + jump drops through thin platforms).',
+    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
+  },
+  {
+    id: 'riposte', name: 'Riposte', power: 'x1.8',
+    does: 'Parry a hit, then slash: a fast stab that staggers the attacker.',
+    keys: ['parry', '(a hit)', 'slash'], touch: 'PARRY a hit, then SLASH', pad: ['parry', '(a hit)', 'slash'],
+  },
+  {
+    id: 'moon', name: 'Moon Cut', power: 'x2.2',
+    does: 'Hold slash until the blade shines, then let go: one huge cut.',
+    keys: ['(hold)', 'slash', '(let go)'], touch: 'hold SLASH, let go when it shines', pad: ['(hold)', 'slash', '(let go)'],
+  },
+  {
+    id: 'blossom', name: 'Blossom Ender', power: 'x2.5',
+    does: 'Land all three cuts of a Three-Cut, then finish with a spin that hits all round.',
+    keys: ['slash', 'slash', 'slash', 'down + slash'], touch: 'SLASH x3 (all land), then stick DOWN + SLASH', pad: ['slash', 'slash', 'slash', 'down + slash'],
+  },
 ];
 
 const KEY_NAMES = { Space: 'SPACE', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', ArrowDown: 'DOWN', ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER' };
-const keyName = (code) => KEY_NAMES[code] || code.replace(/^Key|^Digit/, '');
+export const keyName = (code) => KEY_NAMES[code] || code.replace(/^Key|^Digit/, '');
 
 function bindName(action, mode) {
+  if (action.includes(' + ')) return action.split(' + ').map((a) => bindName(a, mode)).join(' + ');
   if (action.startsWith('(')) return action;
   if (mode === 'pad') {
-    if (action === 'down') return 'DOWN';
+    if (action === 'down' || action === 'forward') return action.toUpperCase();
     const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
     const i = settings.padBindings && settings.padBindings[action];
     return i != null && PAD[i] ? PAD[i] : action.toUpperCase();

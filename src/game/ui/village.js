@@ -1,8 +1,9 @@
 // Village NPC panels (P10) and the map menu: forge, shop, sushi chef (quick
-// slots), dojo (practice, Dojo Trials, Fruitpedia), tailor (dyes), side
+// slots), dojo (its games, practice, Fruitpedia), tailor (dyes), side
 // quests; settings, achievements, save export/import, difficulty.
 import { h, btn, openOverlay, toast, pixelImg } from './dom.js';
 import { openGear, itemRow } from './gear.js';
+import { dojoGames } from './dojoMenu.js';
 import { openSettings } from './settingsPanel.js';
 import { confirmBox } from '../scenes/title.js';
 import { scenes } from '../scenes/manager.js';
@@ -176,10 +177,9 @@ const SERVICES = {
   },
   dojo(save, rerender, ov) {
     return h('div', { class: 'menu' },
-      btn('Practice run (no loot)', () => scenes.go('level', { levelId: 'test', practice: true })),
-      btn('Dojo Trials', () => scenes.go('dojo'), 'alt'),
+      dojoGames(save),
+      btn('Practice run (no loot)', () => scenes.go('level', { levelId: 'test', practice: true }), 'alt'),
       btn('Fruitpedia', () => openPedia(), 'alt'),
-      h('p', { class: 'small' }, 'Trials: endless waves with a daily seed. Best: wave ' + ((save.dojo && save.dojo.best) || 0) + '.'),
       canNewGamePlus(save) ? btn('Begin New Game+ ' + ((save.ng || 0) + 1), () => confirmBox(
         'Walk the road again from 1-1 with everything you carry. Level clears, secrets and map chests reset; fruit grow stronger, ' +
         'many turn elite, and every drop rolls twice. Difficulty stays ' + DIFFICULTY[save.difficulty].name + ' for the whole cycle.',

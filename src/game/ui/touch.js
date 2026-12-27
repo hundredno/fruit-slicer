@@ -56,10 +56,9 @@ export const touchUI = {
 
   release() {
     input.touchState.moveX = input.touchState.moveY = 0;
-    input.touchState.jump = input.touchState.parry = false;
+    input.touchState.jump = input.touchState.parry = input.touchState.slash = false;
     this.stickId = null;
     for (const b of Object.values(this.btns || {})) b.classList.remove('on');
-    clearInterval(this.repeat);
   },
 
   button(label, kind) {
@@ -80,8 +79,7 @@ export const touchUI = {
         input.touchState.parry = true;
       } else if (kind === 'slash') {
         input.latch.slash = { btn: true };
-        clearInterval(this.repeat);
-        this.repeat = setInterval(() => { input.latch.slash = { btn: true }; }, 240);
+        input.touchState.slash = true; // held: charges the Moon Cut
       } else if (kind === 'special') {
         input.specialDown('touch');
         lastX = e.clientX;
@@ -110,7 +108,7 @@ export const touchUI = {
       b.classList.remove('on');
       if (kind === 'jump') input.touchState.jump = false;
       else if (kind === 'parry') input.touchState.parry = false;
-      else if (kind === 'slash') clearInterval(this.repeat);
+      else if (kind === 'slash') input.touchState.slash = false;
       else if (kind === 'special') {
         if (e.type === 'pointercancel') input.sp.held = false;
         else input.specialUp('touch');

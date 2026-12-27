@@ -2,6 +2,7 @@
 // loadout, death (lanterns / smoke bomb) and results overlays; banks the run.
 import { h, btn, openOverlay, linksRow, overlayCount, closeTop, uiRoot, toast, pixelImg } from '../ui/dom.js';
 import { openGear, reveal } from '../ui/gear.js';
+import { celebrateSets, newFullSets } from '../ui/sets.js';
 import { openSettings } from '../ui/settingsPanel.js';
 import { touchUI } from '../ui/touch.js';
 import { confirmBox } from './title.js';
@@ -11,6 +12,7 @@ import { World } from '../sim/world.js';
 import { WorldRenderer, itemIcon } from '../render/worldRenderer.js';
 import { Hud, fmtTime } from '../render/hud.js';
 import { Finisher, finisherTrigger } from '../render/finisher.js';
+import { PowerCloseup, closeupTrigger } from '../render/powerCloseup.js';
 import { COMBOS, comboInput } from '../../data/combos.js';
 import { Cutscene } from '../cutscene.js';
 import { CUTSCENES } from '../../data/cutscenes.js';
@@ -80,7 +82,14 @@ export const levelScene = {
     this.world.camera.setView(display.vw, display.vh);
     this.fps = { t: 0, n: 0, v: 0 };
     audio.music(this.world.level.meta.music || 'orchard');
-    if (levelId === '1-1') this.story('level_1_1');
+    // a set finished on the way here (or picked at the forge) shows its power
+    const sets = () => {
+      if (this.practice || !newFullSets(save, stats).length) return;
+      this.pause(true);
+      celebrateSets(stats, () => this.pause(false));
+    };
+    if (levelId === '1-1') this.story('level_1_1', { then: sets });
+    else sets();
   },
 
   exit() {
@@ -373,7 +382,7 @@ export const levelScene = {
     if (f.pause) return this.openPause();
     if (this.fin) {
       // the finisher close-up: the world stands still until the cut lands
-      if (this.fin.t > 12 && (f.slash || f.swipe || f.jump)) this.fin.skip();
+      if (this.fin.t > (this.fin.keepHud ? 3 : 8) && (f.slash || f.swipe || f.jump || f.special)) this.fin.skip();
       const held = this.fin.update();
       if (held) this.process(held);
       if (this.fin.done) this.endFinisher();
@@ -390,6 +399,11 @@ export const levelScene = {
       // hold this frame's events back: they land with the cut
       this.finAt = w.frame;
       this.fin = new Finisher(this.renderer, w, trig, ev);
+      return;
+    }
+    const pow = closeupTrigger(ev);
+    if (pow) {
+      this.fin = new PowerCloseup(this.renderer, w, pow, ev);
       return;
     }
     this.process(ev);
@@ -454,6 +468,7 @@ export const levelScene = {
       this.cut.draw(g, vw, vh);
     } else if (this.fin) {
       this.fin.draw(g, vw, vh);
+      if (this.fin.keepHud) this.hud.draw(g, w, this.renderer, vw, vh, { rightInset: 64, mode: input.mode });
     } else {
       this.renderer.draw(g, vw, vh);
       this.hud.draw(g, w, this.renderer, vw, vh, { rightInset: 64, mode: input.mode });

@@ -5,7 +5,8 @@ import { profile } from '../profile.js';
 import { ITEMS, KATANA_SLOTS, ARMOUR_SLOTS, SLOT_NAMES } from '../../data/items.js';
 import { RARITY, RARITIES } from '../../data/rarity.js';
 import { ABILITIES } from '../../data/abilities.js';
-import { SETS } from '../../data/sets.js';
+import { SETS, setFull } from '../../data/sets.js';
+import { renderSets, celebrateSets } from './sets.js';
 import { DYES } from '../../data/dyes.js';
 import { ELEMENTS } from '../../data/elements.js';
 import { computeStats, statLines } from '../sim/equipment.js';
@@ -99,11 +100,11 @@ function statsCard(stats) {
   const lines = statLines(stats);
   return h('div', { class: 'stats' },
     h('table', {}, lines.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))),
-    stats.actives.length ? h('div', { class: 'small' }, 'Specials: ' + stats.actives.map((a) => ABILITIES[a].name).join(', ')) : null,
+    stats.actives.length ? h('div', { class: 'small' }, 'Specials: ' + stats.actives.map((a) => (ABILITIES[a].set ? '\u2605' : '') + ABILITIES[a].name).join(', ')) : null,
     stats.passives.length ? h('div', { class: 'small' }, 'Passives: ' + stats.passives.map((a) => ABILITIES[a].name).join(', ')) : null,
     ...Object.entries(stats.sets).filter(([id]) => SETS[id]).map(([id, n]) => {
       const set = SETS[id];
-      return h('div', { class: 'small setline' }, h('b', { style: { color: set.color } }, set.name + ' ' + n + '/6'), ' ',
+      return h('div', { class: 'small setline' }, h('b', { style: { color: set.color } }, set.name + ' ' + Math.min(n, setFull(id)) + '/' + setFull(id)), ' ',
         set.bonuses.map((b) => h('span', { class: n >= b.n ? 'up' : 'faded' }, '[' + b.n + '] ' + b.desc + '  ')));
     }),
   );
@@ -114,7 +115,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
   const state = { tab, slot: tab === 'armour' || tab === 'dye' ? 'head' : 'blade', dye: null, salv: new Set() };
   const body = h('div', { class: 'gbody' });
   const tabs = h('div', { class: 'tabs' });
-  const tabList = full ? [['katana', 'Katana'], ['armour', 'Armour'], ['fuse', 'Fuse'], ['salvage', 'Salvage'], ['dye', 'Dye']] : [['katana', 'Katana'], ['armour', 'Armour']];
+  const tabList = full ? [['katana', 'Katana'], ['armour', 'Armour'], ['sets', 'Sets'], ['fuse', 'Fuse'], ['salvage', 'Salvage'], ['dye', 'Dye']] : [['katana', 'Katana'], ['armour', 'Armour'], ['sets', 'Sets']];
   const goldEl = h('span', { class: 'gold' });
   const panel = h('div', { class: 'panel gear' },
     h('div', { class: 'ghead' }, h('h2', {}, title), goldEl, btn('Close', () => ov.close(), 'sm alt')),
@@ -126,6 +127,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
     profile.write();
     if (onChange) onChange();
     render();
+    celebrateSets(computeStats(equippedIds(save)));
   };
 
   function renderTabs() {
@@ -301,6 +303,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
     renderTabs();
     body.innerHTML = '';
     if (state.tab === 'katana' || state.tab === 'armour') renderEquip();
+    else if (state.tab === 'sets') renderSets(body, state, changed, render);
     else if (state.tab === 'fuse') renderFuse();
     else if (state.tab === 'salvage') renderSalvage();
     else renderDye();

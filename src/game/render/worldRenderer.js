@@ -12,6 +12,9 @@ import { splitSprite } from '../../gfx/slice.js';
 import { bakeSamurai, drawSamurai, handOffset, headTop, armourIcon, sayaMouth } from '../../gfx/samurai.js';
 import { FLIP_FRAMES } from '../sim/player.js';
 import { drawVictim } from './finisher.js';
+import { drawSetPowers, setPowerEvent } from './setPowerFx.js';
+import { MOVES, CHARGE_FRAMES } from '../sim/combat.js';
+import { COMBOS } from '../../data/combos.js';
 import { bakeKatana, drawKatana, partIcon } from '../../gfx/katanaArt.js';
 import { Particles, ring, disc } from '../../gfx/particles.js';
 import { font } from '../../gfx/font.js';
@@ -36,6 +39,11 @@ function arcOf(s) {
     const dir = fw;
     return { a0: s.angle - dir * 1.85, span: 3.1, dir };
   }
+  // prompt_4 combos: spins go right round, the uppercut starts at the ankles
+  if (s.move === 'swallow' || s.move === 'blossom') return { a0: fw > 0 ? Math.PI : 0, span: Math.PI * 1.98, dir: -fw };
+  if (s.move === 'rising') return { a0: s.angle + fw * 2.1, span: 3.3, dir: -fw };
+  if (s.move === 'moon') return { a0: s.angle - fw * 2.1, span: 3.9, dir: fw };
+  if (s.move === 'wall') return { a0: s.angle - fw * 1.8, span: 3, dir: fw };
   if (s.move === 'horizontal' || s.move === 'sweep') {
     // behind -> under (the near side of the circle) -> in front
     return { a0: fw > 0 ? Math.PI : 0, span: Math.PI, dir: -fw };
@@ -162,6 +170,8 @@ function foodSprite(id) {
   return pb.toCanvas();
 }
 
+const MOVE_SFX = { swallow: 'sweep', step: 'dash', wall: 'swipe', rising: 'slash3', riposte: 'stab', moon: 'quickDraw', blossom: 'slash3' };
+
 export class WorldRenderer {
   constructor() {
     this.parts = new Particles();
@@ -179,6 +189,8 @@ export class WorldRenderer {
     this.marks = []; // ground warnings for icicles, lightning and tendrils
     this.strikes = []; // drawn lightning columns
     this.cutFlashes = [];
+    this.powerMarks = []; // slash marks left on fruit by special powers
+    this.glintT = 0; // light running down the blade
     this.maskT = 0;
     this.springT = new Map();
     this.levelBanner = null;
@@ -212,6 +224,8 @@ export class WorldRenderer {
     this.baked = bakeLevel(world.level, this.biome);
     this.sp = tileSprites();
     this.parts.clear();
+    this.powerMarks = [];
+    this.glintT = 0;
     this.setGear(gear);
     this.levelBanner = { text: world.level.meta.name || 'Orchard Road', t: 0 };
     this.titleCard = null;
@@ -232,7 +246,33 @@ export class WorldRenderer {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, c.width, c.height);
     this.ghostAtlas = { ...this.samurai, atlas: c };
+    this.shadowA = null;
     this.bladeColor = (ITEMS[gear.equipped.blade] && ITEMS[gear.equipped.blade].colors.s) || '#ffffff';
+  }
+
+  // The samurai as a dark silhouette (shadow clones), made on first use.
+  shadowAtlas() {
+    if (!this.shadowA) {
+      const a = this.samurai.atlas;
+      const c = makeCanvas(a.width, a.height);
+      const g = ctx2d(c);
+      g.drawImage(a, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = 0.8;
+      g.fillStyle = '#4a2f7a';
+      g.fillRect(0, 0, c.width, c.height);
+      this.shadowA = { ...this.samurai, atlas: c };
+    }
+    return this.shadowA;
+  }
+
+  // A special power's hit: a slash mark in its colour, crossing the fruit.
+  powerMark(e) {
+    const def = ABILITIES[e.power];
+    if (!def) return;
+    if (this.powerMarks.length > 23) this.powerMarks.shift();
+    const n = this.powerMarks.length;
+    this.powerMarks.push({ id: e.id, x: e.x, y: e.y, r: e.r || 8, a: (n % 2 ? 0.7 : -0.7) + (Math.random() - 0.5) * 0.7, color: e.el ? elColor(e.el) : def.color, el: e.el, t: 26 });
   }
 
   shake(mag, t = 12) {
@@ -248,12 +288,13 @@ export class WorldRenderer {
   }
   // Cutting combos: call out the move; the first time, say how it is done.
   moveName(id, x, y, shown = false) {
-    const names = { sweep: 'LOW SWEEP', slam: 'BACK-FLIP SLAM', stab: 'THREE-CUT' };
-    if (!shown) this.parts.text(x, y - 26, names[id], '#ffcf4a', { life: 40 });
+    const name = COMBOS.find((c) => c.id === id).name.toUpperCase();
+    if (this.demo) return;
+    if (!shown) this.parts.text(x, y - 26, name, '#ffcf4a', { life: 40 });
     const seen = (settings.combosSeen || '').split(',');
     if (seen.includes(id)) return;
     saveSettings({ combosSeen: [...seen.filter(Boolean), id].join(',') });
-    this.banner('NEW COMBO: ' + names[id] + ' - ' + comboInput(id), '#ffcf4a');
+    this.banner('NEW COMBO: ' + name + ' - ' + comboInput(id), '#ffcf4a');
   }
 
   banner(text, color, rarity = null) {
@@ -268,18 +309,19 @@ export class WorldRenderer {
     for (const e of events) {
       switch (e.type) {
         case 'slash':
-          audio.play(e.swipe ? 'swipe' : e.move === 'stab' ? 'stab' : e.move === 'sweep' ? 'sweep' : e.step === 2 ? 'slash3' : 'slash');
+          audio.play(e.swipe ? 'swipe' : MOVE_SFX[e.move] ? MOVE_SFX[e.move] : e.move === 'stab' ? 'stab' : e.move === 'sweep' ? 'sweep' : e.step === 2 ? 'slash3' : 'slash');
           if (e.quick) {
             // quick draw: the blade leaves the saya in one bright line
             audio.play('quickDraw');
             const f = w.player.facing;
             for (let i = 0; i < 10; i++) P.spawn({ x: e.x + f * (4 + i * 3), y: e.y + 2, vx: f * 0.6, vy: 0, g: 0, life: 8 + (i % 3), size: 1, color: i % 2 ? '#ffffff' : '#fff3c0' });
           }
-          if (e.draw) {
+          if (e.draw && !MOVES[e.move]) {
             P.text(e.x, e.y - 14, 'IAI!', '#ffe07a', { life: 30 });
             P.spawn({ type: 'ring', x: e.x, y: e.y, r: 14, size: 2, life: 12, color: '#ffffff', g: 0 });
           }
-          if (e.move === 'sweep') this.moveName('sweep', e.x, e.y);
+          if (MOVES[e.move] && e.move !== 'stab') this.moveName(e.move, e.x, e.y);
+          this.comboJuice(e);
           break;
         case 'move':
           if (e.id === 'threeCut') {
@@ -294,6 +336,19 @@ export class WorldRenderer {
           audio.play('dizzy');
           P.burst(e.x, e.y + 4, 6, { color: '#d8c8a8', speed: 1.2, life: 16, g: 0.05, spread: Math.PI, angle: -Math.PI / 2 });
           if (!e.boss) P.text(e.x, e.y - 12, 'DIZZY', '#ffe07a', { life: 34 });
+          break;
+        case 'charged':
+          audio.play('cooldown');
+          audio.play('sheathClick');
+          this.glintT = 18;
+          P.spawn({ type: 'ring', x: e.x, y: e.y, r: 14, size: 3, life: 12, color: '#fff3c0', g: 0 });
+          break;
+        case 'helm':
+          audio.play('dive');
+          this.moveName('helm', e.x, e.y - 20);
+          break;
+        case 'setPower': case 'setHit': case 'setBoom':
+          setPowerEvent(this, e);
           break;
         case 'flip':
           audio.play('flip');
@@ -316,7 +371,7 @@ export class WorldRenderer {
           }
           P.spawn({ type: 'ring', x: e.x, y: e.y - 2, r: e.r * 0.6, size: 2, life: 12, color: '#fff3c0', g: 0 });
           this.cracks.push({ x: e.x + w.player.facing * 6, y: e.y, t: 70 });
-          if (e.n) P.text(e.x, e.y - 34, 'SLAM!', '#ff9a4a', { life: 50, big: true, scale: 2 });
+          if (e.n) P.text(e.x, e.y - 34, e.helm ? 'SPLIT!' : 'SLAM!', '#ff9a4a', { life: 50, big: true, scale: 2 });
           break;
         }
         case 'sheathed':
@@ -327,6 +382,7 @@ export class WorldRenderer {
           audio.play('unsheath');
           break;
         case 'hit': {
+          if (e.power) this.powerMark(e);
           if (e.dot) {
             P.text(e.x + (Math.random() - 0.5) * 8, e.y - 6, e.dmg, '#ffb27a', { life: 30, vy: -0.4 });
             break;
@@ -817,6 +873,7 @@ export class WorldRenderer {
   }
 
   onAbility(e) {
+    this.glintT = 18;
     const P = this.parts;
     const def = ABILITIES[e.id];
     const w = this.world;
@@ -882,6 +939,32 @@ export class WorldRenderer {
     }
   }
 
+  // The sparks of the newer cutting combos.
+  comboJuice(e) {
+    const P = this.parts;
+    const p = this.world.player;
+    const f = p.facing;
+    switch (e.move) {
+      case 'step':
+      case 'riposte':
+        for (let i = 0; i < 6; i++) P.spawn({ type: 'spark', x: p.x - f * 6, y: p.y - 4 - i * 3, vx: -f * (1.5 + Math.random()), vy: 0, g: 0, life: 12, color: '#ffffff' });
+        if (e.move === 'riposte') { this.flash('#9ff0ff', 3); P.spawn({ type: 'ring', x: e.x, y: e.y, r: 16, size: 2, life: 10, color: '#9ff0ff', g: 0 }); }
+        break;
+      case 'rising':
+        for (let i = 0; i < 12; i++) P.spawn({ type: 'spark', x: p.x + f * (8 + Math.random() * 12), y: p.y - i * 2, vx: f * 0.3, vy: -2 - Math.random() * 2, g: 0.03, life: 20, color: i % 2 ? '#ffcf4a' : '#ff8a4a' });
+        break;
+      case 'moon':
+        this.shake(3, 8);
+        this.flash('#fff3c0', 4);
+        break;
+      case 'blossom':
+        audio.play('petals');
+        for (let i = 0; i < 26; i++) P.spawn({ type: 'petal', x: p.x, y: p.y - 12, orbit: { x: p.x, y: p.y - 12, a: (i / 26) * 6.28, va: 0.2, rad: 8 + (i % 5) * 7, shrink: 1.025 }, g: 0, life: 40, r: i, vr: 0.2, color: i % 3 ? '#ff9ecb' : '#ffffff' });
+        break;
+      default: break;
+    }
+  }
+
   // ---------------- per-step cosmetic update ----------------
   tick() {
     this.time++;
@@ -894,6 +977,8 @@ export class WorldRenderer {
     if (this.maskT > 0) this.maskT--;
     if (this.comboBump > 0) this.comboBump--;
     if (this.slamT > 0) this.slamT--;
+    if (this.glintT > 0) this.glintT--;
+    if (this.powerMarks.length) this.powerMarks = this.powerMarks.filter((m) => --m.t > 0);
     if (this.zanshinT > 0) this.zanshinT--;
     for (const c of this.cracks) c.t--;
     if (this.cracks.length) this.cracks = this.cracks.filter((c) => c.t > 0);
@@ -917,6 +1002,11 @@ export class WorldRenderer {
     this.marks = this.marks.filter((m) => --m.t > 0);
     this.cutFlashes = this.cutFlashes.filter((c) => --c.t > 0);
     const p = w.player;
+    // winding up a Moon Cut: light gathers on the blade
+    if (p.chargeT > 10 && this.time % (p.chargeT >= CHARGE_FRAMES ? 2 : 4) === 0) {
+      const a = Math.random() * 6.28, d = 16 + Math.random() * 10;
+      P.spawn({ type: 'spark', x: p.x + Math.cos(a) * d, y: p.y - 16 + Math.sin(a) * d, vx: -Math.cos(a) * 1.3, vy: -Math.sin(a) * 1.3, g: 0, life: 13, color: p.chargeT >= CHARGE_FRAMES ? '#fff3c0' : '#8fb0e0' });
+    }
     // afterimages
     if (p.state === 'dash' && p.dash) {
       this.ghosts.push({ x: p.x, y: p.y, facing: p.facing, t: 14, color: p.dash.kind === 'shadowstep' ? '#9b7bd6' : '#ffffff' });
@@ -999,6 +1089,8 @@ export class WorldRenderer {
     for (const f of w.fruits) if (!f.dead) this.drawFruit(g, f, cam);
     if (this.finVictims) for (const v of this.finVictims) drawVictim(g, v, cam, this.time);
     this.drawPlayerPosed(g, cam);
+    drawSetPowers(this, g, cam, vw, vh);
+    this.drawPowerMarks(g, cam);
     this.drawMarks(g, cam);
     this.drawProjectiles(g, cam);
     this.drawStrikes(g, cam);
@@ -1420,12 +1512,16 @@ export class WorldRenderer {
     if (p.slash) {
       const m = p.slash.move;
       if (m === 'sweep') return 'sweep';
-      if (m === 'stab') return 'stab';
+      if (m === 'stab' || m === 'step' || m === 'riposte') return 'stab';
+      if (m === 'rising') return p.slash.t < p.slash.dur * 0.25 ? 'sweep' : 'cutHi';
+      if (m === 'moon') return p.slash.t < 3 ? 'cutHi' : p.slash.t > p.slash.dur * 0.6 ? 'zanshin' : 'attack';
+      if (m === 'blossom') return (p.slash.t >> 3) % 2 ? 'attack' : 'sweep';
       if (m === 'vertical' && p.slash.t < Math.ceil(p.slash.dur * 0.22)) return 'cutHi';
       return 'attack';
     }
     if (!p.grounded) return p.wallSliding ? 'wall' : p.vy < 0 ? 'jump' : 'fall';
     if (this.slamT > 0) return 'slamLand';
+    if (p.chargeT > 16 && Math.abs(p.vx) < 0.3) return 'cutHi';
     if (this.zanshinT > 0) return 'zanshin';
     if (p.landT > 0) return 'land';
     if (Math.abs(p.vx) > 0.3) return 'run' + (Math.floor(w.frame * Math.abs(p.vx) * 0.11) % 6);
@@ -1450,7 +1546,7 @@ export class WorldRenderer {
         pose.ang = s.angle + f * (0.35 - 0.55 * e);
         pose.ox = f * Math.round(-8 + 11 * e);
         pose.oy = 1;
-      } else if (s.move === 'stab') {
+      } else if (s.move === 'stab' || s.move === 'step' || s.move === 'riposte') {
         const th = Math.min(1, s.t / Math.max(1, Math.ceil(s.dur * 0.3)));
         pose.ang = s.angle;
         pose.ox = Math.round(Math.cos(s.angle) * (-6 + 12 * th));
@@ -1534,6 +1630,7 @@ export class WorldRenderer {
       case 'hurt': return f > 0 ? -2.2 : -0.94;
       case 'wall': return f > 0 ? 2.4 : 0.74;
       case 'jump': case 'fall': return f > 0 ? -0.45 : Math.PI + 0.45;
+      case 'cutHi': return f > 0 ? -2.1 : -1.04; // held high: a Moon Cut waiting
       default:
         if (frame.startsWith('run')) return f > 0 ? 0.5 : Math.PI - 0.5;
         return f > 0 ? -0.8 : Math.PI + 0.8;
@@ -1622,6 +1719,8 @@ export class WorldRenderer {
     if (p.grounded && Math.abs(p.vx) > 1.1 && this.time % 6 === 0 && quality.tier.particles !== false) {
       this.parts.spawn({ x: p.x - p.facing * 5, y: p.y - 1, vx: -p.facing * 0.4, vy: -0.25, g: -0.005, life: 16, size: 2, color: '#d8c8a8' });
     }
+    // spinning cuts turn the body with the blade
+    const spin = p.slash && (p.slash.move === 'blossom' || p.slash.move === 'swallow') && (p.slash.t >> 2) % 2 ? -1 : 1;
     const sp = this.swordPose(p, frame);
     const ang = sp.ang;
     const ho = sp.abs ? { x: sp.ox, y: sp.oy } : (() => { const h = handOffset(this.samurai, frame, p.facing); return { x: h.x + sp.ox, y: h.y + sp.oy }; })();
@@ -1636,13 +1735,14 @@ export class WorldRenderer {
       g.translate(-x, -(y - 14));
     }
     if (frame !== 'dead' && behind) drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
-    drawSamurai(g, this.samurai, frame, x, y, p.facing);
+    drawSamurai(g, this.samurai, frame, x, y, p.facing * spin);
     if (frame !== 'dead' && !behind) {
       if (this.katana.glow && quality.tier.glow && this.time % 3 === 0 && sp.variant === 'full') {
         const r = 10 + Math.random() * 16;
         this.parts.spawn({ x: p.x + ho.x + Math.cos(ang) * r, y: p.y + ho.y + Math.sin(ang) * r, vx: 0, vy: -0.3, g: 0, life: 14, color: this.katana.glow });
       }
       drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
+      if ((this.glintT > 0 || p.chargeT >= CHARGE_FRAMES) && sp.variant === 'full') this.drawGlint(g, x + ho.x, y + ho.y, ang, p.chargeT >= CHARGE_FRAMES);
     }
     if (flipping) g.restore();
     // the dive: speed lines streaming up behind the falling blade
@@ -1701,14 +1801,14 @@ export class WorldRenderer {
     const k = Math.min(1, s.t / activeEnd);
     const e = 1 - (1 - k) * (1 - k);
     const fade = s.t > activeEnd ? 1 - (s.t - activeEnd) / 4 : 1;
-    if (s.move === 'stab') return this.drawStabTrail(g, s, cx, cy, reach * 1.35, k, fade);
+    if (s.move === 'stab' || s.move === 'step' || s.move === 'riposte') return this.drawStabTrail(g, s, cx, cy, reach * 1.35, k, fade);
     const { a0, span, dir } = arcOf(s);
     const sweep = span * e;
     // a horizontal cut and the low sweep are flat ellipses (the cut goes round
     // the body); the sweep hugs the ground
-    const flat = s.move === 'horizontal' ? 0.34 : s.move === 'sweep' ? 0.28 : 1;
+    const flat = s.move === 'horizontal' || s.move === 'swallow' ? 0.34 : s.move === 'sweep' ? 0.28 : s.move === 'blossom' ? 0.5 : 1;
     if (s.move === 'sweep') cy += p.state === 'slide' ? 4 : 10;
-    const r1 = reach * (s.move === 'sweep' ? 1.1 : 1), r0 = reach * 0.45;
+    const r1 = reach * (s.move === 'sweep' ? 1.1 : (MOVES[s.move] && MOVES[s.move].reach) || 1), r0 = reach * 0.45;
     // Rasterise the crescent per pixel into a buffer (no overlapping alpha).
     const S = Math.ceil(r1) * 2 + 4, C = S / 2;
     if (!this.trail || this.trail.width < S) {
@@ -1718,7 +1818,7 @@ export class WorldRenderer {
     }
     const img = this.trailImg, d = img.data, W = img.width;
     d.fill(0);
-    const bc = PixelBuf.rgb(this.bladeColor);
+    const bc = PixelBuf.rgb(s.move === 'blossom' ? '#ff9ecb' : s.move === 'moon' ? '#ffe28a' : s.move === 'rising' ? '#ff9a4a' : this.bladeColor);
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         const dx = x + 0.5 - C, dy = y + 0.5 - C;
@@ -1740,6 +1840,42 @@ export class WorldRenderer {
     g.globalAlpha = 0.9 * fade;
     if (flat < 1) g.drawImage(this.trail, 0, 0, S, S, Math.round(cx - C), Math.round(cy - C * flat), S, Math.round(S * flat));
     else g.drawImage(this.trail, 0, 0, S, S, Math.round(cx - C), Math.round(cy - C), S, S);
+    g.globalAlpha = 1;
+  }
+
+  // A point of light running down the blade (or resting at the tip, charged).
+  drawGlint(g, hx, hy, ang, charged) {
+    const L = this.katana.bladeLen || 18;
+    const u = charged && !this.glintT ? 1 : 1 - this.glintT / 18;
+    const d = 6 + L * u;
+    const x = Math.round(hx + Math.cos(ang) * d), y = Math.round(hy + Math.sin(ang) * d);
+    const r = charged ? 2 + ((this.time >> 2) % 3) : 3;
+    g.fillStyle = '#ffffff';
+    g.fillRect(x - r, y, r * 2 + 1, 1);
+    g.fillRect(x, y - r, 1, r * 2 + 1);
+    g.fillRect(x - 1, y - 1, 3, 3);
+  }
+
+  // Slash marks left by special powers: they stay on the fruit for a moment.
+  drawPowerMarks(g, cam) {
+    for (const m of this.powerMarks) {
+      const f = this.world.fruits.find((o) => o.id === m.id && !o.dead);
+      if (f) { m.x = f.x; m.y = f.y - f.r; }
+      const age = 26 - m.t;
+      const open = Math.min(1, age / 4), thin = m.t < 12 ? m.t / 12 : 1;
+      const L = m.r * 1.5 + 9, ca = Math.cos(m.a), sa = Math.sin(m.a);
+      const x = m.x - cam.x, y = m.y - cam.y;
+      for (const [wide, col, al] of [[5, m.color, 0.55], [3, m.color, 1], [1, '#ffffff', 1]]) {
+        g.globalAlpha = al * thin;
+        g.fillStyle = col;
+        for (let i = -L; i <= -L + L * 2 * open; i++) {
+          const w = Math.max(1, Math.round(wide * thin * Math.min(1, (1 - Math.abs(i) / L) * 2)));
+          g.fillRect(Math.round(x + ca * i - w / 2), Math.round(y + sa * i - w / 2), w, w);
+        }
+      }
+      // a touch of the element
+      if (m.el && m.t % 6 === 0) this.parts.spawn({ x: m.x + (Math.random() - 0.5) * m.r, y: m.y, vx: 0, vy: m.el === 'frost' ? 0.4 : -0.6, g: 0, life: 16, color: m.color });
+    }
     g.globalAlpha = 1;
   }
 

@@ -4,7 +4,7 @@ import { bossIntercept } from './boss23.js';
 import { Level, TS, T, spiritState, isSolidTile } from './level.js';
 import { createPlayer, updatePlayerMovement, P } from './player.js';
 import { createFruit, updateFruit, resetFruitIds } from './fruit.js';
-import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown } from './combat.js';
+import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown, WINDOW, CHARGE_FRAMES, BUFFER_FRAMES } from './combat.js';
 import { useAbility, tickAbilities } from './abilities.js';
 import { crackPlate } from './boss.js';
 import { damageTaken } from './equipment.js';
@@ -25,6 +25,7 @@ import { pool as poolAt } from './fruitCore.js';
 const NO_REFLECT = new Set(['shockwave', 'flame', 'pool', 'bolt', 'tendril', 'blightwave']);
 
 // Sheathing timings (frames): stand still this long, then the sheathing motion.
+const PRESSES = ['jump', 'parry', 'slash', 'swipe', 'special', 'item', 'specialCycle', 'interact'];
 export const SHEATH_AFTER = 45, SHEATH_FRAMES = 22;
 // Back-flip Slam: slash this soon after a jump (a quick, deliberate follow-up).
 export const SLAM_WINDOW = 14;
@@ -47,6 +48,9 @@ export function ngTuning(ng = 0) {
   const n = Math.min(4, Math.max(0, ng | 0));
   return { elite: n ? Math.min(0.6, 0.25 + 0.1 * n) : 0, hp: 1 + 0.3 * n, dmg: 1 + 0.15 * n, extraRoll: n > 0 };
 }
+
+// player projectiles that belong to a special power (for the slash marks)
+const SHOT_POWER = { flameArc: 'flameArc', quake: 'earthsplitter', kunai: 'kunaiFan', tide: 'tidalCut' };
 
 export class World {
   constructor({
@@ -75,7 +79,8 @@ export class World {
     this.slowmoScale = 1;
     this.slashSeq = 0;
     this.combo = { n: 0, t: 0 };
-    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null, drum: null, blades: null, timestop: null, awakened: 0 };
+    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null, drum: null, blades: null, timestop: null, awakened: 0, powers: [] };
+    this.powerSrc = null; // the special power dealing damage right now
     this.blizzard = 0;
     this.state = 'play'; // play | clearing | cleared | dead | escaping | escaped
     this.stateT = 0;
@@ -88,6 +93,7 @@ export class World {
     this.selectorOpen = false;
     this.lastFrame = null;
     this.food = { ...food };
+    this.loot = 'all'; // the dojo: 'gold' (no gear to lose) or 'none'
     this.quick = quick.slice(0, 4);
     this.selItem = 0;
     this.buffs = {};
@@ -299,28 +305,74 @@ export class World {
   }
 
   // ---------- cutting combos ----------
-  // jump -> slash (not aimed upward)       = Back-flip Slam
-  // S (down) -> slash on the ground / slide = Low Sweep
-  // slash -> slash -> slash                 = Three-Cut (handled by the slash string)
+  // Input edges the combos are read from: turning round, tapping forward twice.
+  trackInputs(p, f) {
+    const n = this.frame;
+    const dir = Math.abs(f.moveX) > 0.5 ? Math.sign(f.moveX) : 0;
+    if (dir && dir !== p.inDir) {
+      p.tap2 = p.tapDir === dir && n - p.tapFrame <= WINDOW.taps ? n : -99;
+      p.tapDir = dir;
+      p.tapFrame = n;
+      // a real turn: we were heading the other way until just now
+      if (p.heldDir === -dir && p.heldT >= 10 && n - p.heldEnd <= 6) p.turnFrame = n;
+      if (p.heldDir !== dir) p.heldT = 0;
+      p.heldDir = dir;
+    }
+    p.inDir = dir;
+    if (dir) {
+      p.heldT++;
+      p.heldEnd = n;
+    } else if (n - p.heldEnd > 6) p.heldT = 0;
+  }
+
+  // Which combo does this slash finish? The harder input wins when two match.
+  //   clean Three-Cut, then S -> slash = Blossom Ender   parry a hit -> slash = Riposte
+  //   jump off a wall -> slash = Wall Cut                S -> jump -> slash = Rising Dragon
+  //   jump -> slash = Back-flip Slam                     S + slash in the air = Helm Splitter
+  //   forward, forward -> slash = Step Cut               turn round -> slash = Swallow Turn
+  //   S -> slash on the ground / slide = Low Sweep       slash x3 = Three-Cut (the slash string)
+  // Holding slash and letting go is the Moon Cut (see step()).
   comboMove(p, f) {
     if (f.swipe) return null;
-    if (p.state === 'normal' && !p.grounded && !p.rope && this.frame - (p.jumpFrame ?? -99) <= SLAM_WINDOW) {
-      const { x: sx, y: sy } = shoulder(p);
-      let up;
-      if (f.aim) up = (f.aim.y - sy) / Math.max(1, Math.hypot(f.aim.x - sx, f.aim.y - sy));
-      else if (f.aimAngle != null) up = Math.sin(f.aimAngle);
-      else up = f.moveY < -0.5 ? -1 : 0;
-      // only with ground to land on: never flip back and dive into a pit
-      if (up > -0.55 && this.slamLandingOk(p)) return 'slam';
+    const n = this.frame;
+    const { x: sx, y: sy } = shoulder(p);
+    let up; // how far up the slash is aimed, -1 = straight up
+    if (f.aim) up = (f.aim.y - sy) / Math.max(1, Math.hypot(f.aim.x - sx, f.aim.y - sy));
+    else if (f.aimAngle != null) up = Math.sin(f.aimAngle);
+    else up = f.moveY < -0.5 ? -1 : 0;
+    const down = f.moveY > 0.5 || n - p.downFrame <= 12;
+    const low = p.state === 'slide' && bodyOverlapsSolid(this.level, p, P.h); // no room to stand
+    if ((p.grounded || p.state === 'slide') && down && !low && p.lastMove === 'stab' && n - p.cleanFrame <= WINDOW.blossom) return 'blossom';
+    if (p.state === 'normal' && n - p.parryHitFrame <= WINDOW.riposte) return 'riposte';
+    if (p.state === 'normal' && !p.grounded && !p.rope) {
+      if (n - p.wallJumpFrame <= WINDOW.wall) return 'wall';
+      if (n - p.jumpFrame <= SLAM_WINDOW) {
+        if (p.riseFrame === p.jumpFrame) return 'rising';
+        // only with ground to land on: never flip back and dive into a pit
+        if (up > -0.55 && this.slamLandingOk(p)) return 'slam';
+      }
+      if (f.moveY > 0.5 && up > -0.55 && this.floorBelow(p, [p.x - 4, p.x + 4])) return 'helm';
     }
-    if ((p.grounded || p.state === 'slide') && (f.moveY > 0.5 || this.frame - (p.downFrame ?? -99) <= 12 || p.state === 'slide')) return 'sweep';
+    if (p.state === 'normal' && p.grounded && !down) {
+      // aiming behind you is not a lunge forward
+      const aimX = f.aim ? f.aim.x - sx : f.aimAngle != null ? Math.cos(f.aimAngle) : p.tapDir;
+      if (n - p.tap2 <= WINDOW.step && p.inDir === p.tapDir && aimX * p.tapDir >= 0) {
+        p.facing = p.tapDir;
+        return 'step';
+      }
+      if (n - p.turnFrame <= WINDOW.turn) return 'swallow';
+    }
+    if ((p.grounded || p.state === 'slide') && (down || p.state === 'slide')) return 'sweep';
     return null;
   }
 
   // Ground within reach below where the flip comes down (flip drift is ~21 px).
   slamLandingOk(p) {
+    return this.floorBelow(p, [p.x - p.facing * 21, p.x - p.facing * 12]);
+  }
+  floorBelow(p, xs) {
     const L = this.level;
-    for (const x of [p.x - p.facing * 21, p.x - p.facing * 12]) {
+    for (const x of xs) {
       const tx = Math.floor(x / TS);
       let ok = false;
       for (let ty = Math.floor(p.y / TS); ty <= Math.floor(p.y / TS) + 7 && !ok; ty++) {
@@ -342,12 +394,29 @@ export class World {
     p.sheath = 'out';
     p.comboStep = 0;
     p.lastMove = 'slam';
+    p.slamKind = 'slam';
     this.emit('flip', { x: p.x, y: p.y, dir: p.facing });
+  }
+
+  // Helm Splitter: straight down from the air, through any shield.
+  startHelm(p) {
+    p.state = 'flip';
+    p.flip = { phase: 'dive', t: 0, dir: p.facing };
+    p.vx = 0;
+    p.vy = 7;
+    p.slash = null;
+    p.slashCd = 22;
+    p.sheath = 'out';
+    p.comboStep = 0;
+    p.lastMove = 'helm';
+    p.slamKind = 'helm';
+    this.emit('helm', { x: p.x, y: p.y });
   }
 
   groundSlam(p) {
     const st = this.stats;
-    const R = 46;
+    const helm = p.slamKind === 'helm';
+    const R = helm ? 34 : 46;
     let n = 0;
     for (const f of this.fruits) {
       if (f.dead) continue;
@@ -355,7 +424,12 @@ export class World {
       const dy = p.y - f.y; // > 0: the fruit stands above our feet
       if (Math.abs(dx) > R + f.r || dy < -18 || dy > 30) continue;
       const crit = this.rng.chance(st.critChance);
-      const dmg = st.damage * MOVES.slam.mult * (crit ? 1.5 : 1);
+      if (helm && f.shield) {
+        f.shield = false;
+        if (f.boss) f.shieldBack = this.frame + 480;
+        this.emit('shieldBreak', { x: f.x + f.facing * f.r, y: f.y - f.r, facing: f.facing });
+      }
+      const dmg = st.damage * MOVES[p.slamKind].mult * (crit ? 1.5 : 1);
       this.damageFruit(f, dmg, {
         el: st.el, crit, player: true, cut: { angle: Math.PI / 2, offset: 0 },
         kb: { angle: dx >= 0 ? -0.9 : -Math.PI + 0.9, power: 2.4 * st.kbMult },
@@ -363,7 +437,7 @@ export class World {
       if (!f.dead && !f.boss && knockDown(this, f, 40, 30)) f.vy = Math.min(f.vy, -3);
       n++;
     }
-    this.emit('groundSlam', { x: p.x, y: p.y, r: R, n });
+    this.emit('groundSlam', { x: p.x, y: p.y, r: R, n, helm });
     this.hitstop(n ? 5 : 3);
   }
 
@@ -510,7 +584,7 @@ export class World {
         }
       }
     }
-    this.emit('hit', { x: f.x, y: f.y - f.r, dmg, crit: !!opts.crit, perfect: !!opts.perfect, el: opts.el || null, weak, id: f.id, draw: !!opts.draw, dot: !!opts.dot, plated: f.plates > 0 });
+    this.emit('hit', { x: f.x, y: f.y - f.r, dmg, crit: !!opts.crit, perfect: !!opts.perfect, el: opts.el || null, weak, id: f.id, draw: !!opts.draw, dot: !!opts.dot, plated: f.plates > 0, r: f.r, power: opts.dot || opts.chain ? null : opts.power || this.powerSrc });
     if (!opts.dot) this.addCombo();
     if (f.hp <= 0) this.killFruit(f, opts);
     return dmg;
@@ -532,7 +606,7 @@ export class World {
     const st = this.stats;
     const [g0, g1] = f.def.gold;
     const goldMult = f.mods.includes('golden') ? 3 : 1;
-    this.spawnCoins(f.x, f.y - f.r, Math.round(this.rng.int(g0, g1) * goldMult));
+    if (this.loot !== 'none') this.spawnCoins(f.x, f.y - f.r, Math.round(this.rng.int(g0, g1) * goldMult));
     if (st.passives.includes('vampiric')) this.heal(3);
     if (st.passives.includes('moonSheath')) for (const id in this.ab) this.ab[id].cd = Math.max(0, this.ab[id].cd - 30);
     if (st.killHeal) this.heal(st.killHeal);
@@ -554,7 +628,7 @@ export class World {
     }
     if (f.boss) {
       this.bossDefeated(f);
-    } else {
+    } else if (this.loot === 'all') {
       const eliteBonus = f.elite ? 2 : 1;
       if (this.rng.chance(f.def.drop * (1 + st.luck) * eliteBonus)) {
         const id = this.rollGear({ luck: st.luck, minRarity: f.elite ? 'uncommon' : 'common', act: this.level.meta.act || 1 });
@@ -687,6 +761,7 @@ export class World {
     const pa = this.player.parry;
     const perfect = this.parryPerfect();
     pa.success = true;
+    this.player.parryHitFrame = this.frame;
     pa.t = Math.max(pa.t, 6);
     if (perfect) this.run.perfectParries++;
     this.emit(perfect ? 'perfectParry' : 'parry', { x, y });
@@ -806,13 +881,47 @@ export class World {
     this.emit('chestOpen', { id: c.id, tier: c.tier, x: c.x, y: c.y, first });
   }
 
+  // The slash to make this step, if any: a press, one buffered from the end of
+  // the last slash, or a held slash let go (Moon Cut).
+  slashInput(p, f) {
+    const canCharge = p.state === 'normal' && !f.swipe;
+    if (f.slashHeld && canCharge) {
+      p.chargeT++;
+      if (p.chargeT > 8) p.idleT = 0; // no sheathing with a cut wound up
+      if (p.chargeT === CHARGE_FRAMES) this.emit('charged', { x: p.x, y: p.y - 14 });
+    } else {
+      const full = p.chargeT >= CHARGE_FRAMES && canCharge && !f.slashHeld && !f.chargeBroken;
+      p.chargeT = 0;
+      if (full && p.slashCd <= 0) return { ...f, slash: true, moon: true };
+    }
+    if (p.slashBuf && --p.slashBuf.t <= 0) p.slashBuf = null;
+    if (f.slash || f.swipe) {
+      p.slashBuf = f.slash && !f.swipe && p.slashCd > 0 && p.slashCd <= BUFFER_FRAMES ? { t: BUFFER_FRAMES + 1, aim: f.aim, aimAngle: f.aimAngle } : null;
+      return f;
+    }
+    if (p.slashBuf && p.slashCd <= 0) {
+      const b = p.slashBuf;
+      p.slashBuf = null;
+      return { ...f, slash: true, aim: b.aim, aimAngle: b.aimAngle };
+    }
+    return null;
+  }
+
   // ---------- main step ----------
   step(f) {
     this.lastFrame = f;
     if (this.state === 'dead' || this.state === 'escaped') return;
     if (this.hitstopT > 0) {
       this.hitstopT--;
+      // a button pressed during the freeze counts as soon as it ends
+      const k = this.pressed || (this.pressed = {});
+      for (const b of PRESSES) if (f[b]) k[b] = f[b];
+      if (f.slash) { k.aim = f.aim; k.aimAngle = f.aimAngle; }
       return;
+    }
+    if (this.pressed) {
+      f = { ...f, ...(f.slash ? { ...this.pressed, aim: f.aim, aimAngle: f.aimAngle } : this.pressed) };
+      this.pressed = null;
     }
     if (this.slowmoT > 0) this.slowmoT--;
     this.frame++;
@@ -861,9 +970,13 @@ export class World {
       }
       // slash, or a cutting combo (button sequences read from input edges)
       if (p.slashCd > 0) p.slashCd--;
-      if ((f.slash || f.swipe) && p.slashCd <= 0) {
-        const move = this.comboMove(p, f);
+      this.trackInputs(p, f);
+      const ff = this.slashInput(p, f);
+      if (ff && p.slashCd <= 0) {
+        const f = ff;
+        const move = f.moon ? 'moon' : this.comboMove(p, f);
         if (move === 'slam') this.startFlip(p);
+        else if (move === 'helm') this.startHelm(p);
         else if (move === 'sweep' && p.state === 'slide') {
           // slide -> slash: sweep along the ground without standing up
           startSlash(this, p, f, 'sweep');
@@ -1085,7 +1198,7 @@ export class World {
           const dy = Math.max(0, Math.abs(cy - pr.y) - h);
           if (Math.hypot(cx - pr.x, dy) > f.r + pr.r) continue;
           pr.hitSet.add(f.id);
-          this.damageFruit(f, pr.dmg, { el: pr.el, cut: { angle: Math.atan2(pr.vy, pr.vx), offset: 0 }, kb: { angle: Math.atan2(pr.vy, pr.vx), power: pr.kbPower || 1.6 } });
+          this.damageFruit(f, pr.dmg, { el: pr.el, power: SHOT_POWER[pr.type], cut: { angle: Math.atan2(pr.vy, pr.vx), offset: 0 }, kb: { angle: Math.atan2(pr.vy, pr.vx), power: pr.kbPower || 1.6 } });
           if (!pr.pierce) {
             pr.dead = true;
             break;
@@ -1235,9 +1348,9 @@ export class World {
     this.slowmo(100, 0.25);
     this.spawnCoins(f.x, f.y - f.r, 12);
     for (const id of this.bossRewards) this.spawnItem(id, f.x, f.y - f.r - 10, { reward: true });
-    const id = this.rollGear({ luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare', act: this.level.meta.act || 1 });
+    const id = this.loot === 'all' && this.rollGear({ luck: this.stats.luck, minRarity: f.def.actBoss ? 'epic' : 'rare', act: this.level.meta.act || 1 });
     if (id) this.spawnItem(id, f.x + 10, f.y - f.r);
-    if (this.ng && f.def.actBoss) this.spawnDye(NG_DYE, f.x - 10, f.y - f.r);
+    if (this.loot === 'all' && this.ng && f.def.actBoss) this.spawnDye(NG_DYE, f.x - 10, f.y - f.r);
     for (const o of this.fruits) if (o.summoned && !o.dead) this.killFruit(o, {});
     for (const pr of this.projectiles) if (pr.owner === 'fruit') pr.dead = true;
     const a = this.arena;
@@ -1254,12 +1367,14 @@ export class World {
     this.lanterns--;
     const p = this.player;
     if (p.rope) p.rope.held = false;
-    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, cast: null, dash: null, grounded: true, rope: null, airJumps: 0, flip: null, slamLanded: false, sheath: 'out', idleT: 0, sheathT: 0 });
+    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, chargeT: 0, slashBuf: null, cast: null, dash: null, grounded: true, rope: null, airJumps: 0, flip: null, slamLanded: false, sheath: 'out', idleT: 0, sheathT: 0 });
     p.lastSafe = { ...this.respawnPoint };
     p.parry = { t: 0, recover: 0, start: -99, success: false };
     p.secondWindUsed = false;
     this.projectiles = [];
     this.fx.vortex = null;
+    this.fx.powers = [];
+    this.fx.mirror = 0;
     this.fx.whirl = null;
     this.fx.echoes = [];
     this.fx.timestop = this.fx.drum = this.fx.blades = null;

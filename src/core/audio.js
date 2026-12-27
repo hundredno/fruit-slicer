@@ -104,6 +104,7 @@ const SFX = {
   quake: () => { noise({ dur: 0.6, vol: 0.4, freq: 200, freq2: 40, type: 'lowpass' }); tone({ type: 'sine', f: 70, f2: 30, dur: 0.5, vol: 0.3 }); },
   petals: () => arp([1319, 1175, 1568, 1319, 1760], 0.07, 'triangle', 0.06, 0.15),
   roar: () => { tone({ type: 'sawtooth', f: 110, f2: 55, dur: 0.55, vol: 0.3 }); noise({ dur: 0.5, vol: 0.3, freq: 500, freq2: 150, q: 0.5 }); },
+  smoke: () => { noise({ dur: 0.45, vol: 0.28, freq: 1400, freq2: 200, q: 0.4 }); tone({ type: 'sine', f: 140, f2: 50, dur: 0.18, vol: 0.2 }); },
   shadow: () => noise({ dur: 0.18, vol: 0.15, freq: 900, freq2: 300, q: 3 }),
   cooldown: () => tone({ f: 660, dur: 0.04, vol: 0.04 }),
   denied: () => tone({ f: 150, dur: 0.08, vol: 0.08 }),
@@ -170,8 +171,9 @@ export const audio = {
   get track() { return player.name || player.pending || null; },
   suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); },
   resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
+  hush: false, // a preview is playing: no sound
   play(name, opt) {
-    if (!ctx || ctx.state !== 'running' || settings.master <= 0 || settings.sfx <= 0) return;
+    if (this.hush || !ctx || ctx.state !== 'running' || settings.master <= 0 || settings.sfx <= 0) return;
     const fn = SFX[name];
     if (!fn) return;
     const now = ctx.currentTime;

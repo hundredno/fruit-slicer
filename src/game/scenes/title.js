@@ -3,6 +3,7 @@
 // paint and the interactive menu are the same screen.
 import { shownGear } from '../../core/a11y.js';
 import { h, btn, openOverlay } from '../ui/dom.js';
+import { openComingSoon } from '../ui/soon.js';
 import { openSettings } from '../ui/settingsPanel.js';
 import { drawMenuBackdrop, drawHoppers } from './backdrop.js';
 import { scenes } from './manager.js';
@@ -35,6 +36,7 @@ export const titleScene = {
     if (save) menu.appendChild(btn('Continue - ' + save.name, () => scenes.go('map')));
     menu.appendChild(btn(save ? 'Save slots' : 'New game', () => (save || saves.all().some(Boolean) ? openSlots() : scenes.go('newgame')), save ? 'alt' : ''));
     menu.appendChild(btn('Settings', () => openSettings(), 'alt'));
+    menu.appendChild(btn('Multiplayer: coming soon', () => openComingSoon(), 'alt soonbtn'));
     audio.music('title');
     const gear = save ? profile.gear() : { equipped: DEFAULT_LOOK, dyes: {} };
     this.doll = bakeSamurai(shownGear(gear.equipped), gear.dyes);

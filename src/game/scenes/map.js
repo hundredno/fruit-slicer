@@ -35,13 +35,19 @@ import { audio } from '../../core/audio.js';
 import { font } from '../../gfx/font.js';
 import { fmtTime } from '../render/hud.js';
 import { itemIcon } from '../render/worldRenderer.js';
-import { Particles } from '../../gfx/particles.js';
+import { Particles, disc } from '../../gfx/particles.js';
 import { achievements } from '../achievements.js';
+import { smokeTarget } from '../smokeTravel.js';
+import { openComingSoon } from '../ui/soon.js';
+import { settings, PAD_NAMES } from '../../core/settings.js';
+import { keyName } from '../../data/combos.js';
 import { Cutscene } from '../cutscene.js';
 import { CUTSCENES } from '../../data/cutscenes.js';
 
 let MAP = null;
 const SPEED = 1.3;
+// smoke travel, in frames: wind up, throw, smoke fills, wipe, step out
+const SMOKE = { throw: 10, burst: 18, wipe: 40, end: 76 };
 const FEET = { w: 8, h: 5 };
 
 export const mapScene = {
@@ -65,6 +71,7 @@ export const mapScene = {
     this.region = null;
     this.burn = null; // thicket unlock animation
     this.focus = null; // camera pan target during unlocks
+    this.smoke = null; // smoke travel
     const save = profile.save;
     const startNode = arrived && MAP.nodes[arrived];
     if (startNode) this.pos = { x: startNode.x * MTS + MTS, y: startNode.y * MTS + MTS + 30 };
@@ -84,6 +91,8 @@ export const mapScene = {
     achievements.check(save, {});
   },
   exit() {
+    if (this.smoke && this.smoke.t < SMOKE.wipe) this.smokeLand(); // left in mid-cloud
+    this.smoke = null;
     this.saveMapPos();
     if (this.btns) this.btns.remove();
     this.btns = null;
@@ -96,7 +105,7 @@ export const mapScene = {
     this.samurai = bakeSamurai(shownGear(g.equipped), g.dyes);
     this.katana = bakeKatana(g.equipped, g.dyes);
     this.bImg = {};
-    for (const b of MAP.buildings) this.bImg[b.id] = buildingSprite(b, !b.needs || profile.save.flags[b.needs]);
+    for (const b of MAP.buildings) this.bImg[b.id] = buildingSprite(b, !b.soon && (!b.needs || profile.save.flags[b.needs]));
   },
   saveMapPos() {
     if (profile.save && this.pos) {
@@ -106,7 +115,13 @@ export const mapScene = {
   },
   buildButtons() {
     if (this.btns) this.btns.remove();
-    this.btns = h('div', { class: 'hudbtns' },
+    if (this.actBtn) this.actBtn.remove();
+    const key = (act) => (input.mode === 'touch' ? '' : (input.mode === 'pad' ? PAD_NAMES[settings.padBindings[act]] : keyName(settings.bindings[act][0] || '')) + ' \u00B7 ');
+    const travel = (kind, label, act) => h('button', { class: 'hbtn travel', type: 'button', title: 'Smoke travel: free, uses no smoke bombs', onclick: () => this.smokeTo(kind) }, label, h('small', {}, key(act) + 'free'));
+    this.btnMode = input.mode;
+    this.btns = h('div', { class: 'hudbtns mapbtns' },
+      travel('village', 'Village', 'specialPrev'),
+      travel('next', 'Next level', 'specialNext'),
       h('button', { class: 'hbtn', type: 'button', title: 'Loadout (E)', onclick: () => this.openLoadout() }, '\u2694'),
       h('button', { class: 'hbtn', type: 'button', title: 'Menu (Esc)', onclick: () => this.openMenu() }, '\u2630'),
     );
@@ -114,12 +129,71 @@ export const mapScene = {
     this.actBtn = h('button', { class: 'actbtn hidden', type: 'button', onclick: () => this.interact() }, 'Enter');
     uiRoot().appendChild(this.actBtn);
   },
+  // ---------- smoke travel: free, and never touches the bag's smoke bombs ----------
+  smokeTo(kind) {
+    if (this.smoke || this.burn || this.cut || overlayCount()) return;
+    const to = smokeTarget(this.map, profile.save, kind);
+    if (!to) return toast('Every road is clear. Nowhere left to rush to!');
+    if (Math.hypot(to.x - this.pos.x, to.y - this.pos.y) < 40) return toast('You are already at ' + to.text + '.');
+    this.path = null;
+    this.onArrive = null;
+    this.dir = 'down';
+    this.smoke = { t: 0, to, puffs: [] };
+    audio.play('ui');
+  },
+  smokeLand() {
+    const to = this.smoke.to;
+    this.pos = { x: to.x, y: to.y };
+    if (!this.walkable(to.x, to.y)) this.pos = { x: MAP.start[0] * MTS + 8, y: MAP.start[1] * MTS + 8 };
+    this.region = null; // no region card pop while the smoke clears
+    this.snapCam();
+  },
+  puff(n, spread) {
+    for (let i = 0; i < n; i++) this.smoke.puffs.push({ x: (Math.random() - 0.5) * spread, y: -Math.random() * spread * 0.6, vx: (Math.random() - 0.5) * 1.6, vy: -0.2 - Math.random() * 0.5, r: 5 + Math.random() * 8, t: 0, life: 26 + Math.random() * 22, c: ['#e8e4f0', '#c8c0d8', '#a89fc0'][i % 3] });
+  },
+  updateSmoke(f) {
+    const s = this.smoke;
+    s.t++;
+    if (s.t < SMOKE.wipe && s.t > 2 && (f.slash || f.jump || f.interact)) s.t = SMOKE.wipe;
+    if (s.t === SMOKE.throw) audio.play('swipe');
+    if (s.t === SMOKE.burst) audio.play('smoke');
+    if (s.t >= SMOKE.burst && s.t < SMOKE.wipe) this.puff(3, 20 + (s.t - SMOKE.burst) * 1.6);
+    if (s.t === SMOKE.wipe) {
+      this.smokeLand();
+      s.puffs = [];
+      this.puff(26, 34);
+      scenes.wipe = 0;
+      this.saveMapPos();
+    }
+    for (const p of s.puffs) { p.t++; p.x += p.vx; p.y += p.vy; p.vx *= 0.94; }
+    s.puffs = s.puffs.filter((p) => p.t < p.life);
+    if (s.t >= SMOKE.end) {
+      this.smoke = null;
+      if (s.to.gate) toast('The way is shut by ' + s.to.text + '.', 2600);
+    }
+  },
+  drawSmoke(g, cam) {
+    const s = this.smoke, x = this.pos.x - cam.x, y = this.pos.y - cam.y;
+    if (s.t >= SMOKE.throw && s.t < SMOKE.burst) {
+      const k = (s.t - SMOKE.throw) / (SMOKE.burst - SMOKE.throw);
+      g.fillStyle = '#1a0f14';
+      g.fillRect(Math.round(x + 6 * this.facing) - 3, Math.round(y - 22 + 22 * k * k) - 3, 6, 6);
+      g.fillStyle = '#ffcf4a';
+      g.fillRect(Math.round(x + 6 * this.facing), Math.round(y - 22 + 22 * k * k) - 5, 2, 2);
+    }
+    for (const p of s.puffs) {
+      const k = p.t / p.life;
+      g.globalAlpha = Math.min(1, (1 - k) * 1.6);
+      disc(g, Math.round(x + p.x), Math.round(y + p.y - 4), Math.max(1, Math.round(p.r * (0.6 + k * 0.9))), p.c);
+    }
+    g.globalAlpha = 1;
+  },
   openLoadout() {
-    if (overlayCount() || this.cut) return;
+    if (overlayCount() || this.cut || this.smoke) return;
     openGear({ full: false, title: 'Loadout', onChange: () => this.refreshLook() });
   },
   openMenu() {
-    if (overlayCount() || this.cut) return;
+    if (overlayCount() || this.cut || this.smoke) return;
     this.saveMapPos();
     openMenu({ onChange: () => this.refreshLook() });
   },
@@ -227,7 +301,7 @@ export const mapScene = {
       const st = levelState(save, id);
       consider('node', id, n.x + 1, n.y + 1, (st === 'done' || st === 'next' ? 'ENTER ' : 'VIEW ') + id, 1.9);
     }
-    for (const b of this.map.buildings) consider('building', b, b.door[0] + 0.5, b.door[1] + 1, b.needs && !save.flags[b.needs] ? b.name.toUpperCase() + ' (CLOSED)' : 'ENTER ' + b.name.toUpperCase(), 1.6);
+    for (const b of this.map.buildings) consider('building', b, b.door[0] + 0.5, b.door[1] + 1, b.soon ? 'READ THE NOTICE' : b.needs && !save.flags[b.needs] ? b.name.toUpperCase() + ' (CLOSED)' : 'ENTER ' + b.name.toUpperCase(), 1.6);
     for (const c of this.map.chests) if (!save.chests[c.id]) consider('chest', c, c.x + 0.5, c.y + 0.7, 'OPEN CHEST', 1.4);
     for (const k of this.map.baskets) consider('basket', k, k.x + 0.5, k.y + 0.7, this.basketReady(k) ? 'TAKE FOOD' : 'BASKET (EMPTY)', 1.4);
     for (const n of this.map.npcs) if (!n.needs || save.flags[n.needs]) consider('npc', n, n.x, n.y, 'TALK', 1.5);
@@ -241,13 +315,14 @@ export const mapScene = {
   },
 
   interact(target = this.near()) {
-    if (!target || this.cut || overlayCount()) return;
+    if (!target || this.cut || this.smoke || overlayCount()) return;
     const save = profile.save;
     audio.play('ui');
     switch (target.kind) {
       case 'node': return this.openCard(target.obj);
       case 'building': {
         const b = target.obj;
+        if (b.soon) return openComingSoon();
         if (b.needs && !save.flags[b.needs]) return toast('The stall is empty. Its merchant must be out on the road...');
         this.saveMapPos();
         return openVillage(b.npc, { building: b, onChange: () => this.refreshLook() });
@@ -390,7 +465,9 @@ export const mapScene = {
       if (f.pause) closeTop();
       return;
     }
+    if (this.smoke) return this.updateSmoke(f);
     if (f.pause) return this.openMenu();
+    if (f.specialCycle) return this.smokeTo(f.specialCycle < 0 ? 'village' : 'next'); // Q / R, LB / RB
     if (f.gear) return this.openLoadout();
     // unlock animation runs before control returns
     if (this.burn) {
@@ -471,6 +548,7 @@ export const mapScene = {
       if (show && this.actBtn.textContent !== nr.label) this.actBtn.textContent = nr.label;
     }
     this.nearCache = nr;
+    if (this.btnMode !== input.mode) this.buildButtons(); // the keys shown on the travel buttons
   },
   targetAt(px, py) {
     const tx = px / MTS, ty = py / MTS;
@@ -580,7 +658,9 @@ export const mapScene = {
       // running with the sword out to the side; standing, it is sheathed
       const moving = this.t - this.movedAt < 3;
       const f = this.facing;
-      const frame = moving ? 'run' + (Math.floor(this.walkT / 5) % 6) : Math.floor(this.t / 40) % 2 ? 'idleS1' : 'idleS0';
+      const sm = this.smoke;
+      if (sm && sm.t > SMOKE.burst + 8 && sm.t < SMOKE.wipe) return; // gone in the smoke
+      const frame = sm && sm.t < SMOKE.burst + 8 ? 'cast' : moving ? 'run' + (Math.floor(this.walkT / 5) % 6) : Math.floor(this.t / 40) % 2 ? 'idleS1' : 'idleS0';
       const x = Math.round(this.pos.x - cam.x), y = Math.round(this.pos.y - cam.y);
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(x - 5, y - 1, 10, 2);
@@ -609,6 +689,7 @@ export const mapScene = {
     g.fillRect(0, 0, vw, vh);
     this.r.draw(g, cam, vw, vh, this);
     this.parts.drawWorld(g, cam);
+    if (this.smoke) this.drawSmoke(g, cam);
     // path dots for tap-to-walk
     if (this.path) {
       g.fillStyle = '#ffe07a';

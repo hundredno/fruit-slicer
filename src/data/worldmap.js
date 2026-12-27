@@ -58,6 +58,8 @@ export const BUILDINGS = [
   { id: 'chef', npc: 'chef', name: 'Sushi Bar', x: 4, y: 40, w: 6, h: 4, roof: '#c0283a', door: [7, 44] },
   { id: 'dojo', npc: 'dojo', name: 'Dojo', x: 13, y: 40, w: 7, h: 4, roof: '#3a3a3a', door: [16, 44] },
   { id: 'tailor', npc: 'tailor', name: 'Tailor', x: 19, y: 31, w: 5, h: 4, roof: '#a83a7a', door: [21, 35] },
+  // boarded up until multiplayer exists
+  { id: 'travel', npc: null, name: "Travellers' Gate", x: 9, y: 22, w: 6, h: 4, roof: '#4a4458', door: [11, 26], soon: true },
 ];
 
 // Map chests (plan: wander the map to find them) and food baskets.

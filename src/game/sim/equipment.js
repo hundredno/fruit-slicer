@@ -1,7 +1,7 @@
 // Stat aggregation for the 10 equipment slots: katana parts + armour, weight
 // class and set bonuses. Pure (runs in Node for sims and tests).
 import { ITEMS, SLOTS } from '../../data/items.js';
-import { SETS } from '../../data/sets.js';
+import { SETS, setFull } from '../../data/sets.js';
 import { ABILITIES } from '../../data/abilities.js';
 
 const RES_KEYS = ['fire', 'frost', 'shock', 'blight', 'pierce'];
@@ -36,7 +36,7 @@ export function computeStats(equipped, { keys = [] } = {}) {
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
     dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0, crystalParry: 0, flyDmg: 0, heatRes: 0, burnDmg: 0,
     chillDmg: 0, windRes: 0, awakened: 0,
-    actives: [], passives: [], sets: {}, setBonuses: [],
+    actives: [], passives: [], sets: {}, setBonuses: [], fullSets: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
   for (const slot of SLOTS) {
@@ -74,6 +74,11 @@ export function computeStats(equipped, { keys = [] } = {}) {
           if (!list.includes(b.ability)) list.push(b.ability);
         }
       }
+    }
+    // the full set lends its power, for as long as it is worn
+    if (set.power && s.sets[id] >= setFull(id)) {
+      s.fullSets.push(id);
+      if (!s.actives.includes(set.power)) s.actives.push(set.power);
     }
   }
   s.weightClass = weightClass(s.weight);

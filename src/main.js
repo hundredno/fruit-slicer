@@ -16,7 +16,7 @@ import { titleScene } from './game/scenes/title.js';
 import { newGameScene } from './game/scenes/newGame.js';
 import { levelScene } from './game/scenes/level.js';
 import { mapScene } from './game/scenes/map.js';
-import { dojoScene } from './game/scenes/dojo.js';
+import { dojoScene } from './game/scenes/dojo/arena.js';
 import { profile } from './game/profile.js';
 import { saves } from './core/save.js';
 import { registerPwa } from './core/pwa.js';

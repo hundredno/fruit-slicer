@@ -199,6 +199,7 @@ export function openSettings(onClose, { extra = null } = {}) {
           row('Speedrun timer', toggle('speedrunTimer')),
           row('Skip cutscenes already seen', toggle('skipSeen')),
           row('Finisher close-ups', toggle('finishers'), 'slow motion on Perfect Cut and triple cut kills'),
+          row('Special power close-ups', select(settings.powerCloseups, [['full', 'Full'], ['short', 'Short'], ['off', 'Off']], (v) => saveSettings({ powerCloseups: v })), 'your katana, up close, when you use a special power'),
           h('h3', {}, 'Touch controls'),
           row('Button size', range('touchSize', 0.75, 1.4, 0.05)),
           row('Opacity', range('touchOpacity', 0.25, 1, 0.05)),

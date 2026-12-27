@@ -38,6 +38,15 @@ function lantern(g, x, y, lit) {
   }
 }
 
+// Set powers wear a gold frame (brighter while chosen).
+function goldFrame(g, x, y, w, h, sel) {
+  g.fillStyle = sel ? '#fff0b0' : '#d9a22e';
+  g.fillRect(x - 1, y - 1, w + 2, 1);
+  g.fillRect(x - 1, y + h, w + 2, 1);
+  g.fillRect(x - 1, y - 1, 1, h + 2);
+  g.fillRect(x + w, y - 1, 1, h + 2);
+}
+
 export class Hud {
   constructor() {
     this.shownHp = 100;
@@ -257,6 +266,7 @@ export class Hud {
         const ab = world.ab[id];
         const sel = i === world.selected;
         box(g, cx, cy, cw, 9, sel ? '#3b2a52' : BG, sel ? '#ffcf4a' : '#000');
+        if (def.set) goldFrame(g, cx, cy, cw, 9, sel);
         g.fillStyle = def.color;
         g.fillRect(cx + 1, cy + 1, 7, 7);
         font.draw(g, def.glyph, cx + 2, cy + 1, '#1a0f14', { outline: false });
@@ -357,6 +367,7 @@ export class Hud {
       const sel = i === world.selected;
       const x = x0 + i * (cell + 4), y = y0 - (sel ? 3 : 0);
       box(g, x, y, cell, cell, sel ? '#3b2a52' : '#1d1430', sel ? '#ffcf4a' : '#000');
+      if (def.set) goldFrame(g, x, y, cell, cell, sel);
       g.fillStyle = def.color;
       g.fillRect(x + 4, y + 4, cell - 8, cell - 8);
       font.draw(g, def.glyph, x + cell / 2, y + 8, '#1a0f14', { align: 'center', outline: false });

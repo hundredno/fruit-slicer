@@ -9,6 +9,9 @@ import './fruitAct456.js';
 
 let nextId = 1;
 export function resetFruitIds() { nextId = 1; }
+// A second world on screen (menu previews, the dojo's ghost) keeps its own ids,
+// so it cannot disturb the ids of the level waiting behind it.
+export function swapFruitIds(n) { const was = nextId; nextId = n; return was; }
 
 export function createFruit(type, x, y, diff, opts = {}) {
   const def = FRUITS[type];

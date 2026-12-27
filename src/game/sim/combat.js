@@ -11,7 +11,20 @@ export const MOVES = {
   sweep: { name: 'Low Sweep', mult: 1.2 },
   slam: { name: 'Back-flip Slam', mult: 1.6 },
   stab: { name: 'Three-Cut', mult: 1.7, clean: 2.2 },
+  // prompt_4: eight more. half: half the cut's arc, reach: x the blade's reach
+  swallow: { name: 'Swallow Turn', mult: 1.3, dur: 16, half: Math.PI, reach: 1.05, flat: 24 },
+  step: { name: 'Step Cut', mult: 1.4, dur: 17, half: 0.9, reach: 1.2 },
+  wall: { name: 'Wall Cut', mult: 1.5, dur: 17, half: 1.5, reach: 1.15 },
+  helm: { name: 'Helm Splitter', mult: 1.6 },
+  rising: { name: 'Rising Dragon', mult: 1.6, dur: 18, half: 2.1, reach: 1.15 },
+  riposte: { name: 'Riposte', mult: 1.8, dur: 15 },
+  moon: { name: 'Moon Cut', mult: 2.2, dur: 22, half: 1.9, reach: 1.55 },
+  blossom: { name: 'Blossom Ender', mult: 2.5, dur: 28, half: Math.PI, reach: 1.35 },
 };
+export const CHARGE_FRAMES = 36; // Moon Cut: hold slash this long (0.6 s)
+export const BUFFER_FRAMES = 9; // a slash pressed this late in another still counts
+// Inputs that lead into a combo have to follow each other this closely (frames).
+export const WINDOW = { turn: 10, taps: 16, step: 12, wall: 24, rise: 14, riposte: 30, blossom: 40 };
 export const STAB_HALF = 0.4; // the stab is a narrow thrust...
 export const STAB_REACH = 1.35; // ...that reaches further
 export const QUICK_DRAW_MULT = 1.3; // a slash straight out of the saya
@@ -101,19 +114,38 @@ export function startSlash(world, p, f, move = null) {
   const quick = p.sheath === 'in';
   p.sheath = 'out';
   p.idleT = 0;
-  if (move === 'sweep') {
+  const M = move && MOVES[move];
+  if (M && move !== 'sweep') {
+    // a cutting combo: it picks its own direction (the Moon Cut follows your aim)
+    if (move === 'riposte') {
+      let best = null, bd = st.reachPx * 1.7;
+      for (const fr of world.fruits) {
+        const d = fr.dead ? 1e9 : Math.hypot(fr.x - sx, fr.y - fr.r - sy) - fr.r;
+        if (d < bd) { bd = d; best = fr; }
+      }
+      if (best) angle = Math.atan2(best.y - best.r - sy, best.x - sx);
+    } else if (move !== 'moon') {
+      if (move === 'wall') p.facing = p.wallAway; // always across the gap, even with the stick still at the wall
+      const a = move === 'wall' ? 0.25 : move === 'rising' ? -0.85 : 0;
+      angle = p.facing > 0 ? a : Math.PI - a;
+    }
+    swipe = null;
+    p.comboStep = 0;
+    p.string = [false, false, false];
+  } else if (move === 'sweep') {
     // a crouching cut along the ground, in front
     angle = p.facing > 0 ? 0.15 : Math.PI - 0.15;
     swipe = null;
     p.comboStep = 0;
     p.string = [false, false, false];
   } else {
-    const comboOk = world.frame - p.lastSlashEnd <= 20 && p.lastMove !== 'sweep';
+    // (a slash can also start in the last few frames of the one before)
+    const comboOk = (p.slash || world.frame - p.lastSlashEnd <= 20) && (p.lastMove === 'swipe' || CUT_MOVES.includes(p.lastMove));
     p.comboStep = comboOk ? (p.comboStep + 1) % 3 : 0;
     if (p.comboStep === 0) p.string = [false, false, false];
   }
   const kind = move || (swipe ? 'swipe' : CUT_MOVES[p.comboStep]);
-  let dur = Math.max(8, Math.round((kind === 'stab' ? 17 : kind === 'sweep' ? 18 : 15) / st.aspdMult));
+  let dur = Math.max(8, Math.round((kind === 'stab' ? 17 : kind === 'sweep' ? 18 : (M && M.dur) || 15) / st.aspdMult));
   if (quick) dur = Math.max(7, dur - 3);
   const draw = quick || world.frame - p.lastSlashFrame > 90;
   p.lastSlashFrame = world.frame;
@@ -147,11 +179,25 @@ function moveHits(s, p, f, sx, sy, reach) {
     if (Math.abs(f.y - p.y) > 14 || ahead < -10 || ahead > reach + f.r + 6) return null;
     return { cutAngle: 0.08, offset: 0, perfect: false, ang: p.facing > 0 ? 0 : Math.PI };
   }
-  if (s.move === 'stab') {
+  const M = MOVES[s.move];
+  if (s.move === 'rising') {
+    // the uppercut starts at the ground you left: everything in front, from
+    // there to over your head, however late in the jump the slash comes
+    const ahead = (f.x - p.x) * p.facing;
+    if (ahead > -10 && ahead - f.r <= reach * M.reach && f.y <= p.riseY + 6 && f.y > p.y - 44) return { cutAngle: s.angle, offset: 0, perfect: false, ang };
+  }
+  if (M && M.half) {
+    const diff = wrapAngle(ang - s.angle);
+    if (dist - f.r > reach * M.reach || (M.flat && Math.abs(dy) > M.flat + f.r)) return null;
+    if (dist > f.r + 6 && Math.abs(diff) > M.half + Math.asin(Math.min(1, f.r / Math.max(1, dist)))) return null;
+    const cutAngle = s.move === 'rising' ? s.angle : s.move === 'moon' || s.move === 'wall' ? ang + Math.PI / 2 - 0.5 : s.angle;
+    return { cutAngle, offset: 0, perfect: false, ang };
+  }
+  if (s.move === 'stab' || s.move === 'riposte') {
     const diff = wrapAngle(ang - s.angle);
     if (dist - f.r > reach * STAB_REACH) return null;
     if (dist > f.r + 6 && Math.abs(diff) > STAB_HALF + Math.asin(Math.min(1, f.r / Math.max(1, dist)))) return null;
-    return { cutAngle: s.angle + Math.PI / 2, offset: Math.max(-f.r * 0.8, Math.min(f.r * 0.8, Math.sin(diff) * dist)), perfect: !s.assisted && Math.abs(diff) < 0.09 && dist >= reach * 0.7, ang };
+    return { cutAngle: s.angle + Math.PI / 2, offset: Math.max(-f.r * 0.8, Math.min(f.r * 0.8, Math.sin(diff) * dist)), perfect: !s.assisted && s.move === 'stab' && Math.abs(diff) < 0.09 && dist >= reach * 0.7, ang };
   }
   if (dist - f.r > reach) return null;
   const diff = wrapAngle(ang - s.angle);
@@ -171,6 +217,14 @@ export function updateSlash(world, p) {
   const st = world.stats;
   const { x: sx, y: sy } = shoulder(p);
   const activeEnd = Math.ceil(s.dur * 0.6);
+  const M = MOVES[s.move];
+  const half = (M && M.half) || ARC_HALF[s.step];
+  // the combos that carry you: a lunge along solid ground, a flight off a wall
+  if (s.move === 'step' && s.t <= 8 && p.state === 'normal' && p.grounded && groundAhead(world, p)) p.vx = p.facing * 4.8;
+  if (s.move === 'wall' && s.t <= 9 && p.state === 'normal' && !p.grounded) {
+    p.vx = p.wallAway * 3.8;
+    p.vy = Math.min(p.vy, 0.4);
+  }
   if (s.t >= 2 && s.t <= activeEnd) {
     const reach = st.reachPx;
     for (const f of world.fruits) {
@@ -178,7 +232,7 @@ export function updateSlash(world, p) {
       const h = moveHits(s, p, f, sx, sy, reach);
       if (!h) continue;
       s.hit.add(f.id);
-      if (p.string && s.step < 3 && !s.swipe && s.move !== 'sweep') p.string[s.step] = true;
+      if (p.string && s.step < 3 && CUT_MOVES.includes(s.move)) p.string[s.step] = true;
       slashHit(world, p, f, s, { cutAngle: h.cutAngle, offset: h.offset, perfect: h.perfect, kbAngle: h.ang });
     }
     // Slashing also knocks enemy spikes and seeds out of the air.
@@ -186,8 +240,8 @@ export function updateSlash(world, p) {
       if (pr.dead || pr.owner !== 'fruit' || pr.type === 'shockwave') continue;
       const dx = pr.x - sx, dy = pr.y - sy;
       const dist = Math.hypot(dx, dy);
-      if (dist > reach + 4) continue;
-      if (s.swipe ? segDist(pr.x, pr.y, s.swipe) > 6 : Math.abs(wrapAngle(Math.atan2(dy, dx) - s.angle)) > ARC_HALF[s.step]) continue;
+      if (dist > reach * ((M && M.reach) || 1) + 4) continue;
+      if (s.swipe ? segDist(pr.x, pr.y, s.swipe) > 6 : Math.abs(wrapAngle(Math.atan2(dy, dx) - s.angle)) > half) continue;
       pr.dead = true;
       world.emit('deflect', { x: pr.x, y: pr.y });
     }
@@ -196,7 +250,7 @@ export function updateSlash(world, p) {
       const inArc = (x, y, r) => {
         if (s.swipe) return segDist(x, y, s.swipe) <= r + 3;
         const d = Math.hypot(x - sx, y - sy);
-        return d <= r + 6 || Math.abs(wrapAngle(Math.atan2(y - sy, x - sx) - s.angle)) <= ARC_HALF[s.step] + Math.asin(Math.min(1, r / Math.max(1, d)));
+        return d <= r + 6 || Math.abs(wrapAngle(Math.atan2(y - sy, x - sx) - s.angle)) <= half + Math.asin(Math.min(1, r / Math.max(1, d)));
       };
       world.slashProps(s, sx, sy, reach, inArc);
       slashEnvironment(world, sx, sy, reach, inArc, st.el);
@@ -209,6 +263,16 @@ export function updateSlash(world, p) {
   }
 }
 
+// The Step Cut never lunges off a ledge: is there floor where it will land?
+function groundAhead(world, p) {
+  const L = world.level;
+  for (const d of [14, 22]) {
+    const x = p.x + p.facing * d;
+    if (!L.solidAt(x, p.y + 6) && !L.plat(L.tileAt(x, p.y + 6), Math.floor(x / 16))) return false;
+  }
+  return true;
+}
+
 function blockedByShield(f, p) {
   if (!f.shield || f.state === 'stagger' || f.stun > 0 || f.frozen > 0) return false;
   const side = Math.sign(p.x - f.x) || 1;
@@ -216,6 +280,8 @@ function blockedByShield(f, p) {
   const overhead = p.y < f.y - f.h + 3;
   return !overhead;
 }
+
+const KB = { stab: 3, sweep: 0.6, step: 2, wall: 2, rising: 0.8, riposte: 2.5, moon: 3.2, blossom: 3 };
 
 function slashHit(world, p, f, s, hit) {
   const st = world.stats;
@@ -232,11 +298,13 @@ function slashHit(world, p, f, s, hit) {
     // Three-Cut: the stab hits hardest when both earlier cuts landed
     const clean = p.string && p.string[0] && p.string[1];
     dmg *= clean ? MOVES.stab.clean : MOVES.stab.mult;
+    if (clean) p.cleanFrame = world.frame; // opens the Blossom Ender
     if (clean && !s.cleanShown) {
       s.cleanShown = true;
       world.emit('move', { id: 'threeCut', x: f.x, y: f.y - f.r - 12 });
     }
-  } else dmg *= COMBO_MULT[s.step];
+  } else if (MOVES[s.move]) dmg *= MOVES[s.move].mult;
+  else dmg *= COMBO_MULT[s.step];
   if (s.quick) dmg *= QUICK_DRAW_MULT;
   if (s.draw) dmg *= 1 + st.draw;
   if (st.lowHpDmg && p.hp < p.maxHp / 2) dmg *= 1 + st.lowHpDmg;
@@ -258,12 +326,22 @@ function slashHit(world, p, f, s, hit) {
   world.damageFruit(f, dmg, {
     el: st.el, crit, perfect: hit.perfect, draw: s.draw,
     cut: { angle: hit.cutAngle, offset: hit.offset },
-    kb: { angle: hit.kbAngle, power: (s.move === 'stab' ? 3 : s.move === 'sweep' ? 0.6 : 1.5) * st.kbMult },
+    kb: { angle: hit.kbAngle, power: (KB[s.move] || 1.5) * st.kbMult },
     slash: s,
   });
   // Low Sweep: knocked off their feet and seeing stars
   if (s.move === 'sweep' && !f.dead) knockDown(world, f);
-  world.hitstop(crit || s.move === 'stab' ? 3 : 2);
+  if (s.move === 'rising' && !f.dead && !f.boss) {
+    f.vy = Math.min(f.vy, -6);
+    f.grounded = false;
+    f.stun = Math.max(f.stun, 30);
+    f.attacking = false;
+  }
+  if (s.move === 'riposte' && !f.dead) {
+    f.stun = Math.max(f.stun, f.boss ? 24 : 70);
+    f.attacking = false;
+  }
+  world.hitstop(s.move === 'moon' || s.move === 'blossom' ? 5 : crit || s.move === 'stab' || s.move === 'riposte' ? 3 : 2);
 }
 
 export function knockDown(world, f, dizzy = f.boss ? SWEEP_DIZZY_BOSS : SWEEP_DIZZY, knock = SWEEP_KNOCK) {

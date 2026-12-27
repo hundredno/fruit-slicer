@@ -88,7 +88,7 @@ describe('loot by act', () => {
       expect(Object.values(ITEMS).some((d) => d.ability === k), k + ' has an item').toBe(true);
     }
     for (const s of ['crystal', 'nightwing', 'magma', 'kitsune']) {
-      expect(Object.values(ITEMS).filter((d) => d.set === s).length, s).toBe(6);
+      expect(Object.values(ITEMS).filter((d) => d.set === s).length, s).toBeGreaterThanOrEqual(6);
       expect(SETS[s].bonuses.map((b) => b.n)).toEqual([2, 4, 6]);
     }
   });

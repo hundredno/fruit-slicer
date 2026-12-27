@@ -2,6 +2,7 @@
 // correction, wall slide/jump on bark, vine climbing, slide, auto-mantle,
 // springboards, drop-through platforms and forgiving pit falls.
 import { TS, T } from './level.js';
+import { WINDOW } from './combat.js';
 import { moveX, moveY, supportTile, bodyOverlapsSolid, safeGround } from './physics.js';
 
 export const FLIP_FRAMES = 14; // Back-flip Slam: the flip before the dive
@@ -32,6 +33,9 @@ export function createPlayer(x, y, name = 'RONIN') {
     lastSafe: { x, y }, animT: 0,
     // cutting combos: when we last jumped / pressed down; the back-flip slam
     jumpFrame: -99, downFrame: -99, flip: null, slamLanded: false, string: null, lastMove: null,
+    // inputs that open the other combos (frames they last happened)
+    inDir: 0, heldDir: 0, heldT: 0, heldEnd: -99, turnFrame: -99, tapDir: 0, tapFrame: -99, tap2: -99,
+    wallJumpFrame: -99, riseFrame: -99, riseY: 0, wallAway: 1, parryHitFrame: -99, cleanFrame: -99, chargeT: 0, slashBuf: null, slamKind: 'slam',
     // the sword: 'out' | 'sheathing' | 'in' (a slash from 'in' is a quick draw)
     sheath: 'out', sheathT: 0, idleT: 0,
   };
@@ -191,7 +195,7 @@ export function updatePlayerMovement(world, p, f) {
     }
     if (hx || d.t >= d.dur) {
       p.state = 'normal';
-      p.vx = d.vx * 0.35;
+      p.vx = d.kind === 'setDash' ? 0 : d.vx * 0.35; // set dashes stop dead (ledges)
       p.dash = null;
     }
     checkPit(world, p);
@@ -254,6 +258,7 @@ export function updatePlayerMovement(world, p, f) {
       p.vy = -P.jumpV * Math.sqrt(st.jumpHeightMult);
       p.grounded = false;
       p.coyote = 0;
+      if (world.frame - p.downFrame <= WINDOW.rise) p.jumpFrame = p.riseFrame = world.frame; p.riseY = p.y;
       world.emit('jump', { x: p.x, y: p.y });
     } else if ((p.slideT <= 0 || !p.grounded) && headroom) {
       p.state = 'normal';
@@ -319,6 +324,7 @@ export function updatePlayerMovement(world, p, f) {
       p.buffer = 0;
       p.springBoost = false;
       p.jumpFrame = world.frame;
+      if (my > 0.5 || world.frame - p.downFrame <= WINDOW.rise) p.riseFrame = world.frame; p.riseY = p.y;
       world.emit('jump', { x: p.x, y: p.y });
     } else if (!p.wallDir && p.airJumps > 0 && p.state === 'normal' && p.vy > -2.6 && !p.inUpdraft && airJumpsMax(st) > 0 && !nearFloor(level, p)) {
       // Gale Sheath: a second jump on a gust of wind
@@ -332,12 +338,12 @@ export function updatePlayerMovement(world, p, f) {
       const toward = mx === p.wallDir;
       p.vx = -p.wallDir * (toward ? 1.1 : P.wallJumpX);
       p.vy = -P.wallJumpY;
-      p.facing = -p.wallDir;
+      p.facing = p.wallAway = -p.wallDir;
       p.wallLock = toward ? 7 : P.wallLock;
       p.buffer = 0;
       p.airJumps = airJumpsMax(st);
       p.springBoost = false;
-      p.jumpFrame = world.frame;
+      p.jumpFrame = p.wallJumpFrame = world.frame;
       world.emit('walljump', { x: p.x + p.wallDir * 5, y: p.y - 10, dir: p.wallDir });
     }
   }

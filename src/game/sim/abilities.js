@@ -3,6 +3,7 @@
 // (see game/render/abilityFx.js).
 import { ABILITIES } from '../../data/abilities.js';
 import { TS } from './level.js';
+import { SET_ACT, tickSetPowers, onScreen } from './setPowers.js';
 
 export function cooldownFrames(world, id) {
   const st = world.stats;
@@ -326,6 +327,8 @@ const ACT = {
   },
 };
 
+Object.assign(ACT, SET_ACT);
+
 export function useAbility(world, id, f) {
   const p = world.player;
   const a = world.ab[id];
@@ -363,7 +366,9 @@ export function tickAbilities(world) {
     const c = p.cast;
     c.t++;
     const def = ACT[c.id];
+    world.powerSrc = c.id;
     if (def && def.update) def.update(world, p, c);
+    world.powerSrc = null;
     if (c.t >= c.dur) {
       p.state = 'normal';
       p.cast = null;
@@ -371,6 +376,7 @@ export function tickAbilities(world) {
   }
   // dash-slice damage along the swept path
   if (p.state === 'dash' && p.dash && p.dash.kind === 'dashSlice') {
+    world.powerSrc = 'dashSlice';
     const d = p.dash;
     const lo = Math.min(d.lastX, p.x) - 8, hi = Math.max(d.lastX, p.x) + 8;
     for (const fr of world.fruits) {
@@ -384,11 +390,13 @@ export function tickAbilities(world) {
     d.lastX = p.x;
     if (d.t + 1 >= d.dur && d.slash.kills >= 3) world.multiCut(d.slash.kills);
   }
+  world.powerSrc = null;
   // timed effects
   const fx = world.fx;
   if (fx.mirror > 0) fx.mirror--;
   if (fx.dim > 0) fx.dim--;
   if (fx.vortex) {
+    world.powerSrc = 'blossomStorm';
     const v = fx.vortex;
     v.t--;
     for (const fr of world.fruits) {
@@ -406,6 +414,7 @@ export function tickAbilities(world) {
   }
   // Echo Step: the echo left behind slashes after a beat
   if (fx.echoes.length) {
+    world.powerSrc = 'echoStep';
     for (const e of fx.echoes) {
       e.t--;
       if (e.t !== 0) continue;
@@ -419,6 +428,7 @@ export function tickAbilities(world) {
   }
   // Whirlwind: a spinning cut around the samurai every 8 frames
   if (fx.whirl) {
+    world.powerSrc = 'whirlwind';
     const wh = fx.whirl;
     wh.t--;
     if (wh.t % 8 === 0) {
@@ -431,6 +441,7 @@ export function tickAbilities(world) {
   }
   // Thunder Drum: a bolt every 8 frames on the nearest fruit
   if (fx.drum) {
+    world.powerSrc = 'thunderDrum';
     const d = fx.drum;
     d.t++;
     if (d.t % 8 === 1) {
@@ -449,6 +460,7 @@ export function tickAbilities(world) {
   }
   // Spirit Blades: three blades orbit the samurai
   if (fx.blades) {
+    world.powerSrc = 'spiritBlades';
     const b = fx.blades;
     b.t--;
     b.a += 0.14;
@@ -467,6 +479,7 @@ export function tickAbilities(world) {
   }
   // Thousand Cuts: every 6 frames of stopped time, a cut lands on screen
   if (fx.timestop) {
+    world.powerSrc = 'thousandCuts';
     const ts = fx.timestop;
     ts.t--;
     if (ts.t % 6 === 0 && ts.t > 8) {
@@ -479,6 +492,8 @@ export function tickAbilities(world) {
     }
     if (ts.t <= 0) { fx.timestop = null; world.emit('timeResume', { x: p.x, y: p.y }); }
   }
+  world.powerSrc = null;
+  tickSetPowers(world);
   // Heart of the Grove: 1 HP every 2 s
   if (st.passives.includes('heartCharm') && world.frame % 120 === 0 && p.hp < p.maxHp && p.hp > 0) p.hp++;
   if (p.sunT > 0) p.sunT--;
@@ -496,11 +511,6 @@ export function tickAbilities(world) {
   }
   if (p.ironbarkT > 0) p.ironbarkT--;
   if (p.counterT > 0) p.counterT--;
-}
-
-function onScreen(w, f) {
-  const c = w.camera;
-  return f.x > c.x - 8 && f.x < c.x + c.w + 8 && f.y > c.y - 8 && f.y < c.y + c.h + 40;
 }
 
 export { TS };

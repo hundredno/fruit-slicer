@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS = {
   hideHeadgear: false,
   speedrunTimer: true,
   finishers: true, // slow-motion finisher close-ups (Perfect Cut / triple cut kills)
+  powerCloseups: 'full', // full | short | off: close-ups when a special power is used
   combosSeen: '', // cutting combos already introduced (first-time name pop-ups)
   bindings: DEFAULT_BINDINGS,
   bindingsV: BINDINGS_VERSION,
@@ -85,6 +86,7 @@ export const settings = (() => {
   if (!saved && reducedMotion()) {
     s.shake = false;
     s.flashes = false;
+    s.powerCloseups = 'off';
     s.finishers = false; // the zooming close-ups are a lot of motion
   }
   return s;

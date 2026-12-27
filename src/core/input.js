@@ -10,7 +10,7 @@ export function emptyFrame() {
   return {
     moveX: 0, moveY: 0,
     jump: false, jumpHeld: false,
-    slash: false, aim: null, aimAngle: null, swipe: null,
+    slash: false, slashHeld: false, chargeBroken: false, aim: null, aimAngle: null, swipe: null,
     parry: false, parryHeld: false,
     special: false, specialCycle: 0, selector: false,
     gear: false, pause: false, item: 0, itemCycle: 0, interact: false,
@@ -28,7 +28,10 @@ export const input = {
   pointer: { x: 0, y: 0, seen: false },
   mouseDrag: null,
   touches: new Map(),
-  touchState: { moveX: 0, moveY: 0, jump: false, parry: false },
+  touchState: { moveX: 0, moveY: 0, jump: false, parry: false, slash: false },
+  // slash held down (Moon Cut): a swipe breaks the hold until it is let go
+  mouseHeld: false,
+  holdBroken: false,
   sp: { held: false, t0: 0, cycled: false, src: null },
   pad: { prev: [], aim: null, connected: false },
   lastTouch: 0,
@@ -63,6 +66,8 @@ export const input = {
       this.pointer = { x, y, seen: true };
       if (e.button === 0) {
         this.latch.slash = { x, y };
+        this.mouseHeld = true;
+        this.holdBroken = false;
         this.mouseDrag = { x, y, t: now() };
       } else if (e.button === 2) {
         this.specialDown('mouse');
@@ -70,7 +75,10 @@ export const input = {
       e.preventDefault();
     });
     window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouseDrag = null;
+      if (e.button === 0) {
+        this.mouseDrag = null;
+        this.mouseHeld = false;
+      }
       if (e.button === 2) this.specialUp('mouse');
     });
     window.addEventListener('mousemove', (e) => {
@@ -82,6 +90,7 @@ export const input = {
         const dist = Math.hypot(x - d.x, y - d.y);
         if (dist > 16 && now() - d.t < 320) {
           this.latch.swipe = { x0: d.x, y0: d.y, x1: x, y1: y };
+          this.holdBroken = true;
           this.mouseDrag = { x, y, t: now() };
         } else if (now() - d.t >= 320) {
           this.mouseDrag = { x, y, t: now() };
@@ -218,9 +227,10 @@ export const input = {
   clear() {
     this.keys.clear();
     this.mouseDrag = null;
+    this.mouseHeld = this.holdBroken = false;
     this.sp.held = false;
     this.touchState.moveX = this.touchState.moveY = 0;
-    this.touchState.jump = this.touchState.parry = false;
+    this.touchState.jump = this.touchState.parry = this.touchState.slash = false;
     this.resetLatch();
   },
   resetLatch() {
@@ -261,6 +271,7 @@ export const input = {
     if (edge(B.specialNext)) this.cycleSpecial(1);
     state.jumpHeld = btn(B.jump);
     state.parryHeld = btn(B.parry);
+    state.slashHeld = btn(B.slash);
     this.pad.raw = p.buttons.map((b, i) => btn(i));
     this.pad.prev = p.buttons.map((b, i) => btn(i));
     return state;
@@ -287,6 +298,10 @@ export const input = {
     f.moveY = my;
     f.jumpHeld = this.held('jump') || ts.jump || !!(pad && pad.jumpHeld);
     f.parryHeld = this.held('parry') || ts.parry || !!(pad && pad.parryHeld);
+    const held = this.held('slash') || this.mouseHeld || ts.slash || !!(pad && pad.slashHeld);
+    f.slashHeld = held && !this.holdBroken;
+    f.chargeBroken = this.holdBroken;
+    if (!held) this.holdBroken = false;
     const L = this.latch;
     f.jump = L.jump;
     f.parry = L.parry;
