@@ -4,7 +4,9 @@
 // recordings/ (git-ignored), logs console errors and FPS, and extracts review
 // frames with ffmpeg.
 // Usage: node scripts/bot/play.mjs [--url=http://localhost:4173/] [--only=desktop|mobile] [--headed]
-//        [--level=5-8] [--style=light|heavy|balanced]
+//        [--level=5-8|K-1] [--style=light|heavy|balanced]
+// --gear=file.json ({equipped, food}): the loadout to bring. Without it a level
+// late in an act is played in the gear from the act's first level: much harder.
 // --level plays a later level: after the new-game flow it loads a save with
 // every earlier level cleared and the loadout the campaign sim carried into
 // that act (scripts/sim/act-gear.json), then enters the level from the map.
@@ -181,16 +183,27 @@ async function session(browser, kind) {
   await page.screenshot({ path: `${OUT}/${kind}-map.png` });
   if (LEVEL) {
     const gear = JSON.parse(fs.readFileSync(new URL('../sim/act-gear.json', import.meta.url)));
-    const g = (gear[parseInt(LEVEL, 10)] || []).find((x) => x.style === STYLE) || (gear[parseInt(LEVEL, 10)] || [])[0];
-    await page.evaluate(async ({ id, g }) => {
-      const { allLevelIds } = await import('/src/data/levels.js');
-      const { addItem } = await import('/src/core/save.js');
+    const own = arg('gear', '') && JSON.parse(fs.readFileSync(arg('gear', '')));
+    const road = LEVEL.startsWith('K-'); // a weapon road: the whole story is done
+    const kits = gear[road ? (gear[7] ? 7 : 6) : parseInt(LEVEL, 10)] || [];
+    const g = own || kits.find((x) => x.style === STYLE) || kits[0];
+    await page.evaluate(async ({ id, g, road }) => {
+      const { allLevelIds, loadPath } = await import('/src/data/levels.js');
+      const { addItem, grantSecond } = await import('/src/core/save.js');
       const { ITEMS } = await import('/src/data/items.js');
-      const { ACT_GATES } = await import('/src/game/progress.js');
+      const { ACT_GATES, chooseWeapon, roadIds } = await import('/src/game/progress.js');
       const G = window.__game, save = G.profile.save;
-      const ids = allLevelIds();
+      let ids = allLevelIds();
+      if (road) {
+        for (const l of ids) save.best[l] = { time: 9000, stars: 1 };
+        save.flags.ended = true;
+        grantSecond(save);
+        chooseWeapon(save, 'katana');
+        await loadPath('katana');
+        ids = roadIds(save);
+      }
       for (const l of ids.slice(0, ids.indexOf(id))) save.best[l] = { time: 9000, stars: 1 };
-      const act = parseInt(id, 10);
+      const act = road ? 6 : parseInt(id, 10);
       for (let a = 2; a <= act; a++) if (ACT_GATES[a] && ACT_GATES[a].item) addItem(save, ACT_GATES[a].item);
       for (const slot in g.equipped) {
         const it = addItem(save, g.equipped[slot]);
@@ -199,8 +212,8 @@ async function session(browser, kind) {
       save.food = { ...save.food, ...g.food };
       G.profile.write();
       // arrive beside the previous level's node, as if just back from it
-      G.scenes.go('map', { arrived: ids[ids.indexOf(id) - 1] });
-    }, { id: LEVEL, g });
+      G.scenes.go('map', { arrived: ids[ids.indexOf(id) - 1] || '6-10' });
+    }, { id: LEVEL, g, road });
     await page.waitForFunction(() => window.__game.scene === 'map');
     await sleep(500);
     // the act's opening story may play on arrival

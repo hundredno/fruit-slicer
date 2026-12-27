@@ -272,11 +272,11 @@ function drawHead(pb, hx, hy, head, front) {
   void front;
 }
 
-function drawSaya(pb, hip, saya) {
+function drawSaya(pb, hip, saya, dx = 0, dy = 0) {
   if (!saya) return;
   const { c } = saya;
   const p = c.p, s = c.s || shade(p, 0.3);
-  const ax = hip[0] - 2, ay = hip[1] - 1;
+  const ax = hip[0] - 2 + dx, ay = hip[1] - 1 + dy;
   const bx = ax - 11, by = ay + 5;
   limb(pb, ax, ay, bx, by, 2.4, (u) => (u < 0.1 || u > 0.92 ? s : p));
 }
@@ -306,6 +306,7 @@ function paintFrame(name, gear) {
     return c ? shade(c, -0.18) : null;
   });
   drawFoot(pb, kb[0], kb[1], bf[0], bf[1], gear.feet, false);
+  drawSaya(pb, hip, gear.saya2, 1, 3); // the second sword's (render/secondSword.js)
   drawSaya(pb, hip, gear.saya);
   // torso
   limb(pb, sh[0], sh[1] - 1, hip[0], hip[1] + 1, 8, torso);
@@ -326,12 +327,12 @@ function paintFrame(name, gear) {
   pb.outline(OUT);
   let top = CELL_H;
   for (let y = 0; y < CELL_H && top === CELL_H; y++) for (let x = 0; x < CELL_W; x++) if (pb.get(x, y)) { top = y; break; }
-  return { pb, hand: { x: fh[0], y: fh[1] }, top, hip: { x: hip[0], y: hip[1] } };
+  return { pb, hand: { x: fh[0], y: fh[1] }, back: { x: bh[0], y: bh[1] }, top, hip: { x: hip[0], y: hip[1] } };
 }
 
 function gearFrom(equipped, dyes = {}) {
   const g = {};
-  for (const slot of ['head', 'body', 'legs', 'feet', 'saya']) {
+  for (const slot of ['head', 'body', 'legs', 'feet', 'saya', 'saya2']) {
     const id = equipped[slot];
     g[slot] = id ? itemColors(id, dyes[slot]) : null;
   }
@@ -342,7 +343,7 @@ const bakeCache = new Map();
 
 // equipped: {slot: itemId}, dyes: {slot: dyeId}
 export function bakeSamurai(equipped, dyes = {}) {
-  const key = ['head', 'body', 'legs', 'feet', 'saya'].map((s) => (equipped[s] || '-') + '/' + (dyes[s] || '')).join('|');
+  const key = ['head', 'body', 'legs', 'feet', 'saya', 'saya2'].map((s) => (equipped[s] || '-') + '/' + (dyes[s] || '')).join('|');
   let b = bakeCache.get(key);
   if (b) return b;
   const gear = gearFrom(equipped, dyes);
@@ -350,7 +351,7 @@ export function bakeSamurai(equipped, dyes = {}) {
   const g = ctx2d(atlas);
   const index = {}, anchors = {};
   FRAMES.forEach((name, i) => {
-    const { pb, hand, top, hip } = paintFrame(name, gear);
+    const { pb, hand, back, top, hip } = paintFrame(name, gear);
     const c = pb.toCanvas();
     g.drawImage(c, i * CELL_W, 0);
     g.save();
@@ -359,7 +360,7 @@ export function bakeSamurai(equipped, dyes = {}) {
     g.drawImage(c, 0, 0);
     g.restore();
     index[name] = i;
-    anchors[name] = { hand, top, hip };
+    anchors[name] = { hand, back, top, hip };
   });
   b = { atlas, index, anchors, key };
   if (bakeCache.size > 6) bakeCache.delete(bakeCache.keys().next().value);
@@ -380,6 +381,11 @@ export function handOffset(baked, frame, facing) {
   const a = baked.anchors[frame] || baked.anchors.idle0;
   const hx = a.hand.x - FOOT_X;
   return { x: facing < 0 ? -hx : hx, y: a.hand.y - FOOT_Y };
+}
+export function backHand(baked, frame, facing) {
+  const a = baked.anchors[frame] || baked.anchors.idle0;
+  const hx = a.back.x - FOOT_X;
+  return { x: facing < 0 ? -hx : hx, y: a.back.y - FOOT_Y };
 }
 // Where the saya's mouth is (the sheathed hilt sticks out of it), relative to
 // the feet, and the saya's angle (the way the blade points inside it).

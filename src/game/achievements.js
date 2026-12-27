@@ -2,6 +2,7 @@
 // Each test reads only the save (and optionally the run that just ended).
 import { toast } from './ui/dom.js';
 import { audio } from '../core/audio.js';
+import { lastLevel } from '../data/campaign.js';
 import { ITEMS } from '../data/items.js';
 import { FRUITS } from '../data/fruits.js';
 import { isCampaignLevel } from '../core/save.js';
@@ -18,9 +19,9 @@ export const ACHIEVEMENTS = [
   { id: 'slicer_1000', name: 'Fruit Bane', desc: 'Slice 1,000 fruit.', test: (s) => s.stats.kills >= 1000 },
   { id: 'clear_1_1', name: 'The Road Begins', desc: 'Clear Bamboo Gate.', test: (s) => cleared(s, '1-1') },
   { id: 'clear_1_4', name: 'Good Samaritan', desc: 'Rescue the merchant.', test: (s) => !!s.flags.shop },
-  { id: 'clear_act1', name: 'Shogun Slayer', desc: 'Defeat the Suika Shogun.', test: (s) => cleared(s, '1-10') },
-  { id: 'clear_act2', name: 'Echoes Silenced', desc: 'Defeat the Durian Daimyo.', test: (s) => cleared(s, '2-10') },
-  { id: 'clear_act3', name: 'Wyrmslayer', desc: 'Defeat the Dragonfruit Wyrm.', test: (s) => cleared(s, '3-10') },
+  { id: 'clear_act1', name: 'Shogun Slayer', desc: 'Defeat the Suika Shogun.', test: (s) => cleared(s, lastLevel(1)) },
+  { id: 'clear_act2', name: 'Echoes Silenced', desc: 'Defeat the Durian Daimyo.', test: (s) => cleared(s, lastLevel(2)) },
+  { id: 'clear_act3', name: 'Wyrmslayer', desc: 'Defeat the Dragonfruit Wyrm.', test: (s) => cleared(s, lastLevel(3)) },
   { id: 'rival_duel', name: 'Steel on Steel', desc: 'Win the duel with Kage.', test: (s) => cleared(s, '2-6') },
   { id: 'mythic_2', name: 'It Stirs', desc: 'Claim the Mythical Tsuba.', test: (s) => owns(s, (d) => d.id === 'mythic_tsuba') },
   { id: 'caches_all', name: 'Old Roads, New Eyes', desc: 'Open every hidden cache on Orchard Road.', test: (s) => ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9'].every((id) => ((s.flags.secrets && s.flags.secrets[id]) || []).includes('r1')) },
@@ -54,14 +55,14 @@ export const ACHIEVEMENTS = [
   { id: 'dye', name: 'Fashion Ronin', desc: 'Dye a piece of armour.', test: (s) => s.inventory.some((it) => it.dye) },
   { id: 'quests_3', name: 'Helping Hand', desc: 'Complete 3 village side quests.', test: (s) => Object.values(s.quests).filter((q) => q.claimed).length >= 3 },
   { id: 'pedia_all1', name: 'Naturalist', desc: 'Record every Act 1 fruit in the Fruitpedia.', test: (s) => Object.keys(FRUITS).filter((k) => FRUITS[k].act === 1 && !FRUITS[k].captain && FRUITS[k].pedia !== false).every((k) => s.pedia[k]) },
-  { id: 'captains_9', name: 'Captain Collector', desc: 'Defeat all nine Act 1 Captains.', test: (s) => ['captain_ringo', 'captain_sakuranbo', 'captain_budou', 'captain_bananza', 'captain_kokonattsu', 'captain_suika', 'captain_kinringo', 'captain_futago', 'captain_kyoho'].every((k) => kills(s, k) > 0) },
+  { id: 'captains_9', name: 'Captain Collector', desc: 'Defeat the first nine Captains of Act 1.', test: (s) => ['captain_ringo', 'captain_sakuranbo', 'captain_budou', 'captain_bananza', 'captain_kokonattsu', 'captain_suika', 'captain_kinringo', 'captain_futago', 'captain_kyoho'].every((k) => kills(s, k) > 0) },
   { id: 'dojo_10', name: 'Dojo Initiate', desc: 'Survive 10 waves in the Dojo Trials.', test: (s) => (s.dojo && s.dojo.best) >= 10 },
   { id: 'dojo_25', name: 'Dojo Master', desc: 'Survive 25 waves in the Dojo Trials.', test: (s) => (s.dojo && s.dojo.best) >= 25 },
   { id: 'hard', name: 'The Hard Road', desc: 'Clear a level on Hard.', test: (s, c) => c && c.outcome === 'clear' && s.difficulty === 'hard' },
   { id: 'time_1h', name: 'Dedicated', desc: 'Play for an hour.', test: (s) => s.stats.playTime >= 3600 },
   // Acts 4-6, the ending and New Game+
-  { id: 'clear_act4', name: 'Thaw', desc: 'Defeat the Frost Matriarch.', test: (s) => cleared(s, '4-10') },
-  { id: 'clear_act5', name: 'Eye of the Storm', desc: 'Defeat the Thunder Oni.', test: (s) => cleared(s, '5-10') },
+  { id: 'clear_act4', name: 'Thaw', desc: 'Defeat the Frost Matriarch.', test: (s) => cleared(s, lastLevel(4)) },
+  { id: 'clear_act5', name: 'Eye of the Storm', desc: 'Defeat the Thunder Oni.', test: (s) => cleared(s, lastLevel(5)) },
   { id: 'rival_duel2', name: 'Cold Steel', desc: 'Win the duel with Kage on the Frost Peaks.', test: (s) => cleared(s, '4-5') },
   { id: 'rival_duel3', name: 'Brothers in Steel', desc: 'Win the last duel with Kage.', test: (s) => cleared(s, '6-5') },
   { id: 'ending', name: 'Heart of the Orchard', desc: 'Cut the Rotten Heart and see the ending.', test: (s) => !!s.flags.ended },

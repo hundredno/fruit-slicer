@@ -222,6 +222,22 @@ export const SETS = {
       { n: 6, desc: '+12% damage', stats: { dmgPct: 0.12 } },
     ],
   },
+  zanshin: {
+    name: 'Zanshin', color: '#9fd8ff', act: 7, power: 'afterimage',
+    bonuses: [
+      { n: 2, desc: '+6% attack speed', stats: { aspd: 0.06 } },
+      { n: 4, desc: '+12% damage', stats: { dmgPct: 0.12 } },
+      { n: 6, desc: '+6% crit chance, -10% special cooldowns', stats: { crit: 0.06, cdr: 0.1 } },
+    ],
+  },
+  twinmoon: {
+    name: 'Twin Moon', color: '#c8b8ff', act: 7, power: 'eclipse',
+    bonuses: [
+      { n: 2, desc: '+12 armour', stats: { armor: 12 } },
+      { n: 4, desc: '+6% crit chance', stats: { crit: 0.06 } },
+      { n: 6, desc: '+16% damage, +10% attack speed', stats: { dmgPct: 0.16, aspd: 0.1 } },
+    ],
+  },
 };
 
 // Parts needed for the full set, and so for its power.

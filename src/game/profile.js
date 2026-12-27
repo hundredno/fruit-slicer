@@ -1,5 +1,5 @@
 // The active save + derived gear/stats, shared by all scenes.
-import { saves, equippedIds, equippedDyes } from '../core/save.js';
+import { saves, equippedIds, equippedDyes, activeSecond, secondDyes } from '../core/save.js';
 import { computeStats } from './sim/equipment.js';
 import { ITEMS } from '../data/items.js';
 
@@ -17,10 +17,11 @@ export const profile = {
     if (this.save) saves.write(this.save);
   },
   gear() {
-    return { equipped: equippedIds(this.save), dyes: equippedDyes(this.save) };
+    const second = activeSecond(this.save);
+    return { equipped: equippedIds(this.save), dyes: equippedDyes(this.save), second, dyes2: second ? secondDyes(this.save) : {} };
   },
   stats() {
-    return computeStats(equippedIds(this.save), { keys: this.keys() });
+    return computeStats(equippedIds(this.save), { keys: this.keys(), second: activeSecond(this.save) });
   },
   keys() {
     if (!this.save) return [];

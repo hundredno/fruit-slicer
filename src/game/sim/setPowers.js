@@ -306,6 +306,39 @@ const TICK = {
   },
 };
 
+// Ghosts of the last five cuts, one after another (Zanshin).
+Object.assign(TICK, {
+  ghosts(w, e) {
+    const k = Math.floor(e.t / e.every);
+    if (e.t % e.every === 1 && k < e.cuts.length) {
+      const c = e.cuts[k], p = e.p;
+      const near = live(w, (f) => Math.abs(f.x - p.x) < 150 && Math.abs(cyOf(f) - (p.y - 12)) < 90)
+        .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+      const f = near.length ? near[k % Math.min(3, near.length)] : null;
+      const dir = f ? Math.sign(f.x - p.x) || p.facing : p.facing;
+      const g = { x: f ? f.x - dir * (f.r + 14) : p.x + dir * (16 + k * 9), y: f ? cyOf(f) + 12 : p.y, dir, angle: c.angle, t: 0, k };
+      e.list.push(g);
+      const cx = g.x + dir * 20, cy = g.y - 12;
+      for (const o of within(w, cx, cy, 30)) strike(w, e.id, o, c.mult, { el: c.el, angle: c.angle, kb: [away(o, g.x), 1.2] });
+      w.emit('setHit', { id: e.id, x: cx, y: cy, r: 26, k, a: c.angle, side: dir });
+    }
+    for (const g of e.list) g.t++;
+    return e.t < e.every * e.cuts.length + 16;
+  },
+  // Two moons meet and the screen parts along the cut (Twin Moon).
+  eclipse(w, e) {
+    if (e.t === e.at) {
+      const two = w.stats.second;
+      for (const f of live(w, (g) => onScreen(w, g))) strike(w, e.id, f, e.mult, { angle: -0.35, stun: 50, flat: 6 + (two ? two.damage * 1.5 : 0) });
+      const c = w.camera;
+      for (const pr of w.projectiles) if (pr.owner === 'fruit' && pr.x > c.x && pr.x < c.x + c.w) pr.dead = true;
+      w.emit('setHit', { id: e.id, x: c.x + c.w / 2, y: c.y + c.h / 2, r: c.w });
+      w.hitstop(8);
+    }
+    return e.t < e.dur;
+  },
+});
+
 export function tickSetPowers(w) {
   const list = w.fx.powers;
   if (!list.length) return;
@@ -424,6 +457,17 @@ const POWERS = {
     },
   },
 };
+
+// The Path of the Edge sets
+const plainCut = (i) => ({ angle: i % 2 ? 0.5 : -0.5, mult: 0.85, el: null });
+Object.assign(POWERS, {
+  afterimage: { cast: 6, ok: (w, p) => anyNear(w, p, 150), go(w, p) {
+    const cuts = (p.cuts || []).slice(-5);
+    while (cuts.length < 5) cuts.unshift(plainCut(cuts.length));
+    add(w, p, 'ghosts', 'afterimage', { cuts, every: 7, list: [] });
+  } },
+  eclipse: { cast: 16, ok: anyOnScreen, go(w, p) { p.inv = Math.max(p.inv, 60); add(w, p, 'eclipse', 'eclipse', { at: 20, dur: 52, mult: 3.4 }); } },
+});
 
 // The entries abilities.js plugs into its table.
 export const SET_ACT = Object.fromEntries(Object.entries(POWERS).map(([id, d]) => [id, {

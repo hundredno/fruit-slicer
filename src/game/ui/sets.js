@@ -1,5 +1,6 @@
 // Sets: the Loadout tab (what you own, what is missing and where it drops, the
 // power on a loop) and the short scene when a set is finished for the first time.
+import { PATH_ACT } from '../../data/paths.js';
 import { h, btn, openOverlay, pixelImg } from './dom.js';
 import { profile } from '../profile.js';
 import { ITEM_LIST, ITEMS, SLOTS, SLOT_NAMES } from '../../data/items.js';
@@ -7,7 +8,7 @@ import { SETS, setFull } from '../../data/sets.js';
 import { RARITY } from '../../data/rarity.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { itemIcon } from '../render/worldRenderer.js';
-import { equippedIds, equippedDyes, equip } from '../../core/save.js';
+import { activeSecond, equippedIds, equippedDyes, equip } from '../../core/save.js';
 import { settings } from '../../core/settings.js';
 import { input } from '../../core/input.js';
 import { audio } from '../../core/audio.js';
@@ -24,6 +25,7 @@ export function sourceText(d) {
   if (KEY_ACT[d.id]) return 'Act ' + KEY_ACT[d.id] + ' boss';
   if (MYTH_ACT[d.id]) return 'Act ' + MYTH_ACT[d.id] + ' boss';
   if (d.secret) return d.desc;
+  if (d.act === PATH_ACT) return 'Path of the Edge: ' + (d.rarity === 'epic' ? 'chests and captains' : 'fruit and chests');
   const where = d.rarity === 'legendary' ? 'gold chests, bosses, the dojo' : d.rarity === 'epic' ? 'chests, captains, the shop' : 'fruit, chests, the shop';
   return 'Act ' + (d.act || 1) + (d.act === 6 ? '' : '+') + ': ' + where;
 }
@@ -32,10 +34,10 @@ export function sourceText(d) {
 export function setProgress(save, id) {
   const owned = new Set(save.inventory.map((it) => it.id));
   const have = new Set(), worn = new Set();
-  const eq = new Set(Object.values(equippedIds(save)));
+  const eq = new Set([...Object.values(equippedIds(save)), ...Object.values(activeSecond(save) || {})]);
   for (const d of setParts(id)) {
     if (owned.has(d.id)) have.add(d.slot);
-    if (eq.has(d.id)) worn.add(d.slot);
+    if (eq.has(d.id)) worn.add(d.id);
   }
   return { have: have.size, worn: worn.size, full: setFull(id), owned };
 }
@@ -88,7 +90,7 @@ export function renderSets(body, state, changed, render) {
     pr.have ? wearBtn : null,
     h('div', { class: 'setparts' }, setParts(id).map((d) => {
       const own = pr.owned.has(d.id);
-      const on = equippedIds(save)[d.slot] === d.id;
+      const on = equippedIds(save)[d.slot] === d.id || (activeSecond(save) || {})[d.slot] === d.id;
       return h('div', { class: 'setpart' + (own ? '' : ' missing') },
         pixelImg(itemIcon(d.id, null, 16), 2),
         h('div', {}, h('div', { style: { color: RARITY[d.rarity].color } }, d.name + (on ? '  \u2713 worn' : own ? '  owned' : '')),

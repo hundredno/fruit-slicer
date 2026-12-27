@@ -7,7 +7,7 @@ import { WorldRenderer } from '../render/worldRenderer.js';
 import { audio } from '../../core/audio.js';
 
 export class Stage {
-  constructor({ equipped, dyes = {}, stats = computeStats(equipped), w = 230, h = 128, ghost = false, ...o }) {
+  constructor({ equipped, dyes = {}, second = null, dyes2 = {}, stats = computeStats(equipped), w = 230, h = 128, ghost = false, ...o }) {
     this.w = w;
     this.h = h;
     this.sw = new ScriptWorld({ ...o, stats, w, h });
@@ -18,7 +18,7 @@ export class Stage {
     this.g = this.canvas.getContext('2d');
     this.r = new WorldRenderer();
     this.r.demo = true;
-    this.r.setWorld(this.sw.world, { equipped, dyes });
+    this.r.setWorld(this.sw.world, { equipped, dyes, second, dyes2 });
     this.r.levelBanner = null;
     if (ghost) this.r.samurai = this.r.ghostAtlas;
   }

@@ -212,6 +212,9 @@ export function openSettings(onClose, { extra = null } = {}) {
     } else if (id === 'access') {
       body.appendChild(h('div', { class: 'cols' },
         h('div', {},
+          h('h3', {}, 'Pace'),
+          row('Moving road', select(String(settings.roadSpeed), [['1', 'Normal'], ['0.75', 'Slower'], ['0.5', 'Half speed']], (v) => saveSettings({ roadSpeed: +v }))),
+          h('div', { class: 'small' }, 'How fast the Path of the Edge pushes you on. Applies from the next level you enter.'),
           h('h3', {}, 'Vision'),
           row('Colourblind palette', select(settings.colorblind, Object.entries(CB_NAMES), (v) => saveSettings({ colorblind: v }))),
           h('div', { class: 'small' }, 'Recolours health bars, boss bars and damage numbers.'),

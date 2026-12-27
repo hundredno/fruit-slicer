@@ -68,7 +68,7 @@ describe('every part belongs to a set', () => {
       expect(a.cd).toBeGreaterThanOrEqual(18);
       expect(a.cd).toBeLessThanOrEqual(30);
     }
-    expect(SET_POWER_IDS.length).toBe(26);
+    expect(SET_POWER_IDS.length).toBe(28);
   });
   it('the power is there with the full set on, and gone one part short', () => {
     for (const s of SETIDS) {
@@ -82,7 +82,7 @@ describe('every part belongs to a set', () => {
   });
   it('set parts can all be found: dropped, bought or earned', () => {
     for (const d of ITEM_LIST) if (d.drop === false) expect(d.key || d.mythical, d.id).toBeTruthy();
-    expect(ITEM_LIST.length).toBe(193);
+    expect(ITEM_LIST.length).toBe(207);
     expect(new Set(ITEM_LIST.map((d) => d.id)).size).toBe(ITEM_LIST.length);
   });
 });
@@ -279,8 +279,9 @@ describe('the eight new combos', () => {
     ev.push(...run(w, 1, frame({ slash: true })), ...run(w, 30, frame()));
     expect(slashes(ev).length).toBe(1);
   });
-  it('the Combos page lists 12 (and Quick Draw is one of them)', () => {
-    expect(COMBOS.length).toBe(12);
+  it('the Combos page lists 12, and five more with two swords', () => {
+    expect(COMBOS.filter((c) => !c.two).length).toBe(12);
+    expect(COMBOS.filter((c) => c.two).length).toBe(5);
     for (const c of COMBOS) expect(c.keys.length && c.touch && c.pad.length && c.does, c.id).toBeTruthy();
     expect(ITEMS.iron_blade.set).toBe('ronin');
   });

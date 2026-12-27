@@ -1,7 +1,7 @@
 // Free smoke travel on the world map: where the samurai steps out. It is a
 // skill of your own, so it never looks at (or spends) the smoke bombs in the bag.
 import { MT, MTS, START, crossing, walkableTile } from '../data/worldmap.js';
-import { levelState, isCleared, ACT_GATES } from './progress.js';
+import { levelState, nextLevel, canChoose, ACT_GATES } from './progress.js';
 import { levelDef } from '../data/levels.js';
 import { ITEMS } from '../data/items.js';
 
@@ -41,8 +41,8 @@ export function gateSpot(map, from, to) {
 export function smokeTarget(map, save, kind) {
   if (kind === 'village') return { ...at(START[0], START[1] - 1), text: 'the village', id: null };
   const ids = map.order.filter((id) => levelDef(id));
-  const id = ids.find((i) => !isCleared(save, i));
-  if (!id) return null;
+  const id = nextLevel(save);
+  if (!id) return canChoose(save) ? { ...at(START[0], START[1] - 1), text: 'the village: the swordsmith is waiting', id: null } : null;
   const n = map.nodes[id], def = levelDef(id);
   if (levelState(save, id) === 'gated') {
     const s = gateSpot(map, ids[ids.indexOf(id) - 1], id);

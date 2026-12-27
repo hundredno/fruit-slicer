@@ -334,6 +334,7 @@ export function useAbility(world, id, f) {
   const a = world.ab[id];
   const def = ACT[id];
   if (!a || !def) return false;
+  if (world.cheat.noCd) a.cd = 0;
   if (a.cd > 0 || p.state === 'dead' || p.state === 'mantle' || p.state === 'dash' || p.state === 'cast' || p.state === 'climb') {
     world.emit('denied', { id });
     return false;

@@ -10,7 +10,9 @@ import { emptyFrame } from '../../../core/input.js';
 import { STARTER_KATANA } from '../../../data/items.js';
 
 // The games that are about skill, not gear, use the same plain sword for everyone.
-export const plainStats = () => computeStats(Object.fromEntries(Object.entries(STARTER_KATANA).map(([s, ids]) => [s, ids[0]])));
+const PLAIN = Object.fromEntries(Object.entries(STARTER_KATANA).map(([s, ids]) => [s, ids[0]]));
+export const PLAIN_SECOND = { blade: 'wakizashi_steel', saya: 'saya_wood' };
+export const plainStats = (two = false) => computeStats(PLAIN, { second: two ? PLAIN_SECOND : null });
 
 // A straw apple: endless health, never moves, never bites.
 // hang: it dangles at this height instead of standing (Wall Cut).
@@ -48,9 +50,9 @@ export class ComboTracker {
     for (const e of events) {
       if (e.type === 'slash') this.cur = { ids: [e.move, ...(e.quick ? ['quick'] : [])], done: false };
       else if (e.type === 'groundSlam') {
-        if (e.n) out.push(e.helm ? 'helm' : 'slam');
+        if (e.n) out.push(e.twin ? 'meteor' : e.helm ? 'helm' : 'slam');
         this.cur = null;
-      } else if (e.type === 'hit' && this.cur && !this.cur.done && !e.power) {
+      } else if (e.type === 'hit' && this.cur && !this.cur.done && !e.power && !e.off) {
         this.cur.done = true;
         out.push(...this.cur.ids);
       }
@@ -74,7 +76,13 @@ export const LESSONS = [
   { id: 'riposte', fruit: [40], shot: true, tip: 'Parry the seed, then slash while it still rings.', script: [[30, {}], [1, { act: (w) => trainingShot(w, 1) }], [22, {}], [1, { parry: true }], [16, {}], [1, { slash: true }], [60, {}]] },
   { id: 'moon', fruit: [30], tip: 'Hold slash until the blade shines. Being hit or letting go early spoils it.', script: [[30, {}], [1, { slash: true, slashHeld: true }], [CHARGE_FRAMES + 12, { slashHeld: true }], [70, {}]] },
   { id: 'blossom', fruit: [28, -30], tip: 'All three cuts must land. Then down and slash, before the petals fall.', script: [[30, {}], [1, { slash: true }], [16, {}], [1, { slash: true }], [16, {}], [1, { slash: true }], [16, {}], [6, { moveY: 1 }], [1, { moveY: 1, slash: true }], [80, {}]] },
+  { id: 'xslash', two: true, fruit: [34, 78], tip: 'Twice, as fast as you can. Slower, and it is a Three-Cut.', script: [[30, {}], [1, { slash: true }], [6, {}], [1, { slash: true }], [80, {}]] },
+  { id: 'scissor', two: true, fruit: [28], tip: 'Sweep first. Let go of down, then slash again.', script: [[30, {}], [8, { moveY: 1 }], [1, { moveY: 1, slash: true }], [18, {}], [1, { slash: true }], [70, {}]] },
+  { id: 'meteor', two: true, fruit: [26, -30, 80], tip: 'The Back-flip Slam, with one more slash while you are in the air.', script: [[30, {}], [1, { jump: true, jumpHeld: true }], [3, J], [1, { slash: true, jumpHeld: true }], [10, {}], [1, { slash: true }], [90, {}]] },
+  { id: 'crossing', two: true, fruit: [66, 96], tip: 'Step Cut, then slash again as it ends.', script: [[30, {}], [3, R], [4, {}], [2, R], [1, { moveX: 1, slash: true }], [22, {}], [1, { slash: true }], [80, {}]] },
+  { id: 'twincounter', two: true, fruit: [40], shot: true, tip: 'Parry, Riposte, and straight on with the second sword.', script: [[30, {}], [1, { act: (w) => trainingShot(w, 1) }], [22, {}], [1, { parry: true }], [16, {}], [1, { slash: true }], [16, {}], [1, { slash: true }], [60, {}]] },
 ];
+export const lessonsFor = (two) => LESSONS.filter((l) => two || !l.two);
 
 function stageLevel(wall) {
   const b = new LevelBuilder(34, 14);

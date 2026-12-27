@@ -1,4 +1,4 @@
-// Act 1: Orchard Road (bamboo and orchards). Ten levels assembled from the
+// Act 1: Orchard Road (bamboo and orchards). Fifteen levels assembled from the
 // chunks below (plan 3.10.3). Act 1 parkour: gaps, platform staircases,
 // bamboo springboards, vines, low gaps to slide under, crumbling bridges.
 // Every required jump works in heavy armour (max ~2.8 tiles up, 3 across).
@@ -375,35 +375,40 @@ export const ACT1 = {
   parkour: PARKOUR,
   combat: COMBAT,
   levels: [
-    { id: '1-1', n: 1, name: 'Bamboo Gate', seed: 1101, length: 12, pool: { apple: 1 },
-      parkour: ['gap', 'gapPlatforms', 'stairsUp', 'stairsDown'], combat: ['horde', 'platformFruit', 'canopy'],
+    { id: '1-1', n: 1, name: 'Bamboo Gate', seed: 1101, pool: { apple: 1 },
       introduce: ['gap', 'bamboo', 'cracked'], introChunks: ['gap', 'gapPlatforms'], captain: 'captain_ringo', glow: 0.1 },
-    { id: '1-2', n: 2, name: 'Cherry Lane', seed: 1202, length: 13, pool: { apple: 3, cherry: 3 },
-      parkour: ['gap', 'gapPlatforms', 'stairsUp', 'stairsDown', 'vineWall', 'crumbleBridge'], combat: ['horde', 'platformFruit', 'canopy', 'cherryRun', 'vineFruit'],
+    { id: '1-2', n: 2, name: 'Cherry Lane', seed: 1202, pool: { apple: 3, cherry: 3 },
       introduce: ['vine', 'crumble', 'cherry'], introChunks: ['cherryRun', 'vineWall', 'crumbleBridge'], captain: 'captain_sakuranbo' },
-    { id: '1-3', n: 3, name: 'Vineyard Steps', seed: 1303, length: 14, pool: { apple: 2, cherry: 2, grape: 3 },
-      parkour: ['gap', 'gapPlatforms', 'stairsUp', 'vineWall', 'crumbleBridge', 'slideTunnel', 'mantleSteps', 'stairsDown'], combat: ['horde', 'platformFruit', 'grapeHill', 'cherryRun', 'ambush', 'vineFruit'],
+    { id: '1-3', n: 3, name: 'Vineyard Steps', seed: 1303, pool: { apple: 2, cherry: 2, grape: 3 },
       introduce: ['slide'], introChunks: ['grapeHill', 'slideTunnel'], captain: 'captain_budou' },
-    { id: '1-4', n: 4, name: "Merchant's Rest", seed: 1404, length: 14, pool: { apple: 2, cherry: 2, grape: 2, banana: 3 },
-      parkour: ['gap', 'gapPlatforms', 'vineWall', 'crumbleBridge', 'slideTunnel', 'springLedge', 'mantleSteps', 'stairsDown'], combat: ['horde', 'bananaTower', 'grapeHill', 'cherryRun', 'ambush', 'gapFoe', 'springFruit'],
+    { id: '1-4', n: 4, name: "Merchant's Rest", seed: 1404, pool: { apple: 2, cherry: 2, grape: 2, banana: 3 },
       introduce: ['spring', 'banana'], introChunks: ['bananaTower', 'springLedge'], setPieces: [[0.78, 'merchant']], captain: 'captain_bananza', event: 'merchant' },
-    { id: '1-5', n: 5, name: 'Husk Bridge', seed: 1505, length: 15, pool: { apple: 2, cherry: 2, grape: 2, banana: 2, coconut: 3 }, elite: 0.05,
-      parkour: PARKOUR.filter((k) => k !== 'dropDown'), combat: ['horde', 'knightYard', 'bananaTower', 'grapeHill', 'cherryRun', 'ambush', 'gapFoe', 'canopy'],
+    { id: '1-5', n: 5, name: 'Husk Bridge', seed: 1505, pool: { apple: 2, cherry: 2, grape: 2, banana: 2, coconut: 3 },
       introduce: ['coconut'], introChunks: ['knightYard', 'pitHigh'], setPieces: [[0.15, 'rival']], captain: 'captain_kokonattsu' },
-    { id: '1-6', n: 6, name: 'Melon Fields', seed: 1606, length: 16, pool: { apple: 2, cherry: 2, grape: 2, banana: 2, coconut: 2, watermelon: 2 }, elite: 0.06,
+    { id: '1-6', n: 6, name: 'Melon Fields', seed: 1606, pool: { apple: 2, cherry: 2, grape: 2, banana: 2, coconut: 2, watermelon: 2 },
       introduce: ['watermelon'], introChunks: ['bruteAlley', 'dropDown'], captain: 'captain_suika' },
-    { id: '1-7', n: 7, name: 'Golden Grove', seed: 1707, length: 16, pool: { apple: 3, cherry: 2, grape: 2, banana: 2, coconut: 2, watermelon: 1 }, elite: 0.08, glow: 0.12,
+    { id: '1-7', n: 7, name: 'Golden Grove', seed: 1707, pool: { apple: 3, cherry: 2, grape: 2, banana: 2, coconut: 2, watermelon: 1 }, glow: 0.12,
       captain: 'captain_kinringo' },
-    { id: '1-8', n: 8, name: 'Twin Falls', seed: 1808, length: 17, pool: { apple: 2, cherry: 3, grape: 2, banana: 2, coconut: 2, watermelon: 2 }, elite: 0.09,
+    { id: '1-8', n: 8, name: 'Twin Falls', seed: 1808, pool: { apple: 2, cherry: 3, grape: 2, banana: 2, coconut: 2, watermelon: 2 },
       captain: 'captain_futago' },
-    { id: '1-9', n: 9, name: 'Shadow Vineyard', seed: 1909, length: 17, pool: { apple: 1, cherry: 2, grape: 3, banana: 2, coconut: 2, watermelon: 2 }, elite: 0.11,
+    { id: '1-9', n: 9, name: 'Shadow Vineyard', seed: 1909, pool: { apple: 1, cherry: 2, grape: 3, banana: 2, coconut: 2, watermelon: 2 },
       captain: 'captain_kyoho', dusk: true },
-    { id: '1-10', n: 10, name: "Shogun's Keep", seed: 2010, length: 11, pool: { apple: 1, cherry: 2, grape: 2, banana: 2, coconut: 3, watermelon: 2 }, elite: 0.1,
+    { id: '1-10', n: 10, name: 'Firefly Marsh', seed: 2110, pool: { cherry: 3, grape: 2, banana: 2, apple: 1 }, dusk: true, glow: 0.14,
+      captain: 'captain_hotaru' },
+    { id: '1-11', n: 11, name: 'Windmill Terraces', seed: 2211, pool: { banana: 3, apple: 2, coconut: 2, cherry: 2 },
+      captain: 'captain_fusha' },
+    { id: '1-12', n: 12, name: 'Bamboo Canopy', seed: 2312, pool: { grape: 3, cherry: 3, banana: 2, coconut: 1 },
+      captain: 'captain_take' },
+    { id: '1-13', n: 13, name: 'Harvest Cart', seed: 2413, pool: { watermelon: 3, apple: 2, grape: 2, cherry: 1 },
+      captain: 'captain_inaho' },
+    { id: '1-14', n: 14, name: 'Siege Road', seed: 2514, pool: { coconut: 4, watermelon: 2, banana: 2, apple: 1 },
+      captain: 'captain_yagura' },
+    { id: '1-15', n: 15, name: "Shogun's Keep", seed: 2010, pool: { apple: 1, cherry: 2, grape: 2, banana: 2, coconut: 3, watermelon: 2 },
       captain: 'suika_shogun', arena: 'shogunArena', secretKinds: ['secretWall', 'secretHigh'], music: 'keep', dusk: true,
       reward: [{ item: 'dash_slice', key: true }, { item: 'mythic_blade', mythical: true }] },
   ],
 };
-// Revisit caches: one per level (not the finale), alternating rift and vent.
+// Revisit caches: one in each of the first nine levels, alternating rift and vent.
 ACT1.levels.forEach((l, i) => {
   if (l.n < 10) l.revisit = i % 2 ? 'secretVent' : 'secretRift';
 });

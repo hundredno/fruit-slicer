@@ -51,7 +51,7 @@ export const CH4 = {
     const x = c.x, g = c.g;
     c.ground(x, 4, g);
     c.ground(x + 13, 5, g);
-    updraft(c, x + 7, 2, g - 4, 21);
+    updraft(c, x + 7, 2, g - 4, c.b.h - 1);
     c.b.coins(x + 6, g - 5, 4);
     c.intro('updraft', x + 1, 'UPDRAFTS LIFT YOU WITH THE GALE SHEATH - STEP IN AND RIDE UP');
     c.x += 18;
@@ -223,28 +223,35 @@ export const ACT4 = {
   parkour: PARKOUR,
   combat: COMBAT,
   levels: [
-    { id: '4-1', n: 1, name: 'Windward Cliffs', seed: 4101, length: 13, pool: { plum: 3, kiwi: 1, blueberry: 1 },
-      parkour: ['updraftClimb', 'updraftGap', 'iceRun', 'stairsDown', 'dropDown', 'gap'], combat: ['plumSlide', 'frostRidge'],
+    { id: '4-1', n: 1, name: 'Windward Cliffs', seed: 4101, pool: { plum: 3, kiwi: 1, blueberry: 1 },
       introduce: ['updraft', 'ice', 'plum'], introChunks: ['updraftClimb', 'plumSlide', 'iceRun'], captain: 'captain_sumomo', glow: 0.1 },
-    { id: '4-2', n: 2, name: 'Shuriken Pass', seed: 4202, length: 14, pool: { plum: 2, starfruit: 3, blueberry: 1 },
-      parkour: ['updraftClimb', 'doubleGap', 'iceRun', 'crumbleIce', 'stairsDown', 'dropDown'], combat: ['starPerch', 'plumSlide', 'frostRidge'],
+    { id: '4-2', n: 2, name: 'Shuriken Pass', seed: 4202, pool: { plum: 2, starfruit: 3, blueberry: 1 },
       introduce: ['airjump', 'starfruit'], introChunks: ['doubleGap', 'starPerch'], captain: 'captain_hoshi' },
-    { id: '4-3', n: 3, name: 'Yeti Hollow', seed: 4303, length: 14, pool: { plum: 2, starfruit: 2, snowpear: 2 },
-      parkour: ['updraftGap', 'doubleGap', 'windBridge', 'iceRun', 'stairsDown', 'mantleSteps'], combat: ['yetiField', 'starPerch', 'plumSlide'],
+    { id: '4-3', n: 3, name: 'Yeti Hollow', seed: 4303, pool: { plum: 2, starfruit: 2, snowpear: 2 },
       introduce: ['yeti', 'wind'], introChunks: ['yetiField', 'windBridge'], captain: 'captain_yuki' },
-    { id: '4-4', n: 4, name: 'Frostbite Ridge', seed: 4404, length: 15, pool: { plum: 3, starfruit: 2, snowpear: 1, lemon: 1 }, elite: 0.12,
+    { id: '4-4', n: 4, name: 'Frostbite Ridge', seed: 4404, pool: { plum: 3, starfruit: 2, snowpear: 1, lemon: 1 },
       captain: 'captain_shimo' },
-    { id: '4-5', n: 5, name: 'The Frozen Duel', seed: 4505, length: 11, pool: { plum: 2, starfruit: 2, snowpear: 1 }, elite: 0.12,
+    { id: '4-5', n: 5, name: 'The Frozen Duel', seed: 4505, pool: { plum: 2, starfruit: 2, snowpear: 1 },
       captain: 'rival_kage2', arena: 'duelArena', music: 'keep' },
-    { id: '4-6', n: 6, name: 'Galaxy Steps', seed: 4606, length: 15, pool: { plum: 2, starfruit: 3, snowpear: 2 }, elite: 0.13, glow: 0.14,
+    { id: '4-6', n: 6, name: 'Galaxy Steps', seed: 4606, pool: { plum: 2, starfruit: 3, snowpear: 2 }, glow: 0.14,
       introduce: ['tower'], introChunks: ['updraftTower'], captain: 'captain_ginga' },
-    { id: '4-7', n: 7, name: 'Blizzard Road', seed: 4707, length: 16, pool: { plum: 2, starfruit: 2, snowpear: 3, durian: 1 }, elite: 0.14,
+    { id: '4-7', n: 7, name: 'Blizzard Road', seed: 4707, pool: { plum: 2, starfruit: 2, snowpear: 3, durian: 1 },
       captain: 'captain_fubuki' },
-    { id: '4-8', n: 8, name: 'Icicle Hall', seed: 4808, length: 16, pool: { plum: 3, starfruit: 2, snowpear: 2, blueberry: 2 }, elite: 0.14, dusk: true,
+    { id: '4-8', n: 8, name: 'Icicle Hall', seed: 4808, pool: { plum: 3, starfruit: 2, snowpear: 2, blueberry: 2 }, dusk: true,
       captain: 'captain_tsurara' },
-    { id: '4-9', n: 9, name: 'Aurora Summit', seed: 4909, length: 17, pool: { plum: 3, starfruit: 3, snowpear: 2 }, elite: 0.15, glow: 0.12,
+    { id: '4-9', n: 9, name: 'Aurora Summit', seed: 4909, pool: { plum: 3, starfruit: 3, snowpear: 2 }, glow: 0.12,
       captain: 'captain_kyokko', dusk: true },
-    { id: '4-10', n: 10, name: 'Throne of Snow', seed: 5010, length: 12, pool: { plum: 3, starfruit: 2, snowpear: 2 }, elite: 0.15,
+    { id: '4-10', n: 10, name: 'Frozen Waterfall', seed: 5110, pool: { plum: 4, blueberry: 2, starfruit: 1 },
+      captain: 'captain_hyobaku' },
+    { id: '4-11', n: 11, name: 'Sled Run', seed: 5211, pool: { snowpear: 2, kiwi: 3, plum: 2 },
+      captain: 'captain_sori' },
+    { id: '4-12', n: 12, name: 'Avalanche Valley', seed: 5312, pool: { snowpear: 3, plum: 2, starfruit: 2 },
+      captain: 'captain_nadare' },
+    { id: '4-13', n: 13, name: 'Ice Fortress', seed: 5413, pool: { coconut: 3, starfruit: 3, snowpear: 2, plum: 1 },
+      captain: 'captain_hyojo' },
+    { id: '4-14', n: 14, name: 'Starfall Night', seed: 5514, pool: { starfruit: 4, plum: 2, blueberry: 2, snowpear: 1 }, dusk: true, glow: 0.14,
+      captain: 'captain_ryusei' },
+    { id: '4-15', n: 15, name: 'Throne of Snow', seed: 5010, pool: { plum: 3, starfruit: 2, snowpear: 2 },
       captain: 'frost_matriarch', arena: 'matriarchArena', music: 'keep',
       reward: [{ item: 'stonebreaker', key: true }, { item: 'mythic_saya', mythical: true }] },
   ],

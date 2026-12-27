@@ -1,9 +1,11 @@
 // Draws the world (backdrop, tiles, fruit, samurai + katana, projectiles,
 // pickups, particles) and turns sim events into juice: sounds, slices, shakes,
 // flashes, text pops and the custom animation of every special power.
-import { pal, elColor, hpColor, shownGear } from '../../core/a11y.js';
+import { pal, elColor, hpColor, dollGear } from '../../core/a11y.js';
 import { TS, T, zapState, spiritState } from '../sim/level.js';
 import { tileSprites, bakeLevel, backdrop, drawSky } from '../../gfx/tiles.js';
+import { lookBackdrop, drawSun, drawMark, tintStrip, drawWeather, collectDecor, drawDecor, drawRide, drawSailArms, drawPieces, drawEcho, drawPalisade, drawDark } from './levelArt.js';
+import { drawEdge } from './edgeFx.js';
 import { geyserPhase, windActive, ropePoint } from '../sim/hazards.js';
 import { FOOD, BUFFS } from '../../data/food.js';
 import { npcSprite } from '../../gfx/npcArt.js';
@@ -13,7 +15,8 @@ import { bakeSamurai, drawSamurai, handOffset, headTop, armourIcon, sayaMouth } 
 import { FLIP_FRAMES } from '../sim/player.js';
 import { drawVictim } from './finisher.js';
 import { drawSetPowers, setPowerEvent } from './setPowerFx.js';
-import { MOVES, CHARGE_FRAMES } from '../sim/combat.js';
+import { drawSecond, drawX } from './secondSword.js';
+import { MOVES, CHARGE_FRAMES, THRUSTS } from '../sim/combat.js';
 import { COMBOS } from '../../data/combos.js';
 import { bakeKatana, drawKatana, partIcon } from '../../gfx/katanaArt.js';
 import { Particles, ring, disc } from '../../gfx/particles.js';
@@ -41,13 +44,14 @@ function arcOf(s) {
   }
   // prompt_4 combos: spins go right round, the uppercut starts at the ankles
   if (s.move === 'swallow' || s.move === 'blossom') return { a0: fw > 0 ? Math.PI : 0, span: Math.PI * 1.98, dir: -fw };
-  if (s.move === 'rising') return { a0: s.angle + fw * 2.1, span: 3.3, dir: -fw };
+  if (s.move === 'rising' || s.move === 'scissor') return { a0: s.angle + fw * 2.1, span: 3.3, dir: -fw };
   if (s.move === 'moon') return { a0: s.angle - fw * 2.1, span: 3.9, dir: fw };
   if (s.move === 'wall') return { a0: s.angle - fw * 1.8, span: 3, dir: fw };
   if (s.move === 'horizontal' || s.move === 'sweep') {
     // behind -> under (the near side of the circle) -> in front
     return { a0: fw > 0 ? Math.PI : 0, span: Math.PI, dir: -fw };
   }
+  if (s.move === 'xslash') return { a0: s.angle - fw * 1.35, span: 2.6, dir: fw };
   const span = s.step === 2 ? 2.9 : 2.4;
   const dir = s.dir * fw;
   return { a0: s.angle - (dir * span) / 2, span, dir };
@@ -170,7 +174,7 @@ function foodSprite(id) {
   return pb.toCanvas();
 }
 
-const MOVE_SFX = { swallow: 'sweep', step: 'dash', wall: 'swipe', rising: 'slash3', riposte: 'stab', moon: 'quickDraw', blossom: 'slash3' };
+const MOVE_SFX = { swallow: 'sweep', step: 'dash', wall: 'swipe', rising: 'slash3', riposte: 'stab', moon: 'quickDraw', blossom: 'slash3', xslash: 'slash3', scissor: 'slash3', crossing: 'dash', twincounter: 'stab' };
 
 export class WorldRenderer {
   constructor() {
@@ -221,7 +225,9 @@ export class WorldRenderer {
     this.world = world;
     this.biome = world.level.meta.biome || 'orchard';
     this.dusk = !!world.level.meta.dusk;
-    this.baked = bakeLevel(world.level, this.biome);
+    const look = this.look = world.level.meta.look || null;
+    this.baked = bakeLevel(world.level, this.biome, look && ((c) => tintStrip(c, look)));
+    this.decor = collectDecor(world.level);
     this.sp = tileSprites();
     this.parts.clear();
     this.powerMarks = [];
@@ -234,9 +240,9 @@ export class WorldRenderer {
 
   setGear(gear) {
     this.gear = gear;
-    this.gear = gear;
-    this.samurai = bakeSamurai(shownGear(gear.equipped), gear.dyes);
+    this.samurai = bakeSamurai(...dollGear(gear));
     this.katana = bakeKatana(gear.equipped, gear.dyes);
+    this.katana2 = gear.second ? bakeKatana(gear.second, gear.dyes2) : null;
     // white silhouette atlas for afterimages
     const a = this.samurai.atlas;
     const c = makeCanvas(a.width, a.height);
@@ -248,6 +254,7 @@ export class WorldRenderer {
     this.ghostAtlas = { ...this.samurai, atlas: c };
     this.shadowA = null;
     this.bladeColor = (ITEMS[gear.equipped.blade] && ITEMS[gear.equipped.blade].colors.s) || '#ffffff';
+    this.bladeColor2 = (gear.second && ITEMS[gear.second.blade] && ITEMS[gear.second.blade].colors.s) || '#9fd8ff';
   }
 
   // The samurai as a dark silhouette (shadow clones), made on first use.
@@ -323,6 +330,20 @@ export class WorldRenderer {
           if (MOVES[e.move] && e.move !== 'stab') this.moveName(e.move, e.x, e.y);
           this.comboJuice(e);
           break;
+        case 'offCut': // the second sword's cut, a moment after the first
+          this.powerMarks.push({ id: 0, x: e.x, y: e.y, r: e.r * 0.8, a: e.angle, color: this.bladeColor2, t: 12 });
+          break;
+        case 'crossCut':
+          // Crossing Step: past them already, and the cuts open behind you
+          audio.play('quickDraw');
+          for (let i = 0; i < 5; i++) this.powerMarks.push({ id: 0, x: e.x0 + ((e.x1 - e.x0) * (i + 0.5)) / 5, y: e.y - 12 + (i % 2 ? 5 : -5), r: 13, a: i % 2 ? 0.8 : -0.8, color: i % 2 ? this.bladeColor : this.bladeColor2, t: 20 });
+          if (e.n) { this.shake(3, 8); this.flash('#fff3c0', 3); }
+          break;
+        case 'twinReady':
+          audio.play('cooldown');
+          this.glintT = 14;
+          P.spawn({ type: 'ring', x: e.x, y: e.y, r: 12, size: 2, life: 10, color: this.bladeColor2, g: 0 });
+          break;
         case 'move':
           if (e.id === 'threeCut') {
             audio.play('crit');
@@ -371,7 +392,8 @@ export class WorldRenderer {
           }
           P.spawn({ type: 'ring', x: e.x, y: e.y - 2, r: e.r * 0.6, size: 2, life: 12, color: '#fff3c0', g: 0 });
           this.cracks.push({ x: e.x + w.player.facing * 6, y: e.y, t: 70 });
-          if (e.n) P.text(e.x, e.y - 34, e.helm ? 'SPLIT!' : 'SLAM!', '#ff9a4a', { life: 50, big: true, scale: 2 });
+          if (e.twin) { this.moveName('meteor', e.x, e.y - 24, true); this.shake(6, 14); this.cracks.push({ x: e.x - w.player.facing * 10, y: e.y, t: 70 }); }
+          if (e.n) P.text(e.x, e.y - 34, e.twin ? 'TWIN METEOR!' : e.helm ? 'SPLIT!' : 'SLAM!', '#ff9a4a', { life: 50, big: true, scale: 2 });
           break;
         }
         case 'sheathed':
@@ -434,6 +456,19 @@ export class WorldRenderer {
         case 'pit':
           audio.play('pit');
           P.text(w.player.x, w.player.y - 30, '-' + e.dmg + ' FELL', '#ff9a9a', { life: 50 });
+          break;
+        case 'edgeStart':
+          audio.play('wind');
+          break;
+        case 'edgeCatch':
+          audio.play('hurt');
+          this.shake(6, 14);
+          this.flash('#2c2a44', 8);
+          P.text(w.player.x, w.player.y - 30, '-' + e.dmg + ' TOO SLOW', '#ff9a9a', { life: 60 });
+          break;
+        case 'edgeBack':
+          for (const k of [10, 18]) P.spawn({ type: 'ring', x: e.x, y: e.y - 12, r: k, size: 2, life: 16, color: '#9fd8ff', g: 0 });
+          P.burst(e.x, e.y - 12, 12, { color: ['#9fd8ff', '#ffffff'], speed: 2, life: 22, g: 0 });
           break;
         case 'jump':
           audio.play('jump');
@@ -674,6 +709,46 @@ export class WorldRenderer {
             P.text(e.x, e.y - 30, 'SECRET FOUND!', '#ffe07a', { life: 80, big: true });
             this.banner('Secret found', '#ffe07a');
           }
+          break;
+        case 'chase':
+          audio.play('roar');
+          this.shake(4, 20);
+          this.banner({ boulder: 'A BOULDER! RUN!', avalanche: 'AVALANCHE! RUN!', ash: 'THE BRIDGE IS FALLING!', lava: 'THE LAVA IS RISING!' }[e.kind] || 'RUN!', '#ff9a4a');
+          break;
+        case 'chaseEnd':
+          if (e.kind === 'ash') break;
+          audio.play('quake');
+          this.shake(5, 16);
+          P.burst(e.x, e.y - 16, 22, { color: e.kind === 'avalanche' ? ['#ffffff', '#c8dcf0'] : ['#8a7868', '#4a3e38'], speed: 3, life: 36, g: 0.2, size: 2 });
+          break;
+        case 'bell':
+          audio.play('gong');
+          for (const r of [16, 30]) P.spawn({ type: 'ring', x: e.x, y: e.y, r, size: 2, life: 22, color: '#a8f0ff', g: 0 });
+          break;
+        case 'rollerGo':
+          audio.play('crumble');
+          break;
+        case 'ballBreak':
+          audio.play(e.cut ? 'kill' : 'crumble');
+          P.burst(e.x, e.y, 14, { color: e.kind === 'melon' ? ['#e8404a', '#7ac05a', '#ffd0d0'] : ['#a8947c', '#4a3e34'], speed: 2.4, life: 28, g: 0.2, size: 2 });
+          break;
+        case 'roomShut':
+          audio.play('clang');
+          this.shake(3, 8);
+          this.banner('THE DOORS SHUT', '#ff9a4a');
+          break;
+        case 'roomOpen':
+          audio.play('fanfare');
+          this.banner('THE WAY IS OPEN', '#8affa0');
+          break;
+        case 'rideGo':
+          audio.play(e.skin === 'bubble' ? 'pop' : 'sheathClick');
+          break;
+        case 'palisade':
+          audio.play('hit');
+          this.shake(1, 4);
+          P.burst(e.x, e.y, 8, { color: ['#8a5a34', '#c9a26b'], speed: 2, life: 22, g: 0.2, size: 2 });
+          P.text(e.x, e.y - 14, e.n + '/3', '#ffe0a0', { life: 24 });
           break;
         case 'wallBreak':
           audio.play('crumble');
@@ -945,12 +1020,16 @@ export class WorldRenderer {
     const p = this.world.player;
     const f = p.facing;
     switch (e.move) {
-      case 'step':
-      case 'riposte':
+      case 'step': case 'crossing':
+      case 'riposte': case 'twincounter':
         for (let i = 0; i < 6; i++) P.spawn({ type: 'spark', x: p.x - f * 6, y: p.y - 4 - i * 3, vx: -f * (1.5 + Math.random()), vy: 0, g: 0, life: 12, color: '#ffffff' });
-        if (e.move === 'riposte') { this.flash('#9ff0ff', 3); P.spawn({ type: 'ring', x: e.x, y: e.y, r: 16, size: 2, life: 10, color: '#9ff0ff', g: 0 }); }
+        if (e.move === 'riposte' || e.move === 'twincounter') { this.flash('#9ff0ff', 3); P.spawn({ type: 'ring', x: e.x, y: e.y, r: 16, size: 2, life: 10, color: '#9ff0ff', g: 0 }); }
         break;
-      case 'rising':
+      case 'xslash':
+        this.flash('#ffffff', 2);
+        P.spawn({ type: 'ring', x: e.x, y: e.y, r: 14, size: 2, life: 10, color: this.bladeColor2, g: 0 });
+        break;
+      case 'rising': case 'scissor':
         for (let i = 0; i < 12; i++) P.spawn({ type: 'spark', x: p.x + f * (8 + Math.random() * 12), y: p.y - i * 2, vx: f * 0.3, vy: -2 - Math.random() * 2, g: 0.03, life: 20, color: i % 2 ? '#ffcf4a' : '#ff8a4a' });
         break;
       case 'moon':
@@ -1051,7 +1130,7 @@ export class WorldRenderer {
     // weather (cosmetic, tier dependent): petals, snow, rain or blight motes
     const wthr = quality.tier.weather;
     const cam = w.camera;
-    if (wthr) {
+    if (wthr && (!this.look || w.blizzard)) {
       const b = this.biome;
       if (b === 'frost') {
         const n = w.blizzard ? 3 : 1;
@@ -1081,9 +1160,11 @@ export class WorldRenderer {
     const cam = { x: Math.round(cam0.x) + sx, y: Math.round(cam0.y) + sy, w: vw, h: vh };
     // If the view is larger than the camera's notion (portrait), centre.
     this.drawBackdrop(g, cam, vw, vh);
+    if (this.decor.length) drawDecor(g, this.decor, cam, vw, vh, this.time);
     this.drawTiles(g, cam, vw, vh);
     this.drawHazards(g, cam);
     this.drawProps(g, cam);
+    if (w.pieces.length || w.balls.length) drawPieces(g, w, cam, vw, vh, this.time);
     this.parts.drawWorld(g, cam);
     this.drawPickups(g, cam);
     for (const f of w.fruits) if (!f.dead) this.drawFruit(g, f, cam);
@@ -1097,6 +1178,9 @@ export class WorldRenderer {
     this.drawTrails(g, cam);
     this.drawOverlays(g, cam);
     this.drawWorldFx(g, cam, vw, vh);
+    if (this.look && quality.tier.weather) drawWeather(g, this.look.weather, cam, vw, vh, this.time, settings.flashes);
+    drawDark(g, w, this.decor, this.look, cam, vw, vh, this.time);
+    drawEdge(g, w, cam, vw, vh, this.time);
     this.parts.drawTexts(g, cam);
     if (w.fx.dim > 0) {
       g.fillStyle = 'rgba(8,4,20,' + Math.min(0.55, w.fx.dim / 40) + ')';
@@ -1115,23 +1199,28 @@ export class WorldRenderer {
   }
 
   drawBackdrop(g, cam, vw, vh) {
-    const bg = backdrop(this.biome, this.dusk);
+    const look = this.look;
+    const bg = look ? lookBackdrop(this.biome, look) : backdrop(this.biome, this.dusk);
     drawSky(g, bg.sky, vw, vh);
+    if (look) drawSun(g, bg, cam, vw, vh);
+    let mark = !!look;
+    const drawM = () => { if (mark) drawMark(g, bg, cam, vw, vh, w0(this).pxH); mark = false; };
     // sun / moon / volcano glow
-    if (bg.sun) {
+    if (bg.sun && !look) {
       const sunX = Math.round(vw * 0.72 - cam.x * 0.02), sunY = Math.round(vh * (this.dusk ? 0.22 : 0.3));
       disc(g, sunX, sunY, 18, bg.sun);
       disc(g, sunX, sunY, 14, this.dusk ? '#f8e0d8' : this.biome === 'molten' ? '#ffb02e' : '#fff0c0');
     }
-    if (!settings.parallax) return;
+    if (!settings.parallax) return drawM();
     const ti = TIER_I[quality.tier.name];
     const maxLayers = quality.tier.parallax;
     let drawn = 0;
     for (const L of bg.layers) {
       if (L.minTier > ti || drawn >= maxLayers) continue;
+      if (L.k > 0.11) drawM(); // the landmark stands in front of the farthest hills
       drawn++;
       const W = L.img.width;
-      const ox = -(((cam.x * L.k) % W) + W) % W;
+      const ox = -(((cam.x * L.k + (L.shift || 0)) % W) + W) % W;
       const oy = L.top ? Math.round(-cam.y * L.k * 0.2) : Math.round(vh * L.y - (cam.y - (w0(this).pxH - vh)) * L.k * 0.4);
       if (L.alpha) g.globalAlpha = L.alpha;
       for (let x = ox; x < vw; x += W) g.drawImage(L.img, Math.round(x), oy);
@@ -1141,12 +1230,14 @@ export class WorldRenderer {
       }
       if (L.alpha) g.globalAlpha = 1;
     }
+    drawM();
   }
 
   drawTiles(g, cam, vw, vh) {
-    const { strips, STRIP } = this.baked;
-    const i0 = Math.max(0, Math.floor(cam.x / STRIP)), i1 = Math.min(strips.length - 1, Math.floor((cam.x + vw) / STRIP));
-    for (let i = i0; i <= i1; i++) g.drawImage(strips[i], i * STRIP - cam.x, -cam.y);
+    const { STRIP, n } = this.baked;
+    const i0 = Math.max(0, Math.floor(cam.x / STRIP)), i1 = Math.min(n - 1, Math.floor((cam.x + vw) / STRIP));
+    for (let i = i0; i <= i1; i++) g.drawImage(this.baked.get(i), i * STRIP - cam.x, -cam.y);
+    this.baked.tend(i0, i1);
     // dynamic tiles
     const w = this.world;
     const level = w.level;
@@ -1177,6 +1268,10 @@ export class WorldRenderer {
           g.globalAlpha = 1;
           const k = (tx * 13 + ty * 7 + (this.time >> 3)) % 11;
           if (k < 2) { g.fillStyle = '#d8b0ff'; g.fillRect(x + ((tx * 5 + this.time) % 14), y + ((ty * 3 + (this.time >> 1)) % 14), 1, 1); }
+        } else if (t === T.ECHO) {
+          drawEcho(g, tx * TS - cam.x, ty * TS - cam.y, w.frame < level.echoUntil, level.echoUntil - w.frame, this.time, tx);
+        } else if (t === T.PALISADE) {
+          drawPalisade(g, tx * TS - cam.x, ty * TS - cam.y, level.tile(tx, ty - 1) !== T.PALISADE);
         } else if (t >= T.CRACKED) {
           const img = this.dynTile(t, tx, ty, level);
           if (img) {
@@ -1221,9 +1316,11 @@ export class WorldRenderer {
 
   drawHazards(g, cam) {
     const w = this.world;
+    drawSailArms(g, w.movers, cam);
     for (const m of w.movers) {
       const x = Math.round(m.x - cam.x), y = Math.round(m.y - cam.y);
       if (x > cam.w || x + m.w < 0) continue;
+      if (m.skin && drawRide(g, m, x, y, cam, this.time)) continue;
       const sink = m.kind === 'sinker';
       // drifting rot platforms darken and shake as they give way
       const rot = m.drift ? Math.min(1, (m.stand || 0) / 54) : 0;
@@ -1277,12 +1374,14 @@ export class WorldRenderer {
       const ph = geyserPhase(w, gz);
       if (ph !== 'jet') continue;
       const x = Math.round(gz.x - cam.x), y = Math.round(gz.y - cam.y);
-      for (let k = 0; k < 5 * TS; k += 2) {
+      const H = (gz.high || 5) * TS, col = gz.skin === 'steam' ? ['#ffffff', '#d8e4ec', '#a8bcc8'] : gz.skin === 'firework' ? ['#ffffff', ['#ff5a8a', '#5ae0ff', '#ffd24a'][gz.tx % 3], '#ff8a2a'] : ['#fff0b0', '#ffb02e', '#ff6a1a'];
+      for (let k = 0; k < H; k += 2) {
         const wv = 4 + Math.round(Math.sin((this.time + k) * 0.4) * 2);
-        g.fillStyle = k % 6 === 0 ? '#fff0b0' : k % 4 === 0 ? '#ffb02e' : '#ff6a1a';
-        g.globalAlpha = 1 - k / (5 * TS) * 0.6;
+        g.fillStyle = k % 6 === 0 ? col[0] : k % 4 === 0 ? col[1] : col[2];
+        g.globalAlpha = (1 - (k / H) * 0.6) * (gz.skin === 'steam' ? 0.7 : 1);
         g.fillRect(x - wv, y - k - 2, wv * 2, 2);
       }
+      if (gz.skin === 'firework' && this.time % 3 === 0) this.parts.burst(gz.x, gz.y - H, 3, { color: [col[1], '#ffffff'], speed: 2, life: 18, g: 0.05 });
       g.globalAlpha = 1;
     }
   }
@@ -1368,8 +1467,46 @@ export class WorldRenderer {
     }
   }
 
+  // The Mirror Ronin: you, in your own gear, seen in dark glass.
+  drawMirror(g, f, cam) {
+    const x = f.x - cam.x, y = f.y - cam.y, s = f.state;
+    if (x < -60 || x > cam.w + 60) return;
+    if (!this.mirrorAtlas || this.mirrorAtlas.from !== this.samurai) {
+      const src = this.samurai.atlas, c = makeCanvas(src.width, src.height), q = ctx2d(c);
+      q.drawImage(src, 0, 0);
+      q.globalCompositeOperation = 'source-atop';
+      q.globalAlpha = 0.42;
+      q.fillStyle = '#4a4ac8';
+      q.fillRect(0, 0, c.width, c.height);
+      const m = makeCanvas(src.width, src.height), n = ctx2d(m); // its pale rim
+      n.drawImage(src, 0, 0);
+      n.globalCompositeOperation = 'source-in';
+      n.fillStyle = '#b8c8ff';
+      n.fillRect(0, 0, m.width, m.height);
+      this.mirrorAtlas = { ...this.samurai, atlas: c, from: this.samurai };
+      this.mirrorRim = { ...this.samurai, atlas: m };
+    }
+    const wind = s.endsWith('windup');
+    const frame = s === 'dash' ? 'dash' : s === 'counter-stance' ? 'parry' : s === 'riposte' || (s === 'recover' && f.t > 20) ? 'attack' : !f.grounded ? (f.vy < 0 ? 'jump' : 'fall') : wind ? 'attack' : Math.abs(f.vx) > 0.4 ? 'run' + (Math.floor(this.time / 5) % 6) : 'idle0';
+    if (s === 'blink-out' || s === 'blink-in') g.globalAlpha = 0.45;
+    if (s === 'dash' || s === 'riposte') for (const k of [2, 1]) { g.globalAlpha = 0.25; drawSamurai(g, this.mirrorAtlas, frame, x - f.facing * k * 9, y, f.facing); g.globalAlpha = 1; }
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1]]) drawSamurai(g, this.mirrorRim, frame, Math.round(x) + ox, Math.round(y) + oy, f.facing);
+    drawSamurai(g, f.hurtT > 4 && this.time % 4 < 2 ? this.samurai : this.mirrorAtlas, frame, Math.round(x), Math.round(y), f.facing);
+    g.globalAlpha = 1;
+    // its two blades, copied from yours
+    const hand = handOffset(this.samurai, frame, f.facing), hx = Math.round(x + hand.x), hy = Math.round(y + hand.y);
+    const a0 = wind ? -2.1 : s === 'counter-stance' ? -1.5 : s === 'meteor-dive-air' ? 1.4 : s === 'dash' || s === 'riposte' || s === 'recover' ? 0.1 : -0.5;
+    for (const [d, c] of this.world.stats.second ? [[0.7, '#c8b8ff'], [0, '#e8ecff']] : [[0, '#e8ecff']]) {
+      const a = a0 - d;
+      for (const [o, col] of [[1, '#1a0f14'], [0, c]]) for (let i = 2; i < 20; i++) { g.fillStyle = col; g.fillRect(Math.round(hx + Math.cos(a) * i * f.facing) - o, Math.round(hy + Math.sin(a) * i) - o, 2 + o * 2, 2 + o * 2); }
+    }
+    if (s === 'counter-stance') ring(g, Math.round(x), Math.round(y - 14), 17 + (this.time % 8 < 4 ? 1 : 0), '#9ff0ff');
+    if (f.phase >= 2 && this.time % 4 < 2) ring(g, Math.round(x), Math.round(y - 14), 18, f.phase > 2 ? '#ff5b5b' : '#c8b8ff');
+  }
+
   // Humanoid foes (the rival) use their NPC sprite with a few duel poses.
   drawNpcFoe(g, f, cam) {
+    if (f.def.mirror) return this.drawMirror(g, f, cam);
     const img = npcSprite(f.def.npc, Math.floor(f.animT / 20) % 2);
     const x = Math.round(f.x - cam.x), y = Math.round(f.y - cam.y);
     if (x < -60 || x > cam.w + 60) return;
@@ -1512,8 +1649,8 @@ export class WorldRenderer {
     if (p.slash) {
       const m = p.slash.move;
       if (m === 'sweep') return 'sweep';
-      if (m === 'stab' || m === 'step' || m === 'riposte') return 'stab';
-      if (m === 'rising') return p.slash.t < p.slash.dur * 0.25 ? 'sweep' : 'cutHi';
+      if (THRUSTS.has(m) || m === 'crossing') return 'stab';
+      if (m === 'rising' || m === 'scissor') return p.slash.t < p.slash.dur * 0.25 ? 'sweep' : 'cutHi';
       if (m === 'moon') return p.slash.t < 3 ? 'cutHi' : p.slash.t > p.slash.dur * 0.6 ? 'zanshin' : 'attack';
       if (m === 'blossom') return (p.slash.t >> 3) % 2 ? 'attack' : 'sweep';
       if (m === 'vertical' && p.slash.t < Math.ceil(p.slash.dur * 0.22)) return 'cutHi';
@@ -1546,7 +1683,7 @@ export class WorldRenderer {
         pose.ang = s.angle + f * (0.35 - 0.55 * e);
         pose.ox = f * Math.round(-8 + 11 * e);
         pose.oy = 1;
-      } else if (s.move === 'stab' || s.move === 'step' || s.move === 'riposte') {
+      } else if (THRUSTS.has(s.move) || s.move === 'crossing') {
         const th = Math.min(1, s.t / Math.max(1, Math.ceil(s.dur * 0.3)));
         pose.ang = s.angle;
         pose.ox = Math.round(Math.cos(s.angle) * (-6 + 12 * th));
@@ -1734,6 +1871,7 @@ export class WorldRenderer {
       g.rotate(-p.facing * q * (Math.PI / 2));
       g.translate(-x, -(y - 14));
     }
+    if (!behind) drawSecond(g, this, p, frame, x, y);
     if (frame !== 'dead' && behind) drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
     drawSamurai(g, this.samurai, frame, x, y, p.facing * spin);
     if (frame !== 'dead' && !behind) {
@@ -1801,14 +1939,27 @@ export class WorldRenderer {
     const k = Math.min(1, s.t / activeEnd);
     const e = 1 - (1 - k) * (1 - k);
     const fade = s.t > activeEnd ? 1 - (s.t - activeEnd) / 4 : 1;
-    if (s.move === 'stab' || s.move === 'step' || s.move === 'riposte') return this.drawStabTrail(g, s, cx, cy, reach * 1.35, k, fade);
-    const { a0, span, dir } = arcOf(s);
+    if (THRUSTS.has(s.move) || s.move === 'crossing') {
+      this.drawStabTrail(g, s, cx, cy, reach * 1.35, k, fade);
+      if (s.move === 'twincounter' && s.t > 2) this.drawStabTrail(g, { angle: s.angle + 0.12 }, cx, cy - 5, reach * 1.2, k, fade);
+      return;
+    }
+    const arc = arcOf(s);
+    if (s.move === 'xslash' || s.move === 'scissor') {
+      // the second blade's cut, crossing the first
+      const two = s.move === 'xslash' ? { a0: arc.a0 + arc.dir * arc.span, span: arc.span, dir: -arc.dir } : { a0: arc.a0 + arc.dir * 0.5, span: arc.span * 0.9, dir: arc.dir, r: 0.72 };
+      this.drawArcTrail(g, p, s, cx, cy, reach, two, e, fade, this.bladeColor2);
+    }
+    this.drawArcTrail(g, p, s, cx, cy, reach, arc, e, fade, null);
+  }
+
+  drawArcTrail(g, p, s, cx, cy, reach, { a0, span, dir, r: rk = 1 }, e, fade, color) {
     const sweep = span * e;
     // a horizontal cut and the low sweep are flat ellipses (the cut goes round
     // the body); the sweep hugs the ground
     const flat = s.move === 'horizontal' || s.move === 'swallow' ? 0.34 : s.move === 'sweep' ? 0.28 : s.move === 'blossom' ? 0.5 : 1;
     if (s.move === 'sweep') cy += p.state === 'slide' ? 4 : 10;
-    const r1 = reach * (s.move === 'sweep' ? 1.1 : (MOVES[s.move] && MOVES[s.move].reach) || 1), r0 = reach * 0.45;
+    const r1 = reach * (s.move === 'sweep' ? 1.1 : (MOVES[s.move] && MOVES[s.move].reach) || 1) * rk, r0 = reach * 0.45 * rk;
     // Rasterise the crescent per pixel into a buffer (no overlapping alpha).
     const S = Math.ceil(r1) * 2 + 4, C = S / 2;
     if (!this.trail || this.trail.width < S) {
@@ -1818,7 +1969,7 @@ export class WorldRenderer {
     }
     const img = this.trailImg, d = img.data, W = img.width;
     d.fill(0);
-    const bc = PixelBuf.rgb(s.move === 'blossom' ? '#ff9ecb' : s.move === 'moon' ? '#ffe28a' : s.move === 'rising' ? '#ff9a4a' : this.bladeColor);
+    const bc = PixelBuf.rgb(color ? color : s.move === 'blossom' ? '#ff9ecb' : s.move === 'moon' ? '#ffe28a' : s.move === 'rising' ? '#ff9a4a' : this.bladeColor);
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         const dx = x + 0.5 - C, dy = y + 0.5 - C;
@@ -1966,6 +2117,16 @@ export class WorldRenderer {
           g.fillRect(x - 2, y - 3, 4, 6);
           g.fillStyle = pr.owner === 'player' ? '#9ff0ff' : pr.color || '#7a3aa8';
           g.fillRect(x - 1, y - 2, 2, 4);
+          break;
+        case 'xcut':
+          g.globalAlpha = Math.min(1, pr.life / 10);
+          drawX(g, x, y, 15, pr.angle, this.bladeColor2);
+          g.globalAlpha = 1;
+          break;
+        case 'xwave':
+          g.globalAlpha = Math.min(1, pr.life / 8);
+          drawX(g, x, y - 2, 11 + (this.time % 4 < 2 ? 1 : 0), Math.PI / 2, this.bladeColor);
+          g.globalAlpha = 1;
           break;
         case 'wave': {
           const a = pr.angle;

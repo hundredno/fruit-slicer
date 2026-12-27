@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS = {
   master: 0.8,
   music: 0.6,
   sfx: 0.8,
+  roadSpeed: 1, // the moving road (Path of the Edge): 1 | 0.75 | 0.5
   aimAssist: 'auto', // auto (on for touch) | on | off
   touchSize: 1,
   touchOpacity: 0.55,

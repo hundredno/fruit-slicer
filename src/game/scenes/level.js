@@ -13,14 +13,17 @@ import { WorldRenderer, itemIcon } from '../render/worldRenderer.js';
 import { Hud, fmtTime } from '../render/hud.js';
 import { Finisher, finisherTrigger } from '../render/finisher.js';
 import { PowerCloseup, closeupTrigger } from '../render/powerCloseup.js';
-import { COMBOS, comboInput } from '../../data/combos.js';
+import { combosFor, comboInput } from '../../data/combos.js';
 import { Cutscene } from '../cutscene.js';
 import { CUTSCENES } from '../../data/cutscenes.js';
-import { getLevel, levelDef } from '../../data/levels.js';
+import { getLevel, levelDef, pathReady, loadPath } from '../../data/levels.js';
+import { pathOfLevel } from '../../data/paths.js';
 import { ITEMS } from '../../data/items.js';
 import { RARITY } from '../../data/rarity.js';
 import { DYES } from '../../data/dyes.js';
 import { FOOD } from '../../data/food.js';
+import { isCampaignLevel } from '../../core/save.js';
+import { isLastLevel } from '../../data/campaign.js';
 import { bankRun, healthBars, foundSecrets, starCount } from '../progress.js';
 import { input } from '../../core/input.js';
 import { display } from '../../core/display.js';
@@ -29,6 +32,13 @@ import { quality } from '../../core/quality.js';
 import { audio } from '../../core/audio.js';
 import { font } from '../../gfx/font.js';
 import { achievements } from '../achievements.js';
+
+// The scenes an act's last level ends on (whatever number that is).
+export function endScenes(id) {
+  if (!isCampaignLevel(id) || !isLastLevel(id)) return [];
+  const a = parseInt(id, 10);
+  return a === 1 ? [['act1_end', false], ['dash_tutorial', false]] : a === 6 ? [['ending', true]] : [['act' + a + '_end', false]];
+}
 
 export const levelScene = {
   world: null,
@@ -41,6 +51,13 @@ export const levelScene = {
 
   enter({ levelId = '1-1', seed, practice = false } = {}) {
     this.levelId = levelId;
+    this.world = null;
+    if (!pathReady(levelId)) {
+      // the road of a weapon is fetched the first time it is walked
+      const back = () => { if (scenes.cur === this && !this.world) { toast('Could not load this road. Check your connection.'); scenes.go('map'); } };
+      loadPath(pathOfLevel(levelId)).then(() => { if (scenes.cur === this && this.levelId === levelId) scenes.go('level', { levelId, seed, practice }); }, back);
+      return;
+    }
     this.def = levelDef(levelId);
     this.practice = practice || !this.def;
     const save = profile.save;
@@ -62,6 +79,8 @@ export const levelScene = {
       quick: save.quick,
       foundSecrets: foundSecrets(save, levelId),
       ng: this.practice ? 0 : save.ng || 0,
+      scrollSlow: settings.roadSpeed || 1,
+      cheat: save.admin ? (save.cheats = save.cheats || {}) : null,
     });
     this.renderer.setWorld(this.world, profile.gear());
     this.hud.reset(this.world);
@@ -97,6 +116,7 @@ export const levelScene = {
     if (this.btns) this.btns.remove();
     this.btns = null;
     if (this.unResize) this.unResize();
+    this.unResize = null;
     this.world = null;
     this.cut = null;
   },
@@ -209,7 +229,7 @@ export const levelScene = {
       h('h2', {}, 'Cutting combos'),
       h('div', { class: 'small' }, 'The harder a combo is to pull off, the harder it hits.'),
       h('div', { class: 'combo-list' },
-        ...COMBOS.map((c) => h('div', { class: 'combo-row' },
+        ...combosFor(!!this.world.stats.second).map((c) => h('div', { class: 'combo-row' },
           h('div', { class: 'combo-head' }, h('b', {}, c.name), h('span', { class: 'keys' }, comboInput(c.id))),
           h('div', { class: 'small' }, c.does),
           h('div', { class: 'small power' }, 'Damage ' + c.power),
@@ -343,16 +363,9 @@ export const levelScene = {
     const go = () => scenes.go('map', { arrived: this.levelId, unlocked: res.firstClear });
     if (res.outcome !== 'clear') return go();
     if (res.shopFound) this.story('merchant_thanks', { force: true });
-    if (res.firstClear && this.def && this.def.act === 1 && this.def.n === 10) {
-      this.story('act1_end');
-      this.story('dash_tutorial');
-    }
-    if (res.firstClear && this.def && this.def.act === 2 && this.def.n === 10) this.story('act2_end');
-    if (res.firstClear && this.def && this.def.act === 3 && this.def.n === 10) this.story('act3_end');
-    if (res.firstClear && this.def && this.def.act === 4 && this.def.n === 10) this.story('act4_end');
-    if (res.firstClear && this.def && this.def.act === 5 && this.def.n === 10) this.story('act5_end');
-    // the ending plays after every first clear of 6-10 (once per New Game+ cycle)
-    if (res.firstClear && this.def && this.def.act === 6 && this.def.n === 10) this.story('ending', { force: true });
+    // the ending (6-10) plays after every first clear, once per New Game+ cycle
+    for (const [id, force] of res.firstClear ? endScenes(this.levelId) : []) this.story(id, { force });
+    if (res.secondSword) this.story('second_sword', { force: true });
     if (res.barGained) this.story('health_gain', { force: true });
     if (this.cut || this.queue.length) this.queue.push({ id: null, then: go });
     else go();
@@ -455,7 +468,12 @@ export const levelScene = {
 
   render(g, vw, vh, dt) {
     const w = this.world;
-    if (!w) return;
+    if (!w) {
+      g.fillStyle = '#0d0912';
+      g.fillRect(0, 0, vw, vh);
+      font.draw(g, 'LOADING...', vw >> 1, vh >> 1, '#ffcf4a', { align: 'center' });
+      return;
+    }
     if (this.cut) {
       const o = this.cut.offset();
       const c = w.camera;

@@ -46,7 +46,7 @@ describe('world map', () => {
   it('each thicket blocks the next node until its level is cleared', () => {
     const order = map.order;
     const cleared = new Set();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 15; i++) {
       const next = order[i + 1];
       if (!next || !next.startsWith('1-')) break;
       const nx = map.nodes[next];
@@ -78,10 +78,10 @@ describe('world map', () => {
     expect(crossing(MT.RUBBLE, 60, 79)).toBe(false);
     expect(crossing(MT.FOG, 60, 106)).toBe(false);
   });
-  it('thickets gate every road in Acts 4-6 too', () => {
+  it('thickets gate every road in Acts 2-6 too', () => {
     const order = map.order;
-    const cleared = new Set(order.slice(0, order.indexOf('4-1')));
-    for (let i = order.indexOf('4-1'); i < order.length - 1; i++) {
+    const cleared = new Set(order.slice(0, order.indexOf('2-1')));
+    for (let i = order.indexOf('2-1'); i < order.length - 1; i++) {
       const next = order[i + 1];
       const nx = map.nodes[next];
       expect(map.thickets[order[i]], order[i]).toBeTruthy();

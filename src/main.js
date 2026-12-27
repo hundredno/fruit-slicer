@@ -80,6 +80,14 @@ function boot() {
   });
   window.addEventListener('blur', hide);
 
+  // The test panel ("admin mode"): only for a save that has it, fetched then.
+  let panel = null;
+  scenes.onGo = (name) => {
+    const on = !!(profile.save && profile.save.admin) && name !== 'title' && name !== 'newgame';
+    if (panel) panel.then((m) => m.show(on));
+    else if (on) panel = import('./game/ui/adminPanel.js').then((m) => { m.show(!!(profile.save && profile.save.admin) && scenes.name !== 'title'); return m; }).catch(() => { panel = null; });
+  };
+
   scenes.go('title');
   progress(1);
 

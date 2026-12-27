@@ -46,7 +46,7 @@ export const dojoScene = {
     const seed = opts.seed != null ? opts.seed : game.seed ? game.seed(opts) : (Date.now() & 0x7fffffff) >>> 0;
     this.rng = new Rng(seed);
     this.world = new World({
-      levelData: game.level(save), stats: game.gear ? profile.stats() : plainStats(), name: save.name, seed, viewW: display.vw, viewH: display.vh,
+      levelData: game.level(save), stats: game.stats ? game.stats(save) : game.gear ? profile.stats() : plainStats(), name: save.name, seed, viewW: display.vw, viewH: display.vh,
       difficulty: save.difficulty, bars: healthBars(save), food: game.gear ? { ...save.food } : {}, quick: save.quick, aimAssist: assist(),
     });
     this.world.loot = game.loot;

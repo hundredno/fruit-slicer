@@ -1,6 +1,7 @@
 // Shared fruit helpers (physics + state changes), used by regular fruit AI and
 // the Captain / act-boss pattern library.
 import { moveX, moveY } from './physics.js';
+import { rideSupport } from './setpieces.js';
 
 export const ATTACK_STATES = new Set(['bash', 'charge', 'slam-air', 'hop-air', 'dash', 'roll', 'swoop', 'firedash', 'riposte']);
 
@@ -9,7 +10,7 @@ export function physics(world, f, gravity = 0.3) {
   const hx = moveX(f, world.level, f.vx);
   const hy = moveY(f, world.level, f.vy);
   const wasGrounded = f.grounded;
-  if (hy === 1) {
+  if (hy === 1 || (world.movers.length && rideSupport(world, f))) {
     if (!wasGrounded && f.vy > 2) f.squash = 6;
     f.vy = 0;
     f.grounded = true;
@@ -43,7 +44,7 @@ export function setState(f, s, t) {
 // Modifier helpers.
 export const hasMod = (f, m) => !!(f.mods && f.mods.includes(m));
 export function windup(f, frames) {
-  return Math.max(6, Math.round(frames * (hasMod(f, 'swift') ? 0.75 : 1) * (f.phase >= 2 ? 0.8 : 1) * (f.smart ? 0.88 : 1)));
+  return Math.max(6, Math.round(frames * (f.wind || 1) * (hasMod(f, 'swift') ? 0.75 : 1) * (f.phase >= 2 ? 0.8 : 1) * (f.smart ? 0.88 : 1)));
 }
 
 // ---- attack helpers shared by Captains, act bosses and Act 2-3 fruit ----

@@ -161,6 +161,17 @@ export const CUTSCENES = {
       ['say', 'dojo', 'The cliffs west of the lake rise into the Frost Peaks. Ride the updrafts up.'],
     ],
   },
+  second_sword: {
+    important: true,
+    steps: [
+      ['music', 'awaken'],
+      ['say', 'swordsmith', 'Two trophies from one keep, {name}. I have been waiting to give you this.'],
+      ['title', 'Second Sword', 'A second sheath for your hip', '#9fd8ff', 130],
+      ['say', 'swordsmith', 'Fill it with parts you are not using. It cuts a moment after the first, and lends you some of its strength.'],
+      ['say', 'dojo', 'Two quick slashes now cross into an X. Four more combos wait for you in my Combo School.'],
+      ['banner', 'SECOND SWORD: set it up in the Loadout or at the forge', '#9fd8ff'],
+    ],
+  },
   // ---------------- Act 4 ----------------
   act4_start: {
     steps: [
@@ -287,6 +298,7 @@ export const CUTSCENES = {
       ['fade', 'in', 40],
       ['say', 'dojo', 'The road does not end, ronin. A second road opens for those who want it: New Game+.'],
       ['say', 'dojo', 'Your gear goes with you. The fruit will be stronger, and the loot richer. Speak to me in the village.'],
+      ['say', 'swordsmith', 'Or go on from here, {name}. Past the grove the road splits in three. Come to the forge first: we must choose what your sword becomes.'],
       ['call', 'ended'],
     ],
   },

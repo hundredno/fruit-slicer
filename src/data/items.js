@@ -272,6 +272,25 @@ I('kashira', 'kashira_narwhal', 'Tusk Cap', 'rare', { crit: 0.11, kb: 0.2 }, { .
 
 // Every part belongs to a set. Parts that name theirs above keep it; this
 // table places the rest (bonuses and powers: data/sets.js).
+// ---------------- Path of the Edge (katana road, K-1 to K-20) ----------------
+const PATH = { act: 7 };
+const ZAN = { p: '#e8ecf4', s: '#5a6a9a', t: '#9fd8ff' };
+const MOON = { p: '#2c2a44', s: '#e8d8a0', t: '#c8b8ff' };
+I('blade', 'zanshin_blade', 'Zanshin Blade', 'epic', { dmg: 29, reach: 30, aspd: 0.05 }, { ...PATH, set: 'zanshin', colors: { p: '#dfe8f8', s: '#ffffff', t: '#6a8ac8' }, desc: 'The cut is over. The blade has not heard yet.' });
+I('tsuka', 'tsuka_zanshin', 'Still-mind Wrap', 'rare', { aspd: 0.15, crit: 0.03 }, { ...PATH, set: 'zanshin', colors: { p: ZAN.s, s: ZAN.p } });
+I('saya', 'saya_zanshin', 'Lingering Saya', 'rare', { move: 0.05, cdr: 0.09, draw: 0.15 }, { ...PATH, set: 'zanshin', colors: { p: ZAN.p, s: ZAN.t } });
+A('head', 'zanshin_kasa', 'Zanshin Kasa', 'rare', 'light', 1, { armor: 7, crit: 0.04 }, { ...PATH, set: 'zanshin', shape: 'kasa', colors: ZAN });
+A('body', 'zanshin_haori', 'Zanshin Haori', 'epic', 'light', 1, { move: 0.07, armor: 11, cdr: 0.06 }, { ...PATH, set: 'zanshin', shape: 'haori', colors: ZAN });
+A('legs', 'zanshin_hakama', 'Zanshin Hakama', 'rare', 'light', 1, { dash: 0.15, armor: 7, move: 0.03 }, { ...PATH, set: 'zanshin', shape: 'hakama', colors: ZAN });
+A('feet', 'zanshin_tabi', 'Zanshin Tabi', 'rare', 'light', 1, { move: 0.06, armor: 5, jump: 0.04 }, { ...PATH, set: 'zanshin', shape: 'tabi', colors: ZAN });
+I('blade', 'twinmoon_blade', 'Twin Moon Blade', 'epic', { dmg: 31, reach: 29, crit: 0.05 }, { ...PATH, set: 'twinmoon', colors: { p: '#c8b8ff', s: '#fff4d0', t: '#4a3a8a' }, desc: 'One of a pair. The other is wherever this one is not.' });
+I('tsuba', 'tsuba_twinmoon', 'Crescent Guard', 'rare', { parry: 4, armor: 12 }, { ...PATH, set: 'twinmoon', shape: 'ring', colors: { p: MOON.s, s: MOON.t } });
+I('kashira', 'kashira_twinmoon', 'New Moon Cap', 'rare', { crit: 0.11, kb: 0.2 }, { ...PATH, set: 'twinmoon', colors: { p: MOON.p, s: MOON.s } });
+I('charm', 'charm_twinmoon', 'Two Moons Charm', 'rare', { luck: 0.12, cdr: 0.07 }, { ...PATH, set: 'twinmoon', colors: { p: MOON.s, s: MOON.t } });
+A('head', 'twinmoon_kabuto', 'Twin Moon Kabuto', 'rare', 'heavy', 3, { armor: 19, crit: 0.03 }, { ...PATH, set: 'twinmoon', shape: 'kabuto', colors: MOON });
+A('body', 'twinmoon_do', 'Twin Moon D\u014D', 'epic', 'heavy', 3, { armor: 28, kbRes: 0.3 }, { ...PATH, set: 'twinmoon', shape: 'plate', colors: MOON });
+A('legs', 'twinmoon_haidate', 'Twin Moon Haidate', 'rare', 'heavy', 3, { armor: 18, contact: 0.15 }, { ...PATH, set: 'twinmoon', shape: 'haidate', colors: MOON });
+
 const SET_PARTS = {
   wanderer: 'wakizashi_steel tsuba_open tsuka_silk saya_wood kashira_horn charm_cord kasa kimono hakama waraji',
   ashigaru: 'nodachi_steel tsuba_iron tsuka_leather saya_lacquer kashira_brass charm_coin jingasa padded_do haidate suneate',

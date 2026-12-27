@@ -1,4 +1,6 @@
-# Next 4: M8 is built (dojo, sets, combos, smoke travel)
+# Next 4: M8 and M9 are built
+
+M8 (dojo, sets, combos, smoke travel) comes first; M9 (80 different levels) is further down.
 
 Answers `prompt_4.md`, milestone M8 of `plan_4.md`. Nothing is committed.
 
@@ -60,7 +62,106 @@ Not checked: a real phone or a real gamepad (both were emulated), and how the so
 - **Medal goals are guesses** from bot scores: Parry Hall 15/30/50, Fruit Toss 30/70/120, Endless Field 5/10/20 waves. Tell me if gold is too easy or too hard.
 - **The game is easier now.** Act 1 bosses fall about a third faster in the sims, and the bot hardly uses the new combos, so real players gain more. M9 raises fruit health; I'd set those numbers after you have played a bit.
 
-## Next: M9 (longer, stronger, different levels)
-1. Raise fruit health and damage first, measured against M8 gear and combos.
-2. Then the 20 new early and middle levels.
-3. Then rework the 60 old ones act by act so they look and play differently.
+---
+
+# M9: eighty different levels
+
+Milestone M9 of `plan_4.md`. Not committed.
+
+## What is in
+
+**Twenty new levels (9.1).** Acts 1-4 now have 15 levels each, with the boss at the end. 80 levels in all, 20 new Captains, two secrets in every level.
+
+**Every level is its own place (9.2).**
+- Each has an identity card in `src/data/levelCards.js`: road shape, one signature piece, its own kit of 8-10 building blocks, time of day, weather, tint and a landmark on the skyline.
+- 80 signature pieces, each used by one level only: a cart ride, a boulder chase, an avalanche, rising lava, echo bells, windmill sails, a sled run, doors that shut until the room is clear, swinging scythes, blizzards you can barely see through, and so on.
+- 80 landmarks and 26 kinds of weather. Dark levels are lit around you, the fruit, shots and lanterns.
+- All new props, rides and set pieces are inked in the same style as the older sprites (`src/gfx/ink.js`): one dark pixel around the shape, lit top left, shaded bottom right. Landmarks get a softer line in their own colour so they stay in the background.
+- Two levels in an act share at most 38% of their blocks (up to 90% before).
+
+**Stronger and longer (9.3).**
+- Fruit health climbs through each act. Levels grow from about 240 tiles wide to about 660; the last ones take 3-6 minutes.
+- The ground is drawn in pieces as you reach it, so a long level opens as fast as a short one.
+
+**Old saves (9.4).** Save version 4. The old file is backed up first, and nothing you had opened is locked again.
+
+## Bugs found and fixed on the way
+- A boss stunned in the middle of a leap froze in place for good. Old bug.
+- Captain Mahou healed faster than a weaker build could hurt it.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Unit tests | 214 pass |
+| Load, Fast 4G / Slow 4G, slowed processor | 0.78 s / 2.10 s (0.74 / 1.90 before M9) |
+| Frame rate, PC and phone with processor slowed 4x | 60 fps on the 8 levels measured |
+| Entering a level, same slowed phone | under 0.2 s |
+| Campaign sim, average player, 3 builds | 80 of 80 levels, no retries |
+| Campaign sim, novice player | heavy and balanced finish; light stops at 6-9 after 4 tries |
+| New Game+ Act 1 | 15 of 15 |
+| Screenshots | all 80 levels compared side by side |
+| Browser bot, 4-12 (avalanche) | cleared on desktop and mobile, no errors, 60 fps |
+| Browser bot, 1-13 (cart ride) | in the gear a player has by then: mobile 3 of 3, no deaths. In bare starter gear: desktop cleared with 1 death, mobile failed 3 of 3 |
+
+Not checked: a real phone, and how the new sounds actually sound.
+
+## Worth your eye
+- **Difficulty.** The average bot never had to retry a level, so Normal may still be gentle for a good player. The bot also hardly uses the combos. The knobs are `HP_START` and `ACT_GROWTH` in `src/data/campaign.js`.
+- **1-13 is hard in starter gear.** Someone who never changes equipment may get stuck near the end of Act 1.
+- **6-9 is a wall** for a novice in light armour. I left it, being the next-to-last level.
+
+---
+
+# M10: second sword, choice of weapon, Path of the Edge, admin mode
+
+Milestone M10 of `plan_4.md`, plus the admin panel. Not committed.
+
+## Admin mode
+- New Game, name **AdminFS123**, the **Ronin** outfit, any katana parts. A red ADMIN tab appears on the right edge; click it or press F2.
+- Levels: clear next, clear next 5, win this level, finish the story, play or clear up to any level, choose a weapon, New Game+, reset.
+- Fight: one-tap kills, god mode, no cooldowns, endless food, freeze fruit, fly, kill boss, go to boss, kill all in view, next shrine, refill, spawn any fruit.
+- Gear: any set (give or wear, also on the second sword), any item, every item, key parts, gold, food, dyes.
+- Only that character sees it. The code is a separate file, downloaded only then.
+- It is a convenience, not a lock: anyone who knows the name can use it.
+
+## What is in
+
+**Second sword (10.1-10.3).** Drops with the Flame Guard at 2-15. Own Loadout tab. Five combos, each with a dojo lesson: Flying X-Slash, Scissor Lift, Twin Meteor, Crossing Step, Twin Counter.
+
+**Choosing a weapon (10.4).** After the ending the swordsmith offers katana, mace or spear. Try it first, asked twice, locked until New Game+. Mace and spear show "still in the forge". Choosing katana now gives one free change each time a new weapon arrives.
+
+**Path of the Edge (10.5).** 20 levels, K-1 to K-20, each with its own signature piece and landmark.
+- The road moves by itself. Caught by the edge: lose 12% health and return to safe ground in front.
+- It waits for bosses, closed rooms, rides and close-ups. Slower on Easy, on narrow screens, and with Settings > Accessibility > Moving road.
+- Bosses: The Twin Shoguns (K-10, one shared health bar) and The Mirror Ronin (K-20, uses your own combos). K-20 gives a health bar.
+- Two new sets: Zanshin (Afterimage) and Twin Moon (Eclipse). Now 207 parts and 28 set powers.
+
+**Balance (10.2).** Acts 3-6 fruit and bosses are a little tougher, to make up for the second sword.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Unit tests | 266 pass |
+| Load, Fast 4G / Slow 4G, slowed processor | 0.80 s / 2.18 s (0.78 / 2.10 in M9), 260 KB |
+| Frame rate, PC and phone with processor slowed 4x | 60 fps on the 7 road levels measured |
+| Story without a second sword, average player, 3 builds | 80 of 80, no retries |
+| Story and road with it, novice player, 3 builds | 100 of 100, no retries |
+| Road only, in the gear from the start of Act 6, narrow phone view, average player | 60 of 60 runs |
+| Same gear, novice | Easy 60 of 60; Normal 57 of 60 (light armour stops at K-11, K-15, K-17) |
+| Browser bot | K-2 desktop and K-1 mobile cleared, no deaths, no errors, 60 fps typical (lowest second 52 and 41) |
+| Two-sword combos, emulated touch | all five |
+| Offline file | opens with no network and includes the road |
+
+Not checked: a real phone, a real gamepad, how sounds actually sound. Browser bots played only two of the 20 road levels; the rest were played in the simulator and looked at in screenshots.
+
+## Worth your eye
+- **The road is hard with one sword.** Before the last balance change, the average bot without a second sword got stuck at bosses K-9, K-13 or K-15, depending on the build. I left it, since this path is "keep both swords". Not re-run since.
+- **Late road bosses take 60-115 s** in the sims. If that drags, lower `bossHp` in `pathTuning`, `src/data/campaign.js`.
+- **X-Slash needs a quick double tap** (0.2 s). Slower stays a Three-Cut. The window is `X_WINDOW` in `src/game/sim/combat.js`.
+
+## Next: M11, the mace and the Path of the Mountain
+1. The mace: slow heavy blows, its own moves, combos and parts, and its dojo lessons.
+2. Its 20 levels, two bosses and sets. The road, choice and lazy download from M10 are reused.
+3. Then M12: the spear (hold left click), the Path of the Wind, and final polish.

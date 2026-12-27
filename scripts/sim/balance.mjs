@@ -12,7 +12,7 @@ import { BotPolicy, TerrainView, toFrame } from '../bot/policy.js';
 
 const runs = parseInt(process.argv[2] || '4', 10);
 const verbose = process.argv.includes('--verbose');
-const MAX_FRAMES = 60 * 60 * 6;
+const MAX_FRAMES = 60 * 60 * 12;
 
 export function runOnce({ equipped, seed, policySeed = seed, log = false, maxFrames = MAX_FRAMES, level = 'test', difficulty = 'normal', bars = 1, keys = [], food, quick }) {
   const stats = computeStats(equipped, { keys });

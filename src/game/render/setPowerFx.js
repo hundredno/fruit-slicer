@@ -11,7 +11,7 @@ const SOUND = {
   secondBreath: 'heal', spearWall: 'rock', loneCut: 'quickDraw', ironBell: 'gong', fireworks: 'dash', trailblaze: 'dash', heavensGate: 'awaken',
   nightOfKnives: 'shadow', dragonsDescent: 'roar', tenguGale: 'wind', avalanche: 'quake', tigerPounce: 'roar', oniRampage: 'roar', thousandCranes: 'petals',
   prismPrison: 'freeze', batSwarm: 'shadow', eruption: 'fire', nineTails: 'flame', frozenGarden: 'freeze', heavensDrum: 'gong', ancestorsMarch: 'gong',
-  forestWall: 'crumble', lanternSwarm: 'petals', shellFortress: 'mirror', fireDance: 'flame', iceLance: 'freeze',
+  forestWall: 'crumble', lanternSwarm: 'petals', shellFortress: 'mirror', fireDance: 'flame', iceLance: 'freeze', afterimage: 'shadow', eclipse: 'gong',
 };
 const px = (g, c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
 const grow = (t, n) => Math.min(1, t / n);
@@ -60,6 +60,18 @@ export function setPowerEvent(r, e) {
     case 'thousandCranes':
       audio.play('swipe');
       for (let i = 0; i < 4; i++) P.spawn({ type: 'petal', x: e.x, y: e.y, vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 1.4, g: 0.05, life: 36, r: 1, vr: 0.2, color: i % 2 ? '#fff4e0' : '#e0505e' });
+      break;
+    case 'afterimage':
+      audio.play(e.k % 2 ? 'slash2' : 'slash');
+      r.trails.push({ kind: 'cut', x: e.x, y: e.y, angle: e.side > 0 ? e.a : Math.PI - e.a, len: 54, t: 9 });
+      P.burst(e.x, e.y, 6, { color: ['#9fd8ff', '#ffffff'], speed: 2, life: 16, g: 0, type: 'spark' });
+      break;
+    case 'eclipse':
+      audio.play('slash3');
+      audio.play('shatter');
+      r.shake(9, 22);
+      r.flash('#fff4d0', 5);
+      for (let i = -14; i <= 14; i++) P.spawn({ type: 'spark', x: e.x + i * 16, y: e.y - i * 16 * 0.36, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 3, g: 0, life: 26, color: i % 2 ? '#c8b8ff' : '#fff4d0' });
       break;
     case 'nightOfKnives':
       audio.play('slash');
@@ -449,6 +461,40 @@ const DRAW = {
     }
   },
 };
+
+Object.assign(DRAW, {
+  ghosts(r, g, e) {
+    for (const s of e.list) {
+      const a = s.t < 4 ? s.t / 4 : 1 - (s.t - 4) / 16;
+      if (a <= 0.03) continue;
+      g.globalAlpha = 0.8 * a;
+      drawSamurai(g, r.ghostAtlas, 'attack', s.x - r.camX, s.y - r.camY, s.dir);
+      g.globalAlpha = 1;
+    }
+  },
+  eclipse(r, g, e) {
+    const W = r.camW, H = r.camH, cx = Math.round(W / 2), slope = 0.36;
+    const dark = Math.min(1, e.t / 12, (e.dur - e.t) / 14) * 0.6;
+    g.globalAlpha = Math.max(0, dark);
+    px(g, '#0c0a20', 0, 0, W, H);
+    g.globalAlpha = 1;
+    if (e.t < e.at) {
+      // two moons slide over one another
+      const d = Math.round(46 * (1 - grow(e.t, e.at - 3)) ** 2), y = 46;
+      for (const [x, a, b] of [[cx - d, '#fff4d0', '#e8d8a0'], [cx + d, '#6a5ac8', '#c8b8ff']]) { disc(g, x, y, 21, '#1a0f14'); disc(g, x, y, 19, a); disc(g, x - 4, y - 4, 9, b); }
+      if (d < 3) ring(g, cx, y, 22 + (e.t % 3), '#ffffff');
+      return;
+    }
+    // the screen parts along the cut: a bright seam that closes again
+    const k = 1 - grow(e.t - e.at, e.dur - e.at), h = Math.round(16 * k * k);
+    for (let x = 0; x < W; x += 2) {
+      const y = Math.round(H / 2 - (x - cx) * slope);
+      px(g, '#1a0f14', x, y - h - 2, 2, h * 2 + 4);
+      px(g, '#c8b8ff', x, y - h, 2, h * 2);
+      px(g, '#ffffff', x, y - Math.ceil(h * 0.45), 2, Math.max(1, Math.ceil(h * 0.9)));
+    }
+  },
+});
 
 export function drawSetPowers(r, g, cam, vw, vh) {
   const list = r.world.fx.powers;

@@ -8,11 +8,12 @@
 import fs from 'node:fs';
 import { World } from '../../src/game/sim/world.js';
 import { computeStats } from '../../src/game/sim/equipment.js';
-import { getLevel, allLevelIds, levelDef } from '../../src/data/levels.js';
+import { getLevel, allLevelIds, levelDef, loadPath } from '../../src/data/levels.js';
+import { pathIds } from '../../src/data/paths.js';
 import { ITEMS, STARTER_KATANA, STARTER_OUTFITS, SLOTS, KATANA_SLOTS } from '../../src/data/items.js';
 import { RARITIES } from '../../src/data/rarity.js';
-import { newSave, equippedIds, itemByUid } from '../../src/core/save.js';
-import { bankRun, healthBars, levelState, startNewGamePlus, addFood } from '../../src/game/progress.js';
+import { newSave, equippedIds, itemByUid, activeSecond, equipSecond } from '../../src/core/save.js';
+import { bankRun, chooseWeapon, healthBars, levelState, startNewGamePlus, addFood } from '../../src/game/progress.js';
 import { BotPolicy, TerrainView, toFrame } from '../bot/policy.js';
 
 const argVal = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : null; };
@@ -20,7 +21,7 @@ const N = parseInt(process.argv[2] && !process.argv[2].startsWith('--') ? proces
 const difficulty = argVal('--difficulty') || 'normal';
 const verbose = process.argv.includes('--verbose');
 const withNg = process.argv.includes('--ng');
-const MAX_FRAMES = 60 * 60 * 8;
+const MAX_FRAMES = 60 * 60 * 14;
 // Bot skill profiles: reaction window (frames), fumble rate, aim error.
 const SKILLS = {
   skilled: { reaction: [11, 18], mistake: 0.07, aimErrDeg: 8 },
@@ -29,18 +30,23 @@ const SKILLS = {
 };
 const skill = SKILLS[argVal('--skill') || 'skilled'];
 const MAX_TRIES = 4;
+// --no-second: never wear the second sword. --road: go on along the katana's road after 6-10.
+const noSecond = process.argv.includes('--no-second'), withRoad = process.argv.includes('--road');
+if (withRoad) await loadPath('katana');
+const offHand = (save) => (noSecond ? null : activeSecond(save));
 
 const keysOf = (save) => [...new Set(save.inventory.map((it) => ITEMS[it.id]).filter((d) => d && d.key && d.ability).map((d) => d.ability))];
 
 // A scalar "how good is this loadout" a player would roughly feel: damage
 // output times survivability, with a style preference for armour weight.
-function power(eq, keys, style) {
-  const s = computeStats(eq, { keys });
+function power(eq, keys, style, second = null) {
+  const s = computeStats(eq, { keys, second });
   const dps = s.damage * (1 + s.critChance) * s.aspdMult * (1 + (s.dmgPct || 0)) * (s.awakened ? 2.2 : 1);
   const tank = (1 + s.armor / 40) / (1 - Math.min(0.6, s.dr || 0));
   const speed = s.moveMult;
   const pref = style === 'heavy' ? tank * 1.2 : style === 'light' ? speed * 1.3 : 1;
-  return dps * tank * speed * pref * (1 + s.actives.length * 0.06);
+  const off = s.second ? 1 + (0.5 * s.second.damage) / s.damage : 1;
+  return off * dps * tank * speed * pref * (1 + s.actives.length * 0.06);
 }
 
 // Greedy re-equip: per slot, try every owned item and keep what raises power.
@@ -57,14 +63,28 @@ export function autoEquip(save, style) {
         const pw = power(trial, keys, style);
         if (pw > bestP * 1.001) { bestP = pw; best = it.uid; }
       }
+      if (save.second && save.second[slot] === best) delete save.second[slot];
       save.equipped[slot] = best;
     }
+  }
+  // then the second sword, out of what is left
+  if (!save.second || noSecond) return;
+  for (const slot of KATANA_SLOTS) {
+    let best = null, bestP = 0;
+    for (const it of save.inventory) {
+      const d = ITEMS[it.id];
+      if (!d || d.slot !== slot || d.key || save.equipped[slot] === it.uid) continue;
+      const sec = { ...(activeSecond(save) || { blade: 'wakizashi_steel' }), [slot]: it.id };
+      const pw = power(eq(), keys, style, sec);
+      if (pw > bestP) { bestP = pw; best = it.uid; }
+    }
+    if (best) equipSecond(save, best);
   }
 }
 
 function playLevel(save, id, seed, style) {
   const keys = keysOf(save);
-  const stats = computeStats(equippedIds(save), { keys });
+  const stats = computeStats(equippedIds(save), { keys, second: offHand(save) });
   const world = new World({
     levelData: getLevel(id), stats, name: 'BOT', seed, viewW: 427, viewH: 240, difficulty: save.difficulty, bars: healthBars(save),
     food: { ...save.food }, quick: save.quick, foundSecrets: [], ng: save.ng || 0,
@@ -81,7 +101,8 @@ function playLevel(save, id, seed, style) {
       if (!world.respawn()) break;
       bot.reset();
     }
-    if (world.state === 'cleared' || world.state === 'clearing') { outcome = 'clear'; break; }
+    if (world.state === 'clearing') outcome = 'clear'; // stay for the loot, like a player
+    if (world.state === 'cleared') { outcome = 'clear'; break; }
     const obs = world.observe();
     obs.reach = world.stats.reachPx;
     world.step(toFrame(bot.decide(obs, tv)));
@@ -108,6 +129,7 @@ function campaign(k, ids) {
   let stuck = null;
   const t0 = Date.now();
   for (const id of ids) {
+    if (id === 'K-1') { save.flags.ended = true; chooseWeapon(save, 'katana'); }
     if (levelState(save, id) === 'locked' || levelState(save, id) === 'gated') { stuck = id + ' (' + levelState(save, id) + ')'; break; }
     if (process.env.DUMP === id) fs.writeFileSync(`reports/save-c${k}-${id}.json`, JSON.stringify(save));
     // the loadout this campaign carries into each act, for balance.mjs --geared
@@ -137,10 +159,12 @@ function campaign(k, ids) {
   return { k, style, rows, stuck, save, actGear, secs: (Date.now() - t0) / 1000 };
 }
 
-const ids = argVal('--levels') ? argVal('--levels').split(',') : allLevelIds();
+const ids = argVal('--levels') ? argVal('--levels').split(',') : [...allLevelIds(), ...(withRoad ? pathIds('katana') : [])];
 const t0 = Date.now();
 const results = [];
-for (let k = 0; k < N; k++) {
+// --start k: begin with starter build k, so several processes can share the work
+const START = parseInt(argVal('--start') || '0', 10);
+for (let k = START; k < START + N; k++) {
   const c = campaign(k, ids);
   results.push(c);
   if (withNg && !c.stuck && c.save.best['6-10']) {

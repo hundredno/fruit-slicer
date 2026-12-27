@@ -6,11 +6,12 @@ import { ACT1 } from './act1.js';
 import { T } from '../../game/sim/level.js';
 
 const A1 = ACT1.chunks;
-const H = 22;
+
 
 // Fill a pit column range with a tile (CHASM rifts, LAVA, WATER).
 export function fillPit(c, x, w, fromRow, t) {
-  for (let y = fromRow; y < H; y++) for (let i = 0; i < w; i++) c.b.tiles[y * c.b.w + x + i] = t;
+  if (fromRow < 0) fromRow += c.b.h; // -2: a sea two rows deep at the very bottom
+  for (let y = fromRow; y < c.b.h; y++) for (let i = 0; i < w; i++) c.b.tiles[y * c.b.w + x + i] = t;
 }
 
 export const CH2 = {
@@ -230,30 +231,35 @@ export const ACT2 = {
   parkour: PARKOUR,
   combat: COMBAT,
   levels: [
-    { id: '2-1', n: 1, name: 'Echo Mouth', seed: 2101, length: 13, pool: { kiwi: 3, blueberry: 2, grape: 1 },
-      parkour: ['gap', 'movingGap', 'stalagSteps', 'stairsUp', 'stairsDown', 'waterWade', 'dashGap'], combat: ['kiwiRun', 'batRoost', 'crystalHall'],
+    { id: '2-1', n: 1, name: 'Echo Mouth', seed: 2101, pool: { kiwi: 3, blueberry: 2, grape: 1 },
       introduce: ['mover', 'water', 'kiwi', 'bat', 'dash'], introChunks: ['movingGap', 'kiwiRun', 'dashGap'], captain: 'captain_kiui', glow: 0.1 },
-    { id: '2-2', n: 2, name: 'Bat Hollow', seed: 2202, length: 14, pool: { kiwi: 2, blueberry: 4 },
-      parkour: ['gap', 'movingGap', 'collapseRun', 'stalagSteps', 'dashGap', 'mantleSteps'], combat: ['batRoost', 'kiwiRun', 'crystalHall', 'dashFoe'],
+    { id: '2-2', n: 2, name: 'Bat Hollow', seed: 2202, pool: { kiwi: 2, blueberry: 4 },
       introduce: ['collapse'], introChunks: ['collapseRun', 'batRoost'], captain: 'captain_buruberi' },
-    { id: '2-3', n: 3, name: 'Sour Springs', seed: 2303, length: 14, pool: { kiwi: 2, blueberry: 2, lemon: 3 },
-      parkour: ['gap', 'movingGap', 'collapseRun', 'waterWade', 'dashGap', 'stairsUp', 'stairsDown'], combat: ['lemonLedge', 'puddleShock', 'batRoost', 'kiwiRun'],
+    { id: '2-3', n: 3, name: 'Sour Springs', seed: 2303, pool: { kiwi: 2, blueberry: 2, lemon: 3 },
       introduce: ['shock', 'lemon'], introChunks: ['lemonLedge', 'puddleShock'], setPieces: [[0.2, 'rivalAhead']], captain: 'captain_remon' },
-    { id: '2-4', n: 4, name: 'Crystal Gallery', seed: 2404, length: 15, pool: { kiwi: 2, blueberry: 2, lemon: 2, pineapple: 2 }, elite: 0.06,
-      parkour: PARKOUR.filter((k) => k !== 'dropDown'), combat: ['lemonLedge', 'crystalHall', 'batRoost', 'kiwiRun', 'puddleShock'],
+    { id: '2-4', n: 4, name: 'Crystal Gallery', seed: 2404, pool: { kiwi: 2, blueberry: 2, lemon: 2, pineapple: 2 },
       introduce: ['wallshaft'], introChunks: ['wallShaft', 'crystalHall'], captain: 'captain_painappuru' },
-    { id: '2-5', n: 5, name: 'Mine Shaft', seed: 2505, length: 15, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 3 }, elite: 0.07,
-      combat: ['durianField', 'lemonLedge', 'crystalHall', 'batRoost', 'dashFoe'],
+    { id: '2-5', n: 5, name: 'Mine Shaft', seed: 2505, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 3 },
       introduce: ['durian'], introChunks: ['durianField'], captain: 'captain_dorian' },
-    { id: '2-6', n: 6, name: 'Duelling Ledge', seed: 2606, length: 11, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 2 }, elite: 0.08,
+    { id: '2-6', n: 6, name: 'Duelling Ledge', seed: 2606, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 2 },
       captain: 'rival_kage', arena: 'duelArena', music: 'keep' },
-    { id: '2-7', n: 7, name: 'Rolling Deep', seed: 2707, length: 16, pool: { kiwi: 4, blueberry: 2, lemon: 2, durian: 2, pineapple: 1 }, elite: 0.09,
+    { id: '2-7', n: 7, name: 'Rolling Deep', seed: 2707, pool: { kiwi: 4, blueberry: 2, lemon: 2, durian: 2, pineapple: 1 },
       introduce: ['blight'], introChunks: ['blightHollow'], captain: 'captain_kiwami' },
-    { id: '2-8', n: 8, name: 'Night Roost', seed: 2808, length: 16, pool: { kiwi: 2, blueberry: 4, lemon: 2, durian: 2 }, elite: 0.1, glow: 0.12,
+    { id: '2-8', n: 8, name: 'Night Roost', seed: 2808, pool: { kiwi: 2, blueberry: 4, lemon: 2, durian: 2 }, glow: 0.12,
       captain: 'captain_yoru', dusk: true },
-    { id: '2-9', n: 9, name: 'Bitter Wells', seed: 2909, length: 17, pool: { kiwi: 2, blueberry: 2, lemon: 3, durian: 3, pineapple: 1 }, elite: 0.11,
+    { id: '2-9', n: 9, name: 'Bitter Wells', seed: 2909, pool: { kiwi: 2, blueberry: 2, lemon: 3, durian: 3, pineapple: 1 },
       captain: 'captain_sanmi' },
-    { id: '2-10', n: 10, name: "Daimyo's Hall", seed: 3010, length: 12, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 3, pineapple: 2 }, elite: 0.12,
+    { id: '2-10', n: 10, name: 'Underground River', seed: 3110, pool: { lemon: 3, kiwi: 2, blueberry: 2, grape: 1 },
+      captain: 'captain_nagare' },
+    { id: '2-11', n: 11, name: 'Echo Bells', seed: 3211, pool: { blueberry: 3, pineapple: 3, kiwi: 1, lemon: 1 },
+      captain: 'captain_kane' },
+    { id: '2-12', n: 12, name: 'Fossil Spine', seed: 3312, pool: { durian: 3, blueberry: 3, coconut: 2, kiwi: 1 },
+      captain: 'captain_hone' },
+    { id: '2-13', n: 13, name: 'Crystal Lift', seed: 3413, pool: { pineapple: 3, lemon: 2, kiwi: 2, durian: 1 },
+      captain: 'captain_suisho' },
+    { id: '2-14', n: 14, name: "Daimyo's Barracks", seed: 3514, pool: { durian: 3, coconut: 3, pineapple: 2, kiwi: 1 },
+      captain: 'captain_heishi' },
+    { id: '2-15', n: 15, name: "Daimyo's Hall", seed: 3010, pool: { kiwi: 2, blueberry: 2, lemon: 2, durian: 3, pineapple: 2 },
       captain: 'durian_daimyo', arena: 'daimyoArena', secretKinds: ['secretWall', 'secretShaft'], music: 'keep',
       reward: [{ item: 'flame_guard', key: true }, { item: 'mythic_tsuka', mythical: true }] },
   ],

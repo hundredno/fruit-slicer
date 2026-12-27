@@ -8,7 +8,8 @@ import { COMBOS, comboInput } from '../../../data/combos.js';
 import { DYES, DYE_IDS } from '../../../data/dyes.js';
 import { Stage } from '../../ui/preview.js';
 import { profile } from '../../profile.js';
-import { LESSONS, ComboTracker, addDummy, holdDummies, trainingShot, plainStats } from './lessons.js';
+import { LESSONS, lessonsFor, ComboTracker, addDummy, holdDummies, trainingShot, plainStats, PLAIN_SECOND } from './lessons.js';
+import { hasSecond } from '../../../core/save.js';
 import { bankScore, gameSave } from './common.js';
 
 export const GOALS = [7, 9, 10]; // exam answers out of 10
@@ -25,13 +26,14 @@ export function schoolLevel() {
   return b.build();
 }
 export const lessonsDone = (save) => gameSave(save, 'school').done || (gameSave(save, 'school').done = []);
-export const nextLesson = (save) => (LESSONS.find((l) => !lessonsDone(save).includes(l.id)) || {}).id || null;
-export const examOpen = (save) => LESSONS.every((l) => lessonsDone(save).includes(l.id));
+export const myLessons = (save) => lessonsFor(hasSecond(save));
+export const nextLesson = (save) => (myLessons(save).find((l) => !lessonsDone(save).includes(l.id)) || {}).id || null;
+export const examOpen = (save) => myLessons(save).every((l) => lessonsDone(save).includes(l.id));
 
-export function examList(rng) {
+export function examList(rng, lessons = LESSONS) {
   const out = [];
   while (out.length < EXAM_LEN) {
-    const id = rng.pick(LESSONS).id;
+    const id = rng.pick(lessons).id;
     if (!out.slice(-4).includes(id)) out.push(id);
   }
   return out;
@@ -49,7 +51,7 @@ function wrap(text, max) {
 }
 
 export const school = {
-  id: 'school', title: 'Combo School', gear: false, loot: 'none', goals: GOALS, unit: 'of 10 in the exam',
+  id: 'school', title: 'Combo School', gear: false, stats: (save) => plainStats(hasSecond(save)), loot: 'none', goals: GOALS, unit: 'of 10 in the exam',
   desc: 'A ghost shows each cutting combo; land it three times to learn it. A mixed exam at the end.',
   level: schoolLevel,
   start(s, { lesson, exam }) {
@@ -57,12 +59,13 @@ export const school = {
     for (const dx of [-130, -82, -34, 34, 82, 130]) addDummy(w, w.player.x + dx, 12 * 16);
     if (exam || (lesson || nextLesson(profile.save)) === 'wall') for (const [x, up] of [[86, 40], [94, 72], [86, 104]]) for (const hx of [x, 27 * 16 - x]) addDummy(w, hx, 12 * 16 - up, true);
     const q = { exam: !!exam, tracker: new ComboTracker(), landed: 0, list: [], i: 0, right: 0, left: EXAM_FRAMES, t: 0, doneT: 0 };
-    if (exam) q.list = examList(s.rng);
+    if (exam) q.list = examList(s.rng, myLessons(profile.save));
     q.id = exam ? q.list[0] : lesson || nextLesson(profile.save) || LESSONS[0].id;
     if (!exam && !s.headless) {
       const l = LESSONS.find((x) => x.id === q.id);
       const portrait = s.vw < 300;
-      q.stage = new Stage({ equipped: profile.gear().equipped, dyes: profile.gear().dyes, stats: plainStats(), script: l.script, fruit: l.fruit, wall: l.wall, ghost: true, w: portrait ? 170 : 150, h: 76 });
+      const gear = profile.gear();
+      q.stage = new Stage({ equipped: gear.equipped, dyes: gear.dyes, second: l.two ? gear.second || PLAIN_SECOND : null, dyes2: gear.dyes2, stats: plainStats(l.two), script: l.script, fruit: l.fruit, wall: l.wall, ghost: true, w: portrait ? 170 : 150, h: 76 });
     }
     return q;
   },
@@ -76,7 +79,7 @@ export const school = {
     if (q.stage) q.stage.step();
     const landed = q.tracker.feed(ev);
     // Riposte needs something to parry
-    if (q.id === 'riposte' && q.t % 110 === 50 && !q.doneT) trainingShot(w, p.facing, Math.min(130, s.vw / 2), 2.4);
+    if ((q.id === 'riposte' || q.id === 'twincounter') && q.t % 110 === 50 && !q.doneT) trainingShot(w, p.facing, Math.min(130, s.vw / 2), 2.4);
     if (q.doneT) {
       if (--q.doneT === 0) s.end();
       return;
@@ -156,6 +159,6 @@ export const school = {
     if (next && learned) again.push(['Next: ' + nameOf(next), { lesson: next }]);
     else if (!next) again.push(['Take the exam', { exam: true }]);
     again.push(['Practise again', { lesson: q.id }]);
-    return { heading: learned ? 'Lesson learned' : 'Lesson stopped', paid, rows: [[nameOf(q.id), q.landed + ' / ' + NEED], ['Lessons learned', g.done.length + ' of ' + LESSONS.length]], again };
+    return { heading: learned ? 'Lesson learned' : 'Lesson stopped', paid, rows: [[nameOf(q.id), q.landed + ' / ' + NEED], ['Lessons learned', g.done.length + ' of ' + myLessons(save).length]], again };
   },
 };

@@ -144,7 +144,7 @@ export const newGameScene = {
 
   finish() {
     audio.play('fanfare');
-    const save = newSave({ name: this.name, katana: this.katana, outfit: STARTER_OUTFITS[this.outfit].items, difficulty: this.difficulty });
+    const save = newSave({ name: this.name, katana: this.katana, outfit: STARTER_OUTFITS[this.outfit].items, outfitId: STARTER_OUTFITS[this.outfit].id, difficulty: this.difficulty });
     profile.set(save);
     // the intro cutscene plays on the world map
     scenes.go('map');

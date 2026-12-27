@@ -390,55 +390,73 @@ export function tileSprites() {
   return SP;
 }
 
-// Bake static tiles into strips.
-export function bakeLevel(level, biome = 'orchard') {
+// Static tiles are drawn in strips, each baked the first time it comes near the
+// screen (one ahead per frame) and dropped again far behind, so a long level
+// loads as fast as a short one and takes no more memory.
+const STRIP = 256, KEEP = 4;
+export function bakeLevel(level, biome = 'orchard', after = null) {
   const sp = setBiome(biome);
-  const STRIP = 256;
   const n = Math.ceil(level.pxW / STRIP);
-  const strips = [];
-  for (let i = 0; i < n; i++) {
-    const c = makeCanvas(STRIP, level.pxH);
-    const g = ctx2d(c);
-    const tx0 = (i * STRIP) / TS, tx1 = tx0 + STRIP / TS;
-    for (let ty = 0; ty < level.h; ty++) {
-      for (let tx = tx0; tx < tx1; tx++) {
-        const t = level.tile(tx, ty);
-        const v = Math.floor(hash(tx, ty) * 6);
-        let img = null;
-        switch (t) {
-          case T.GROUND: {
-            const above = level.tile(tx, ty - 1);
-            const exposed = !(above === T.GROUND || above === T.STONE || above === T.BARK || above === T.CRACKED || above === T.LAVA || above === T.WATER);
-            img = exposed ? sp.groundTop[v % 4] : sp.ground[v];
-            break;
-          }
-          case T.STONE: img = sp.stone[(tx + ty) % 2]; break;
-          case T.BARK: img = sp.bark[ty % 3]; break;
-          case T.ONEWAY: img = sp.bamboo; break;
-          case T.VINE: img = sp.vine[ty % 3]; break;
-          default: break;
+  const strips = new Map();
+  const get = (i) => {
+    let c = strips.get(i);
+    if (!c) {
+      c = bakeStrip(level, biome, sp, i);
+      if (after) after(c);
+      strips.set(i, c);
+    }
+    return c;
+  };
+  return {
+    STRIP, n, strips, get,
+    // called once a frame with the strips on screen
+    tend(i0, i1) {
+      for (const i of [i1 + 1, i0 - 1]) if (i >= 0 && i < n && !strips.has(i)) { get(i); break; }
+      if (strips.size > i1 - i0 + 1 + KEEP * 2) for (const i of strips.keys()) if (i < i0 - KEEP || i > i1 + KEEP) strips.delete(i);
+    },
+  };
+}
+function bakeStrip(level, biome, sp, i) {
+  const c = makeCanvas(STRIP, level.pxH);
+  const g = ctx2d(c);
+  const tx0 = (i * STRIP) / TS, tx1 = tx0 + STRIP / TS;
+  for (let ty = 0; ty < level.h; ty++) {
+    for (let tx = tx0; tx < tx1; tx++) {
+      const t = level.tile(tx, ty);
+      const v = Math.floor(hash(tx, ty) * 6);
+      let img = null;
+      switch (t) {
+        case T.GROUND: {
+          const above = level.tile(tx, ty - 1);
+          const exposed = !(above === T.GROUND || above === T.STONE || above === T.BARK || above === T.CRACKED || above === T.LAVA || above === T.WATER);
+          img = exposed ? sp.groundTop[v % 4] : sp.ground[v];
+          break;
         }
-        if (img) g.drawImage(img, (tx - tx0) * TS, ty * TS);
-        // grass tufts on top of exposed ground
-        if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 2) {
-          g.fillStyle = PAL.grassL;
-          if (biome === 'molten') g.fillStyle = '#5a3a32';
-          else if (biome === 'frost') g.fillStyle = '#a8c8e0';
-          g.fillRect((tx - tx0) * TS + 3, ty * TS - 2, 1, 2);
-          g.fillRect((tx - tx0) * TS + 5, ty * TS - 3, 1, 3);
-          g.fillRect((tx - tx0) * TS + 7, ty * TS - 2, 1, 2);
-        }
-        if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 4) {
-          g.fillStyle = ACCENT[biome] || '#f29ac0';
-          g.fillRect((tx - tx0) * TS + 10, ty * TS - 2, 2, 2);
-          g.fillStyle = PAL.grassD;
-          g.fillRect((tx - tx0) * TS + 10, ty * TS, 2, 1);
-        }
+        case T.STONE: img = sp.stone[(tx + ty) % 2]; break;
+        case T.BARK: img = sp.bark[ty % 3]; break;
+        case T.ONEWAY: img = sp.bamboo; break;
+        case T.VINE: img = sp.vine[ty % 3]; break;
+        default: break;
+      }
+      if (img) g.drawImage(img, (tx - tx0) * TS, ty * TS);
+      // grass tufts on top of exposed ground
+      if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 2) {
+        g.fillStyle = PAL.grassL;
+        if (biome === 'molten') g.fillStyle = '#5a3a32';
+        else if (biome === 'frost') g.fillStyle = '#a8c8e0';
+        g.fillRect((tx - tx0) * TS + 3, ty * TS - 2, 1, 2);
+        g.fillRect((tx - tx0) * TS + 5, ty * TS - 3, 1, 3);
+        g.fillRect((tx - tx0) * TS + 7, ty * TS - 2, 1, 2);
+      }
+      if (t === T.GROUND && level.tile(tx, ty - 1) === T.EMPTY && v === 4) {
+        g.fillStyle = ACCENT[biome] || '#f29ac0';
+        g.fillRect((tx - tx0) * TS + 10, ty * TS - 2, 2, 2);
+        g.fillStyle = PAL.grassD;
+        g.fillRect((tx - tx0) * TS + 10, ty * TS, 2, 1);
       }
     }
-    strips.push(c);
   }
-  return { strips, STRIP };
+  return c;
 }
 
 // ---------- parallax backdrop ----------

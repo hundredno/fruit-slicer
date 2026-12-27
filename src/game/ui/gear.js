@@ -11,11 +11,12 @@ import { DYES } from '../../data/dyes.js';
 import { ELEMENTS } from '../../data/elements.js';
 import { computeStats, statLines } from '../sim/equipment.js';
 import { canFuse, fuse, salvageValue } from '../sim/loot.js';
-import { equip, addItem, removeItems, itemByUid, equippedIds, equippedDyes } from '../../core/save.js';
+import { equip, equipSecond, clearSecond, activeSecond, secondIds, secondDyes, hasSecond, addItem, removeItems, itemByUid, equippedIds, equippedDyes } from '../../core/save.js';
 import { itemIcon } from '../render/worldRenderer.js';
 import { katanaPreview } from '../../gfx/katanaArt.js';
 import { bakeSamurai, CELL_W, CELL_H } from '../../gfx/samurai.js';
 import { makeCanvas, ctx2d } from '../../gfx/canvas.js';
+import { dollGear } from '../../core/a11y.js';
 import { Rng } from '../../core/rng.js';
 import { audio } from '../../core/audio.js';
 
@@ -78,19 +79,24 @@ function diffLine(cur, next) {
     parts.push(h('span', { class: good ? 'up' : 'down' }, label + ' ' + (delta > 0 ? '+' : '') + fmt(delta)));
   };
   d('DMG', cur.damage, next.damage);
+  d('2ND SWORD', cur.second ? cur.second.damage : 0, next.second ? next.second.damage : 0);
   d('REACH', cur.reachPx, next.reachPx);
-  d('ARMOUR', cur.armor, next.armor);
+  d('ARMOUR', Math.round(cur.armor), Math.round(next.armor));
   d('MOVE', cur.moveMult, next.moveMult, (v) => Math.round(v * 100) + '%');
   d('SPEED', cur.aspdMult, next.aspdMult, (v) => Math.round(v * 100) + '%');
   d('PARRY', cur.parryFrames, next.parryFrames);
   d('CRIT', cur.critChance, next.critChance, (v) => Math.round(v * 100) + '%');
+  for (const id of new Set([...Object.keys(cur.sets), ...Object.keys(next.sets)])) if (SETS[id]) d(SETS[id].name.toUpperCase() + ' SET', cur.sets[id] || 0, next.sets[id] || 0);
+  const powers = (s) => new Set([...s.actives, ...s.passives]), pa = powers(cur), pb = powers(next);
+  for (const id of pb) if (!pa.has(id)) parts.push(h('span', { class: 'up' }, '+ ' + ABILITIES[id].name));
+  for (const id of pa) if (!pb.has(id)) parts.push(h('span', { class: 'down' }, '- ' + ABILITIES[id].name));
   if (cur.weightClass !== next.weightClass) parts.push(h('span', { class: 'warn' }, ' \u2192 ' + next.weightClass.toUpperCase()));
   if (!parts.length) parts.push(h('span', { class: 'same' }, 'no stat change'));
   return parts;
 }
 
-function dollCanvas(equipped, dyes, scale = 4) {
-  const b = bakeSamurai(equipped, dyes);
+function dollCanvas(gear, scale = 4) {
+  const b = bakeSamurai(...dollGear(gear));
   const c = makeCanvas(CELL_W, CELL_H);
   ctx2d(c).drawImage(b.atlas, b.index.idle0 * CELL_W, 0, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H);
   return pixelImg(c, scale, 'doll');
@@ -116,6 +122,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
   const body = h('div', { class: 'gbody' });
   const tabs = h('div', { class: 'tabs' });
   const tabList = full ? [['katana', 'Katana'], ['armour', 'Armour'], ['sets', 'Sets'], ['fuse', 'Fuse'], ['salvage', 'Salvage'], ['dye', 'Dye']] : [['katana', 'Katana'], ['armour', 'Armour'], ['sets', 'Sets']];
+  if (hasSecond(save)) tabList.splice(1, 0, ['second', 'Second sword']);
   const goldEl = h('span', { class: 'gold' });
   const panel = h('div', { class: 'panel gear' },
     h('div', { class: 'ghead' }, h('h2', {}, title), goldEl, btn('Close', () => ov.close(), 'sm alt')),
@@ -127,7 +134,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
     profile.write();
     if (onChange) onChange();
     render();
-    celebrateSets(computeStats(equippedIds(save)));
+    celebrateSets(profile.stats());
   };
 
   function renderTabs() {
@@ -138,7 +145,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
         onclick: () => {
           audio.play('ui');
           state.tab = id;
-          if (id === 'katana' && !KATANA_SLOTS.includes(state.slot)) state.slot = 'blade';
+          if ((id === 'katana' || id === 'second') && !KATANA_SLOTS.includes(state.slot)) state.slot = 'blade';
           if (id === 'armour' && !ARMOUR_SLOTS.includes(state.slot)) state.slot = 'head';
           render();
         },
@@ -147,13 +154,25 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
   }
 
   function renderEquip() {
-    const slots = state.tab === 'katana' ? KATANA_SLOTS : ARMOUR_SLOTS;
+    const two = state.tab === 'second';
+    const slots = state.tab === 'armour' ? ARMOUR_SLOTS : KATANA_SLOTS;
+    const worn = two ? save.second : save.equipped;
     const eqIds = equippedIds(save);
     const dyes = equippedDyes(save);
-    const cur = computeStats(eqIds);
-    const preview = state.tab === 'katana' ? pixelImg(katanaPreview(eqIds, dyes, 1), 3, 'kprev') : dollCanvas(eqIds, dyes, 4);
+    const ids2 = hasSecond(save) ? secondIds(save) : {};
+    const second = activeSecond(save);
+    const cur = computeStats(eqIds, { second });
+    // the stats if this part went in: on the second sword, or on the first (a
+    // part taken off the second trades places)
+    const tryPart = (it) => {
+      if (two) return computeStats(eqIds, { second: { ...ids2, [state.slot]: it.id } });
+      const fromTwo = save.second && save.second[state.slot] === it.uid;
+      return computeStats({ ...eqIds, [state.slot]: it.id }, { second: fromTwo ? { ...ids2, [state.slot]: eqIds[state.slot] } : second });
+    };
+    const preview = two ? (ids2.blade ? pixelImg(katanaPreview(ids2, secondDyes(save), 1), 3, 'kprev') : h('div', { class: 'small' }, 'The sheath is empty. Pick a blade.'))
+      : state.tab === 'katana' ? pixelImg(katanaPreview(eqIds, dyes, 1), 3, 'kprev') : dollCanvas(profile.gear(), 4);
     const slotBtns = h('div', { class: 'slots' }, slots.map((slot) => {
-      const it = itemByUid(save, save.equipped[slot]);
+      const it = itemByUid(save, worn[slot]);
       const def = it && ITEMS[it.id];
       return h('button', {
         class: 'slot' + (state.slot === slot ? ' on' : ''), type: 'button',
@@ -161,34 +180,34 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
         onclick: () => { audio.play('ui'); state.slot = slot; render(); },
       }, it ? pixelImg(itemIcon(it.id, it.dye, 16), 2) : h('span', { class: 'empty' }, '-'), h('span', {}, SLOT_NAMES[slot].split(' ')[0]));
     }));
-    const owned = save.inventory.filter((it) => ITEMS[it.id].slot === state.slot)
+    const owned = save.inventory.filter((it) => ITEMS[it.id].slot === state.slot && !(two && save.equipped[state.slot] === it.uid))
       .sort((a, b) => RARITY[ITEMS[b.id].rarity].i - RARITY[ITEMS[a.id].rarity].i);
     const list = h('div', { class: 'ilist' }, owned.length ? owned.map((it) => {
-      const isEq = save.equipped[state.slot] === it.uid;
-      let diff = null;
-      if (!isEq) {
-        const next = computeStats({ ...eqIds, [state.slot]: it.id });
-        diff = diffLine(cur, next);
-      }
+      const isEq = worn[state.slot] === it.uid;
+      const onTwo = !two && save.second && save.second[state.slot] === it.uid;
+      const diff = isEq ? null : diffLine(cur, tryPart(it));
       return itemRow(it, {
         equipped: isEq, diff,
-        right: isEq ? h('span', { class: 'tag eq' }, 'EQUIPPED') : h('span', { class: 'tag' }, 'EQUIP'),
+        right: isEq ? h('span', { class: 'tag eq' }, 'EQUIPPED') : h('span', { class: 'tag' }, onTwo ? 'SWAP' : 'EQUIP'),
         onclick: () => {
-          if (isEq) return;
-          equip(save, it.uid);
+          if (isEq) {
+            if (!two) return;
+            clearSecond(save, state.slot); // tap again to take it off
+          } else if (two) equipSecond(save, it.uid);
+          else equip(save, it.uid);
           audio.play(ITEMS[it.id].slot in { head: 1, body: 1, legs: 1, feet: 1 } ? 'uiOk' : 'forge');
           changed();
         },
       });
     }) : h('div', { class: 'small' }, 'Nothing for this slot yet. Slice fruit to find more.'));
     body.append(h('div', { class: 'gcols' },
-      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, preview), slotBtns, statsCard(cur), h('div', { class: 'small' }, 'Weight: ' + cur.weight + ' (' + cur.weightClass + ') - light: +5% move; heavy: slower, no flinch.')),
+      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, preview), slotBtns, statsCard(cur), two ? h('div', { class: 'small' }, 'It cuts just after the first sword, for 60% of its own damage. Its other stats count for 35%. Its parts count fully towards sets (the same part twice counts once), and its special powers join the wheel.') : null, h('div', { class: 'small' }, 'Weight: ' + cur.weight + ' (' + cur.weightClass + ') - light: +5% move; heavy: slower, no flinch.')),
       h('div', { class: 'gright' }, h('h3', {}, SLOT_NAMES[state.slot]), list),
     ));
   }
 
   function freeItems() {
-    const eq = new Set(Object.values(save.equipped));
+    const eq = new Set([...Object.values(save.equipped), ...Object.values(save.second || {})]);
     return save.inventory.filter((it) => !eq.has(it.uid) && !ITEMS[it.id].key);
   }
 
@@ -275,8 +294,8 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
       class: 'dyebtn' + (state.dye === id ? ' on' : ''), type: 'button', title: DYES[id].name,
       onclick: () => { state.dye = id; audio.play('ui'); render(); },
     }, h('span', { class: 'sw', style: { background: DYES[id].color } }), DYES[id].name + ' \u00D7' + n)) : h('p', { class: 'small' }, 'No dyes yet. Fruit sometimes drop them.'));
-    const targets = h('div', { class: 'slots' }, DYEABLE.map((slot) => {
-      const it = itemByUid(save, save.equipped[slot]);
+    const targets = h('div', { class: 'slots' }, [...DYEABLE.map((s) => [s, save.equipped]), ...(hasSecond(save) ? [['tsuka', save.second], ['saya', save.second]] : [])].map(([slot, worn]) => {
+      const it = itemByUid(save, worn[slot]);
       if (!it) return null;
       return h('button', {
         class: 'slot', type: 'button',
@@ -288,11 +307,11 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
           audio.play('uiOk');
           changed();
         },
-      }, pixelImg(itemIcon(it.id, it.dye, 16), 2), h('span', {}, SLOT_NAMES[slot].split(' ')[0]),
+      }, pixelImg(itemIcon(it.id, it.dye, 16), 2), h('span', {}, SLOT_NAMES[slot].split(' ')[0] + (worn === save.second ? ' 2' : '')),
       it.dye ? h('span', { class: 'x', onclick: (e) => { e.stopPropagation(); delete it.dye; changed(); } }, '\u00D7') : null);
     }));
     body.append(h('div', { class: 'gcols' },
-      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, dollCanvas(eqIds, dyes, 4), pixelImg(katanaPreview(eqIds, dyes, 1), 2, 'kprev'))),
+      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, dollCanvas(profile.gear(), 4), pixelImg(katanaPreview(eqIds, dyes, 1), 2, 'kprev'))),
       h('div', { class: 'gright' }, h('h3', {}, 'Dyes'), palette, h('h3', {}, 'Apply to'), targets,
         h('p', { class: 'small' }, 'Dyes recolour armour, the handle wrap and the sheath. Click \u00D7 to wash a dye out (the dye is used up).')),
     ));
@@ -302,7 +321,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
     goldEl.textContent = '\u25CF ' + save.gold;
     renderTabs();
     body.innerHTML = '';
-    if (state.tab === 'katana' || state.tab === 'armour') renderEquip();
+    if (state.tab === 'katana' || state.tab === 'armour' || state.tab === 'second') renderEquip();
     else if (state.tab === 'sets') renderSets(body, state, changed, render);
     else if (state.tab === 'fuse') renderFuse();
     else if (state.tab === 'salvage') renderSalvage();

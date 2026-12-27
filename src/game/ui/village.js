@@ -20,7 +20,9 @@ import { FRUITS } from '../../data/fruits.js';
 import { ELEMENTS } from '../../data/elements.js';
 import { QUESTS } from '../../data/quests.js';
 import { DIFFICULTY } from '../sim/world.js';
-import { buyItem, buyFood, buyDye, rollShop, claimQuest, questAvailable, isCleared, totalStars, STAR_REWARDS, canNewGamePlus, startNewGamePlus } from '../progress.js';
+import { buyItem, buyFood, buyDye, rollShop, claimQuest, questAvailable, isCleared, totalStars, STAR_REWARDS, canNewGamePlus, startNewGamePlus, canChoose, canRechoose } from '../progress.js';
+import { openFork } from './forkPanel.js';
+import { PATHS } from '../../data/paths.js';
 import { exportCode, importCode, saves } from '../../core/save.js';
 import { ACHIEVEMENTS, achievements } from '../achievements.js';
 import { audio } from '../../core/audio.js';
@@ -28,9 +30,10 @@ import { statText } from './gear.js';
 
 const LINES = {
   swordsmith: [
+    ['fork', 'You carry a sword that has nothing left to prove. Sit. We should talk about what it becomes next.'],
     ['1-1', 'Your blade is young, but so is the road. Bring me what you find and I will make it sing.'],
     ['1-5', 'Three of a kind make one better. Bring me matching parts and watch the forge work.'],
-    ['1-10', 'The Shogun waits at the keep. Go heavy if you must, but keep your feet quick.'],
+    ['1-14', 'The Shogun waits at the keep. Go heavy if you must, but keep your feet quick.'],
     ['2-1', 'The Mythical Blade sleeps. Every part must wake before it does. Keep going.'],
     [null, 'The steel remembers every cut. So should you.'],
   ],
@@ -57,6 +60,7 @@ const LINES = {
 
 function line(save, npc) {
   for (const [until, text] of LINES[npc] || [[null, '...']]) {
+    if (until === 'fork') { if (canChoose(save)) return text; continue; }
     if (until === 'ended') { if (save.flags.ended) return text; continue; }
     if (!until || !isCleared(save, until)) return text;
   }
@@ -112,6 +116,8 @@ export function openVillage(npc, { onChange } = {}) {
 const SERVICES = {
   swordsmith(save, rerender, ov, onChange) {
     return h('div', { class: 'menu' },
+      canChoose(save) || canRechoose(save) ? btn('The fork in the road: choose your weapon', () => openFork({ onDone: rerender })) : null,
+      save.path ? h('p', { class: 'small hl' }, 'Your weapon: ' + PATHS[save.path.id].weapon + ' \u00B7 ' + PATHS[save.path.id].name + ' (until New Game+)') : null,
       btn('Forge: gear, fuse, salvage', () => openGear({ full: true, title: 'Forge', onChange })),
       h('p', { class: 'small' }, 'Fuse three items of the same slot and rarity into one of the next rarity (up to Epic). Salvage spare parts for gold.'));
   },

@@ -40,7 +40,7 @@ export const CH5 = {
     const x = c.x, g = c.g;
     const w = 8;
     c.ground(x, 5, g);
-    fillPit(c, x + 5, w, 20, T.WATER);
+    fillPit(c, x + 5, w, -2, T.WATER);
     c.ground(x + 5 + w, 5, g);
     c.b.spawn('rope', x + 9, Math.max(1, g - 8), { len: 6, amp: 0.65, period: 170, phase: c.rng.int(0, 169) });
     c.b.coins(x + 7, g - 6, 4);
@@ -51,7 +51,7 @@ export const CH5 = {
   ropeChain(c) {
     const x = c.x, g = c.g;
     c.ground(x, 4, g);
-    fillPit(c, x + 4, 14, 20, T.WATER);
+    fillPit(c, x + 4, 14, -2, T.WATER);
     c.ground(x + 18, 5, g);
     const ph = c.rng.int(0, 169);
     c.b.spawn('rope', x + 8, Math.max(1, g - 8), { len: 6, amp: 0.65, period: 170, phase: ph });
@@ -84,7 +84,7 @@ export const CH5 = {
   seaStacks(c) {
     const x = c.x, g = c.g;
     c.ground(x, 4, g);
-    fillPit(c, x + 4, 14, 20, T.WATER);
+    fillPit(c, x + 4, 14, -2, T.WATER);
     c.ground(x + 6, 2, g - 1);
     c.ground(x + 11, 2, g - 2);
     c.ground(x + 15, 2, g - 1);
@@ -200,33 +200,31 @@ export const ACT5 = {
   id: 'act5',
   name: 'Storm Coast',
   biome: 'storm',
+  sea: T.WATER,
   music: 'storm',
   chunks: CH5,
   parkour: PARKOUR,
   combat: COMBAT,
   levels: [
-    { id: '5-1', n: 1, name: 'Breaker Beach', seed: 5101, length: 13, pool: { mango: 3, kiwi: 1, lemon: 1 },
-      parkour: ['rockfall', 'ropeSwing', 'seaStacks', 'stairsDown', 'dropDown', 'gap'], combat: ['mangoStorm', 'rockFoe'],
+    { id: '5-1', n: 1, name: 'Breaker Beach', seed: 5101, pool: { mango: 3, kiwi: 1, lemon: 1 },
       introduce: ['rock', 'rope', 'mango'], introChunks: ['rockfall', 'mangoStorm', 'ropeSwing'], captain: 'captain_inazuma', glow: 0.1 },
-    { id: '5-2', n: 2, name: 'Spiny Shore', seed: 5202, length: 14, pool: { mango: 2, jackfruit: 2, lemon: 1 },
-      parkour: ['ropeSwing', 'zapBridge', 'seaStacks', 'rockfall', 'stairsDown', 'mantleSteps'], combat: ['jackCharge', 'mangoStorm', 'rockFoe'],
+    { id: '5-2', n: 2, name: 'Spiny Shore', seed: 5202, pool: { mango: 2, jackfruit: 2, lemon: 1 },
       introduce: ['zap', 'jackfruit'], introChunks: ['zapBridge', 'jackCharge'], captain: 'captain_jaku' },
-    { id: '5-3', n: 3, name: 'Bubble Lagoon', seed: 5303, length: 14, pool: { mango: 2, jackfruit: 1, passionfruit: 2, lemon: 1 },
-      parkour: ['ropeChain', 'zapBridge', 'ropeSwing', 'seaStacks', 'stairsDown', 'dropDown'], combat: ['mageLine', 'surfFight', 'mangoStorm'],
+    { id: '5-3', n: 3, name: 'Bubble Lagoon', seed: 5303, pool: { mango: 2, jackfruit: 1, passionfruit: 2, lemon: 1 },
       introduce: ['mage', 'surf'], introChunks: ['mageLine', 'surfFight'], captain: 'captain_tokei' },
-    { id: '5-4', n: 4, name: 'Drum Cliffs', seed: 5404, length: 15, pool: { mango: 3, jackfruit: 2, passionfruit: 1 }, elite: 0.15,
+    { id: '5-4', n: 4, name: 'Drum Cliffs', seed: 5404, pool: { mango: 3, jackfruit: 2, passionfruit: 1 },
       introduce: ['stormclimb'], introChunks: ['stormClimb'], captain: 'captain_raijin' },
-    { id: '5-5', n: 5, name: 'Gale Point', seed: 5505, length: 15, pool: { mango: 2, jackfruit: 3, passionfruit: 1, starfruit: 1 }, elite: 0.15,
+    { id: '5-5', n: 5, name: 'Gale Point', seed: 5505, pool: { mango: 2, jackfruit: 3, passionfruit: 1, starfruit: 1 },
       captain: 'captain_arashi' },
-    { id: '5-6', n: 6, name: 'Golden Squall', seed: 5606, length: 16, pool: { mango: 3, jackfruit: 2, passionfruit: 2 }, elite: 0.16, glow: 0.14,
+    { id: '5-6', n: 6, name: 'Golden Squall', seed: 5606, pool: { mango: 3, jackfruit: 2, passionfruit: 2 }, glow: 0.14,
       captain: 'captain_kaminari' },
-    { id: '5-7', n: 7, name: 'Witch Reef', seed: 5707, length: 16, pool: { mango: 2, jackfruit: 2, passionfruit: 3, plum: 1 }, elite: 0.17,
+    { id: '5-7', n: 7, name: 'Witch Reef', seed: 5707, pool: { mango: 2, jackfruit: 2, passionfruit: 3, plum: 1 },
       captain: 'captain_mahou', dusk: true },
-    { id: '5-8', n: 8, name: 'Rolling Thunder', seed: 5808, length: 17, pool: { mango: 3, jackfruit: 3, passionfruit: 2 }, elite: 0.17,
+    { id: '5-8', n: 8, name: 'Rolling Thunder', seed: 5808, pool: { mango: 3, jackfruit: 3, passionfruit: 2 },
       captain: 'captain_ikazuchi' },
-    { id: '5-9', n: 9, name: 'Eye of the Storm', seed: 5909, length: 17, pool: { mango: 3, jackfruit: 2, passionfruit: 2, snowpear: 1 }, elite: 0.18, dusk: true,
+    { id: '5-9', n: 9, name: 'Eye of the Storm', seed: 5909, pool: { mango: 3, jackfruit: 2, passionfruit: 2, snowpear: 1 }, dusk: true,
       captain: 'captain_fujin' },
-    { id: '5-10', n: 10, name: 'Oni Drum Rock', seed: 6010, length: 12, pool: { mango: 3, jackfruit: 2, passionfruit: 2 }, elite: 0.18,
+    { id: '5-10', n: 10, name: 'Oni Drum Rock', seed: 6010, pool: { mango: 3, jackfruit: 2, passionfruit: 2 },
       captain: 'thunder_oni', arena: 'oniArena', music: 'keep',
       reward: [{ item: 'spirit_charm', key: true }, { item: 'mythic_kashira', mythical: true }] },
   ],

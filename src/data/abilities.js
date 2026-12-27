@@ -51,6 +51,8 @@ export const ABILITIES = {
   shellFortress: { name: 'Shell Fortress', type: 'active', set: 'tortoise', cd: 24, color: '#a8c878', glyph: 'O', desc: 'A shell dome bounces hits back for 4s, then bursts.' },
   fireDance: { name: 'Fire Dance', type: 'active', set: 'salamander', cd: 22, el: 'fire', color: '#ff5a2a', glyph: 'S', desc: 'Run faster and leave a burning trail that explodes.' },
   iceLance: { name: 'Ice Lance', type: 'active', set: 'narwhal', cd: 22, el: 'frost', color: '#e8f6ff', glyph: 'L', desc: 'A giant horn of ice bursts from the ground.' },
+  afterimage: { name: 'Afterimage', type: 'active', set: 'zanshin', cd: 20, color: '#9fd8ff', glyph: '5', desc: 'Your last five cuts strike again, each by a ghost of you.' },
+  eclipse: { name: 'Eclipse', type: 'active', set: 'twinmoon', cd: 30, color: '#c8b8ff', glyph: '(', desc: 'The moons meet, and both swords cut the whole screen in half.' },
   // passives
   frostEdge: { name: 'Frost Edge', type: 'passive', desc: 'Hits chill hard; chilled fruit can freeze solid.' },
   vampiric: { name: 'Vampiric', type: 'passive', desc: 'Heal 3 HP for every fruit sliced.' },

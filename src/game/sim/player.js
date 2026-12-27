@@ -35,7 +35,7 @@ export function createPlayer(x, y, name = 'RONIN') {
     jumpFrame: -99, downFrame: -99, flip: null, slamLanded: false, string: null, lastMove: null,
     // inputs that open the other combos (frames they last happened)
     inDir: 0, heldDir: 0, heldT: 0, heldEnd: -99, turnFrame: -99, tapDir: 0, tapFrame: -99, tap2: -99,
-    wallJumpFrame: -99, riseFrame: -99, riseY: 0, wallAway: 1, parryHitFrame: -99, cleanFrame: -99, chargeT: 0, slashBuf: null, slamKind: 'slam',
+    wallJumpFrame: -99, riseFrame: -99, riseY: 0, wallAway: 1, parryHitFrame: -99, cleanFrame: -99, chargeT: 0, slashBuf: null, slamKind: 'slam', xFrame: -999, twinSlam: false,
     // the sword: 'out' | 'sheathing' | 'in' (a slash from 'in' is a quick draw)
     sheath: 'out', sheathT: 0, idleT: 0,
   };

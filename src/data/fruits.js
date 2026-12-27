@@ -241,8 +241,8 @@ Object.assign(FRUITS, {
     patterns: ['charge', 'bolt', 'slam'], phase2: ['summon'], minion: 'jackfruit', mods: [] }),
   captain_kaminari: cap({ name: 'Captain Kaminari', title: 'The Golden Thunder', shape: 'mango', acc: 'crown', act: 5, r: 17, hp: 1240, contact: 18, bolt: 17, seed: 13, weak: ['frost'], resist: ['shock'], gold: [220, 240], colors: C.gold,
     patterns: ['bolt', 'spray'], phase2: ['summon'], minion: 'mango', mods: ['golden'] }),
-  captain_mahou: cap({ name: 'Captain Mahou', title: 'The Storm Witch', shape: 'passionfruit', acc: 'hat', act: 5, r: 15, hp: 1220, contact: 17, seed: 14, bolt: 17, flying: true, weak: ['fire'], resist: ['shock'], gold: [122, 132], colors: C2.passion,
-    patterns: ['bubble', 'bolt', 'spray'], phase2: ['summon'], minion: 'passionfruit', mods: ['regen'] }),
+  captain_mahou: cap({ name: 'Captain Mahou', title: 'The Storm Witch', shape: 'passionfruit', acc: 'hat', act: 5, r: 15, hp: 1080, contact: 17, seed: 14, bolt: 17, flying: true, weak: ['fire'], resist: ['shock'], gold: [122, 132], colors: C2.passion,
+    patterns: ['bubble', 'bolt', 'spray'], phase2: ['summon'], minion: 'passionfruit' }),
   captain_ikazuchi: cap({ name: 'Captain Ikazuchi', title: 'The Rolling Storm', shape: 'jackfruit', acc: 'crown', act: 5, r: 21, hp: 1340, contact: 20, charge: 20, roll: 20, slam: 19, bolt: 17, weak: ['fire'], resist: ['shock'], gold: [124, 134], colors: C2.jack, armor: 0.1,
     patterns: ['charge', 'roll', 'slam'], phase2: ['bolt'], minion: 'jackfruit', mods: ['spiked'] }),
   captain_fujin: cap({ name: 'Captain Fujin', title: 'Keeper of the Winds', shape: 'mango', acc: 'kabuto', act: 5, r: 17, hp: 1320, contact: 19, bolt: 18, dashDmg: 19, seed: 14, weak: ['frost'], resist: ['shock'], gold: [126, 136], colors: C2.oni,
@@ -277,6 +277,78 @@ Object.assign(FRUITS, {
     lore: 'Where the blight began: a heart of rot beneath the oldest tree. It cannot move, so everything else moves for it.' }),
 });
 
+// The twenty Captains of the longer Acts 1-4 (M9), in level order x-10 to x-14.
+const HITS = {
+  1: { contact: 13, hopDmg: 14, dashDmg: 15, seed: 10, peel: 13, bash: 16, charge: 18, slam: 16, roll: 16 },
+  2: { contact: 15, hopDmg: 14, seed: 11, acid: 13, spike: 12, charge: 17, slam: 16, roll: 17, bash: 16 },
+  3: { contact: 17, hopDmg: 15, dashDmg: 17, seed: 12, bomb: 16, flame: 14, charge: 19, slam: 18, roll: 18 },
+  4: { contact: 17, hopDmg: 16, seed: 12, star: 15, snowball: 16, icicle: 15, charge: 19, slam: 18, roll: 18, bash: 18 },
+};
+const cap9 = (act, r, hp, name, title, shape, acc, colors, patterns, phase2, minion, mods = []) => cap({
+  name: 'Captain ' + name, title, shape, acc, act, r, hp, ...HITS[act], colors, patterns, phase2, minion, mods,
+  weak: act === 1 ? ['shock'] : act === 2 || act === 3 ? ['frost'] : ['fire'], resist: act === 4 ? ['frost'] : act === 3 ? ['fire'] : [], gold: [act * 20 + 28, act * 20 + 38],
+});
+const BLACK = { body: '#2a2632', dark: '#121018', light: '#8a7ab8', flesh: '#ff6a3a', seed: '#1d1b22', leaf: '#5a4a7a' };
+const ASH = { body: '#8a8280', dark: '#4e4848', light: '#d8d0c8', flesh: '#ff8a4a', seed: '#2a2626', leaf: '#5e5654' };
+const CRYSTAL = { body: '#6ac8e8', dark: '#2a6a9a', light: '#e0fbff', flesh: '#d8b0ff', seed: '#3a4a8a', leaf: '#b07aff' };
+Object.assign(FRUITS, {
+  captain_hotaru: cap9(1, 16, 440, 'Hotaru', 'The Marsh Light', 'grape', 'headband', C.gold, ['spray', 'hop'], ['rain'], 'cherry'),
+  captain_fusha: cap9(1, 16, 460, 'Fusha', 'The Turning Blade', 'banana', 'kabuto', C.banana, ['boomerang', 'dash', 'hop'], ['rain'], 'banana', ['swift']),
+  captain_take: cap9(1, 16, 480, 'Take', 'The Canopy', 'coconut', 'headband', C.melon, ['hop', 'spray', 'shieldbash'], ['summon'], 'grape_mini'),
+  captain_inaho: cap9(1, 21, 510, 'Inaho', 'The Harvest', 'watermelon', 'crown', C.gold, ['roll', 'charge', 'slam'], ['summon'], 'apple'),
+  captain_yagura: cap9(1, 20, 560, 'Yagura', 'The Siege Tower', 'coconut', 'kabuto', C.coconut, ['charge', 'slam', 'spray'], ['summon'], 'coconut', ['armoured']),
+  captain_nagare: cap9(2, 17, 690, 'Nagare', 'The Undertow', 'lemon', 'headband', C2.stormStar, ['acid', 'roll'], ['rain'], 'lemon', ['swift']),
+  captain_kane: cap9(2, 17, 705, 'Kane', 'The Tolling Crown', 'pineapple', 'crown', C.pineapple, ['spray', 'spikeburst', 'hop'], ['rain'], 'blueberry'),
+  captain_hone: cap9(2, 19, 720, 'Hone', 'The Old Bones', 'durian', 'headband', C2.pear, ['spikeburst', 'slam', 'hop'], ['summon'], 'blueberry'),
+  captain_suisho: cap9(2, 17, 740, 'Suisho', 'The Facet', 'pineapple', 'kabuto', CRYSTAL, ['spray', 'rain', 'hop'], ['spikeburst'], 'pineapple', ['armoured']),
+  captain_heishi: cap9(2, 19, 760, 'Heishi', 'Master of the Barracks', 'durian', 'kabuto', C.durian, ['charge', 'spikeburst', 'slam'], ['summon'], 'coconut'),
+  captain_kokuyo: cap9(3, 16, 950, 'Kokuyo', 'The Black Edge', 'chili', 'kabuto', BLACK, ['dash', 'firedash', 'spray'], ['rain'], 'chili', ['swift']),
+  captain_yuge: cap9(3, 18, 970, 'Yuge', 'The Boiler', 'kiwi', 'crown', C.ember, ['roll', 'bombs'], ['firebreath'], 'kiwi'),
+  captain_hai: cap9(3, 17, 990, 'Hai', 'What the Fire Left', 'pomegranate', 'kabuto', ASH, ['bombs', 'rain', 'hop'], ['summon'], 'pomegranate', ['regen']),
+  captain_sansho: cap9(3, 17, 1010, 'Sansho', 'The Salamander', 'chili', 'crown', C.chili, ['firedash', 'firebreath'], ['summon'], 'chili'),
+  captain_kako: cap9(3, 22, 1040, 'Kako', 'The Caldera', 'watermelon', 'crown', C.magma, ['charge', 'slam', 'bombs'], ['firebreath'], 'chili', ['armoured']),
+  captain_hyobaku: cap9(4, 17, 1110, 'Hyobaku', 'The Still Water', 'plum', 'headband', C2.plum, ['icicles', 'roll', 'slam'], ['rain'], 'plum'),
+  captain_sori: cap9(4, 20, 1130, 'Sori', 'The Runner', 'pear', 'headband', C2.pear, ['roll', 'snowball', 'charge'], ['summon'], 'kiwi', ['swift']),
+  captain_nadare: cap9(4, 22, 1150, 'Nadare', 'The White Wave', 'pear', 'crown', C2.pear, ['snowball', 'slam', 'charge'], ['icicles'], 'plum'),
+  captain_hyojo: cap9(4, 18, 1170, 'Hyojo', 'Lord of the Ice Wall', 'coconut', 'kabuto', C2.frostMelon, ['charge', 'icicles', 'slam'], ['summon'], 'coconut', ['armoured']),
+  captain_ryusei: cap9(4, 17, 1200, 'Ryusei', 'The Falling Star', 'starfruit', 'crown', C2.star, ['shuriken', 'spray', 'icicles'], ['summon'], 'starfruit', ['swift']),
+});
+
+// The Path of the Edge (M10): K-1 to K-20. Their health is as written here.
+const MIST = { body: '#a8b8c8', dark: '#5a6a80', light: '#f0f8ff', flesh: '#f8f0e0', seed: '#3a4458', leaf: '#7a9aa8' };
+const PAPER = { body: '#f0e4c8', dark: '#a08a68', light: '#ffffff', flesh: '#e84a3a', seed: '#2a2026', leaf: '#c83a3a' };
+const INKY = { body: '#2c2a36', dark: '#121018', light: '#7a7890', flesh: '#f0ece0', seed: '#c83a3a', leaf: '#4a4658' };
+const MOONLIT = { body: '#8a9ae0', dark: '#3a448a', light: '#e8ecff', flesh: '#fff4d0', seed: '#2a2a4a', leaf: '#c8b8ff' };
+const capK = (r, hp, name, title, shape, acc, colors, patterns, phase2, minion, weak, resist = [], mods = [], more = {}) => cap({
+  name: 'Captain ' + name, title, shape, acc, act: 7, r, hp, contact: 21, hopDmg: 19, dashDmg: 20, seed: 16, peel: 19, bash: 21, charge: 21, slam: 20, roll: 21, acid: 17, spike: 17, bomb: 19, flame: 17, star: 17, snowball: 18, icicle: 17, bolt: 18,
+  colors, patterns, phase2, minion, mods, weak: [weak], resist, gold: [160, 176], ...more,
+});
+Object.assign(FRUITS, {
+  captain_kasumi: capK(17, 5200, 'Kasumi', 'The Morning Mist', 'fig', 'hat', MIST, ['blink', 'spray', 'hop'], ['rain'], 'fig', 'fire'),
+  captain_hashi: capK(19, 5260, 'Hashi', 'The Last Plank', 'coconut', 'kabuto', C.coconut, ['charge', 'shieldbash', 'slam'], ['summon'], 'coconut', 'fire', ['shock'], ['armoured']),
+  captain_chochin: capK(16, 5220, 'Chochin', 'The Paper Flame', 'pineapple', 'crown', PAPER, ['bombs', 'spray', 'hop'], ['firebreath'], 'chili', 'frost', ['fire']),
+  captain_sendo: capK(18, 5320, 'Sendo', 'Master of the Barge', 'lemon', 'kabuto', C2.stormStar, ['acid', 'roll', 'dash'], ['bolt'], 'lemon', 'fire', ['shock'], ['swift']),
+  captain_kaze: capK(17, 5380, 'Kaze', 'The Bending Reed', 'mango', 'headband', C.melon, ['dash', 'boomerang', 'bolt'], ['rain'], 'mango', 'frost', ['shock'], ['swift']),
+  captain_butai: capK(18, 5440, 'Butai', 'The Burning Actor', 'pomegranate', 'crown', C.pomegranate, ['firedash', 'bombs', 'firebreath'], ['summon'], 'pomegranate', 'frost', ['fire']),
+  captain_kobo: capK(21, 5500, 'Kobo', 'The Mine Shaker', 'jackfruit', 'kabuto', C2.jack, ['slam', 'charge', 'spikeburst'], ['bombs'], 'durian', 'fire', [], ['armoured'], { armor: 0.1 }),
+  captain_karasu: capK(15, 5000, 'Karasu', 'The Crow', 'passionfruit', 'hat', BLACK, ['swoop', 'shuriken', 'spray'], ['summon'], 'blueberry', 'fire', ['blight'], ['swift'], { flying: true }),
+  captain_karakuri: capK(20, 5560, 'Karakuri', 'The Wound Spring', 'durian', 'crown', C.gold, ['roll', 'spikeburst', 'slam'], ['charge'], 'kiwi', 'shock', [], ['armoured']),
+  twin_shoguns: cap({ name: 'The Twin Shoguns', title: 'Sun and Moon of the Castle', shape: 'watermelon', acc: 'shogun', actBoss: true, ai: 'twins', act: 7, r: 21, hp: 14500, contact: 20, charge: 20, slam: 19, roll: 20, wave: 18, dashDmg: 20, seed: 15, weak: ['frost'], resist: ['fire'], gold: [460, 520], colors: C.ember, twin: 'twin_moon',
+    lore: 'Two brothers with one life between them. Hurt either one and both feel it. They take turns, until they stop taking turns.' }),
+  twin_moon: cap({ name: 'The Moon Shogun', title: 'One of Two', shape: 'watermelon', acc: 'shogun', ai: 'twins', act: 7, r: 21, hp: 14500, contact: 20, charge: 20, slam: 19, star: 16, wave: 18, dashDmg: 20, icicle: 16, weak: ['fire'], resist: ['frost'], gold: [0, 1], colors: MOONLIT, pedia: false }),
+  captain_ichiba: capK(17, 5600, 'Ichiba', 'The Drowned Merchant', 'banana', 'hat', MIST, ['boomerang', 'acid', 'hop'], ['bubble'], 'lemon', 'shock'),
+  captain_tako: capK(16, 5200, 'Tako', 'The Cut String', 'dragonfruit', 'headband', PAPER, ['swoop', 'bombs', 'shuriken'], ['rain'], 'starfruit', 'shock', [], ['swift'], { flying: true }),
+  captain_haguruma: capK(20, 5660, 'Haguruma', 'The Grinding Wheel', 'starfruit', 'crown', ASH, ['roll', 'shuriken', 'charge'], ['spikeburst'], 'starfruit', 'fire', ['frost'], ['spiked']),
+  captain_kagami: capK(18, 5720, 'Kagami', 'The Still Lake', 'plum', 'tiara', CRYSTAL, ['icicles', 'blink', 'slam'], ['snowball'], 'plum', 'fire', ['frost'], [], { iceShell: 60 }),
+  captain_torii: capK(21, 5780, 'Torii', 'Keeper of a Thousand Gates', 'pear', 'kabuto', C.apple, ['charge', 'slam', 'roll'], ['summon'], 'coconut', 'fire'),
+  captain_sumi: capK(17, 5840, 'Sumi', 'The Wet Brush', 'grape', 'hat', INKY, ['blightwave', 'dash', 'spray'], ['blink'], 'blight_grape', 'fire', ['blight']),
+  captain_yane: capK(17, 5900, 'Yane', 'The Roof Runner', 'cherry', 'headband', MOONLIT, ['dash', 'shuriken', 'hop'], ['blink'], 'starfruit', 'shock', [], ['swift']),
+  captain_kakera: capK(19, 5960, 'Kakera', 'The Broken Sky', 'starfruit', 'tiara', CRYSTAL, ['icicles', 'shuriken', 'bolt'], ['stormline'], 'starfruit', 'fire', ['frost']),
+  captain_yamabiko: capK(22, 6100, 'Yamabiko', 'The Answer', 'jackfruit', 'crown', C2.fig, ['stormline', 'charge', 'slam', 'blightwave'], ['icicles'], 'fig', 'fire', ['blight'], [], { armor: 0.1 }),
+  mirror_ronin: cap({ name: 'The Mirror Ronin', title: 'Everything You Have Become', shape: 'apple', npc: 'rival', mirror: true, actBoss: true, ai: 'mirror', act: 7, r: 11, hp: 11800, contact: 16, wave: 18, dashDmg: 20, slam: 20, weak: [], resist: [], gold: [700, 800], colors: MOONLIT,
+    lore: 'It stands where you stand and holds what you hold. It has your swords, your steps and your combos. It does not have your doubts.' }),
+});
+
 // Final balance (M7): captains and act bosses scale with the gear a player has
 // by then. The campaign sim (scripts/sim/campaign.mjs) shows blade damage of
 // ~10 through Act 1, rising to ~17/20/23/29/31 at the start of Acts 2-6, plus
@@ -284,10 +356,10 @@ Object.assign(FRUITS, {
 export const BOSS_HP_SCALE = {
   1: { captain: 1, boss: 1 },
   2: { captain: 2.0, boss: 1.6 },
-  3: { captain: 2.1, boss: 2.3 },
-  4: { captain: 2.1, boss: 1.7 },
-  5: { captain: 2.2, boss: 1.9 },
-  6: { captain: 2.3, boss: 3.4 },
+  3: { captain: 2.2, boss: 2.05 },
+  4: { captain: 2.4, boss: 1.9 },
+  5: { captain: 2.5, boss: 2.1 },
+  6: { captain: 2.45, boss: 3.4 },
 };
 // Fruit hits scale by act too, so they keep pace with the health bars and
 // armour a player has gained (hazards are not scaled).
@@ -300,8 +372,19 @@ for (const d of Object.values(FRUITS)) {
 export const ENEMY_HP_BONUS = { fruit: 1.25, boss: 1.15 };
 for (const d of Object.values(FRUITS)) {
   // (Act 1's captains and boss are left as they were: it is the act that teaches)
+  if (d.act === 7) continue; // the road after the ending is written at its final strength
   if (d.boss) { if ((d.act || 1) > 1) d.hp = Math.round((d.hp * ENEMY_HP_BONUS.boss) / 10) * 10; }
   else d.hp = Math.round(d.hp * ENEMY_HP_BONUS.fruit);
+}
+
+// No Captain has less health than the one before it in the act (the flying ones,
+// which are harder to reach, may).
+{
+  const most = {};
+  for (const d of Object.values(FRUITS)) {
+    if (!d.captain || d.actBoss || d.flying) continue;
+    d.hp = most[d.act] = Math.max(d.hp, most[d.act] || 0);
+  }
 }
 
 export const CAPTAIN_IDS = Object.keys(FRUITS).filter((k) => FRUITS[k].captain);

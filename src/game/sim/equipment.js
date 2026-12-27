@@ -1,6 +1,6 @@
 // Stat aggregation for the 10 equipment slots: katana parts + armour, weight
 // class and set bonuses. Pure (runs in Node for sims and tests).
-import { ITEMS, SLOTS } from '../../data/items.js';
+import { ITEMS, SLOTS, KATANA_SLOTS } from '../../data/items.js';
 import { SETS, setFull } from '../../data/sets.js';
 import { ABILITIES } from '../../data/abilities.js';
 
@@ -30,7 +30,21 @@ function addStats(s, stats) {
 // keys: key-ability ids the player has earned (they work from the bag once
 // owned, so a gate part never has to be swapped in).
 export const MYTHIC_GROWTH = 2.5;
-export function computeStats(equipped, { keys = [] } = {}) {
+// The second sword (second: { slot: item }): its cuts do 60% of its own damage;
+// everything else its parts give counts for 35%. Its parts count fully towards
+// sets, but the same part twice counts once, and passives never stack.
+export const SECOND_DAMAGE = 0.6, SECOND_SHARE = 0.35;
+const defOf = (x) => (typeof x === 'string' ? ITEMS[x] : x) || null;
+function shareOf(stats) {
+  const out = {};
+  for (const k in stats) {
+    if (k === 'dmg' || k === 'reach' || k === 'el') continue;
+    if (k === 'res') out.res = Object.fromEntries(Object.entries(stats.res).map(([r, v]) => [r, v * SECOND_SHARE]));
+    else out[k] = typeof stats[k] === 'number' ? stats[k] * SECOND_SHARE : stats[k];
+  }
+  return out;
+}
+export function computeStats(equipped, { keys = [], second = null } = {}) {
   const s = {
     dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
@@ -39,13 +53,21 @@ export function computeStats(equipped, { keys = [] } = {}) {
     actives: [], passives: [], sets: {}, setBonuses: [], fullSets: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
-  for (const slot of SLOTS) {
-    let def = equipped[slot];
-    if (typeof def === 'string') def = ITEMS[def];
+  const off = second && defOf(second.blade) ? { dmg: 0, el: null } : null;
+  const worn = SLOTS.map((slot) => [defOf(equipped[slot]), false]);
+  if (off) worn.push(...KATANA_SLOTS.map((slot) => [defOf(second[slot]), true]));
+  const counted = new Set();
+  for (const [def, isOff] of worn) {
     if (!def) continue;
-    addStats(s, def.stats || {});
+    const st = def.stats || {};
+    addStats(s, isOff ? shareOf(st) : st);
+    if (isOff) {
+      off.dmg += st.dmg || 0;
+      off.el = st.el || off.el;
+    }
     if (def.weight) s.weight += def.weight;
-    if (def.set) s.sets[def.set] = (s.sets[def.set] || 0) + 1;
+    if (def.set && !counted.has(def.id)) s.sets[def.set] = (s.sets[def.set] || 0) + 1;
+    counted.add(def.id);
     for (const id of [def.ability, def.ability2]) {
       if (!id || !ABILITIES[id]) continue;
       const list = ABILITIES[id].type === 'active' ? s.actives : s.passives;
@@ -60,8 +82,9 @@ export function computeStats(equipped, { keys = [] } = {}) {
   }
   // The Sleeping Mythical Blade wakes as its family gathers: +2.5 damage for
   // every other mythical katana part worn beside it.
-  const bladeDef = typeof equipped.blade === 'string' ? ITEMS[equipped.blade] : equipped.blade;
-  if (bladeDef && bladeDef.id === 'mythic_blade') s.dmg += MYTHIC_GROWTH * Math.max(0, (s.sets.mythic || 0) - 1);
+  const grown = MYTHIC_GROWTH * Math.max(0, (s.sets.mythic || 0) - 1);
+  if (defOf(equipped.blade)?.id === 'mythic_blade') s.dmg += grown;
+  if (off && defOf(second.blade).id === 'mythic_blade') off.dmg += grown;
   for (const id in s.sets) {
     const set = SETS[id];
     if (!set) continue;
@@ -95,6 +118,7 @@ export function computeStats(equipped, { keys = [] } = {}) {
   if (s.passives.includes('dragonScale')) s.res.fire += 0.3;
   // derived values used by the simulation
   s.damage = Math.max(1, s.dmg) * (1 + s.dmgPct);
+  s.second = off ? { damage: Math.max(1, off.dmg) * (1 + s.dmgPct) * SECOND_DAMAGE, el: off.el } : null;
   s.reachPx = 14 + Math.max(10, s.reach);
   s.aspdMult = clamp(1 + s.aspd, 0.6, 1.6);
   s.parryFrames = Math.round(clamp(15 + s.parry, 8, 26));
@@ -131,12 +155,13 @@ export function statLines(s) {
   const pct = (v) => Math.round(v * 100) + '%';
   const lines = [
     ['Damage', s.damage.toFixed(0)],
+    ...(s.second ? [['Second sword', '+' + s.second.damage.toFixed(0) + ' a hit' + (s.second.el ? ' (' + s.second.el + ')' : '')]] : []),
     ['Reach', Math.round(s.reachPx) + 'px'],
     ['Attack speed', pct(s.aspdMult)],
     ['Element', s.el ? s.el[0].toUpperCase() + s.el.slice(1) : '-'],
     ['Crit chance', pct(s.critChance)],
     ['Parry window', Math.round((s.parryFrames * 1000) / 60) + 'ms'],
-    ['Armour', s.armor + ' (-' + pct(s.dr) + ' dmg)'],
+    ['Armour', Math.round(s.armor) + ' (-' + pct(s.dr) + ' dmg)'],
     ['Move speed', pct(s.moveMult)],
     ['Jump height', pct(s.jumpHeightMult)],
     ['Cooldowns', '-' + pct(s.cdrTotal)],

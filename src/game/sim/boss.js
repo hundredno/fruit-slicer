@@ -237,7 +237,8 @@ export function runPatterns(w, f, c, list, idleT) {
   const hx = f.flying ? fly(w, f) : physics(w, f);
   const pat = f.pattern && PATTERNS[f.pattern];
   if (hx && pat && pat.wall) pat.wall(w, f, c);
-  if (wasAir && f.grounded && pat && pat.land) pat.land(w, f, c);
+  // (also when it came down during a stun: a leap always ends in a landing)
+  if (f.grounded && (wasAir || f.state.endsWith('-air')) && pat && pat.land) pat.land(w, f, c);
 }
 
 export const BOSS_AI = {

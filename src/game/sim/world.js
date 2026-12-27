@@ -4,7 +4,7 @@ import { bossIntercept } from './boss23.js';
 import { Level, TS, T, spiritState, isSolidTile } from './level.js';
 import { createPlayer, updatePlayerMovement, P } from './player.js';
 import { createFruit, updateFruit, resetFruitIds } from './fruit.js';
-import { startSlash, updateSlash, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown, WINDOW, CHARGE_FRAMES, BUFFER_FRAMES } from './combat.js';
+import { startSlash, updateSlash, tickOffHand, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown, WINDOW, CHARGE_FRAMES, BUFFER_FRAMES, X_WINDOW, X_COOLDOWN, FOLLOW } from './combat.js';
 import { useAbility, tickAbilities } from './abilities.js';
 import { crackPlate } from './boss.js';
 import { damageTaken } from './equipment.js';
@@ -12,6 +12,7 @@ import { rollItem, rollDye } from './loot.js';
 import { RARITIES } from '../../data/rarity.js';
 import { NG_DYE } from '../../data/dyes.js';
 import { Camera } from './camera.js';
+import { initScroll, stepScroll, resetScroll, toFront } from './autoscroll.js';
 import { Rng } from '../../core/rng.js';
 import { elementFactor } from '../../data/elements.js';
 import { ITEMS } from '../../data/items.js';
@@ -19,6 +20,7 @@ import { FRUITS, ACT_DMG_SCALE } from '../../data/fruits.js';
 import { FOOD, BUFFS, ORB_IDS } from '../../data/food.js';
 import { bodyOverlapsSolid } from './physics.js';
 import { updateHazards, initHazards, inWater } from './hazards.js';
+import { initPieces, updatePieces, resetPieces, slashPieces, hitPalisade, ECHO_FRAMES } from './setpieces.js';
 import { pool as poolAt } from './fruitCore.js';
 
 // Projectiles a parry can't send back: ground waves, flames, pools, strikes.
@@ -55,15 +57,18 @@ const SHOT_POWER = { flameArc: 'flameArc', quake: 'earthsplitter', kunai: 'kunai
 export class World {
   constructor({
     levelData, stats, name = 'RONIN', seed = 1, difficulty = 'normal', viewW = 480, viewH = 270, bars = 1, bossRewards = [],
-    aimAssist = false, food = {}, quick = [], foundSecrets = [], keyParts = [], ng = 0,
+    aimAssist = false, food = {}, quick = [], foundSecrets = [], keyParts = [], ng = 0, cheat = null, scrollSlow = 1,
   }) {
+    this.cheat = cheat || {}; // the test panel: { oneTap, god, noCd, freeze, fly, freeFood }
     resetFruitIds();
     this.level = new Level(levelData);
     this.rng = new Rng(seed);
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.normal;
     this.ng = ng;
     this.ngT = ngTuning(ng);
-    this.actDmg = ACT_DMG_SCALE[(levelData.meta && levelData.meta.act) || 1] || 1;
+    const tune = (levelData.meta && levelData.meta.tune) || null;
+    this.actDmg = tune ? tune.dmg : ACT_DMG_SCALE[(levelData.meta && levelData.meta.act) || 1] || 1;
+    if (tune) this.diff = { ...this.diff, tune };
     if (ng) this.diff = { ...this.diff, fruitHp: this.diff.fruitHp * this.ngT.hp, dmgTaken: this.diff.dmgTaken * this.ngT.dmg };
     this.frame = 0;
     this.events = [];
@@ -79,7 +84,7 @@ export class World {
     this.slowmoScale = 1;
     this.slashSeq = 0;
     this.combo = { n: 0, t: 0 };
-    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null, drum: null, blades: null, timestop: null, awakened: 0, powers: [] };
+    this.fx = { mirror: 0, dim: 0, vortex: null, embers: [], echoes: [], whirl: null, drum: null, blades: null, timestop: null, awakened: 0, powers: [], off: [], cross: null };
     this.powerSrc = null; // the special power dealing damage right now
     this.blizzard = 0;
     this.state = 'play'; // play | clearing | cleared | dead | escaping | escaped
@@ -137,7 +142,9 @@ export class World {
     this.bossActive = false;
     this.bossIntroT = 0;
     initHazards(this);
+    initPieces(this);
     this.camera.follow(this.player, this.level, true);
+    initScroll(this, scrollSlow);
   }
 
   applyStats(stats, initial = false) {
@@ -296,8 +303,10 @@ export class World {
       this.emit('denied', { item: true });
       return false;
     }
-    this.food[id]--;
-    this.run.foodUsed[id] = (this.run.foodUsed[id] || 0) + 1;
+    if (!this.cheat.freeFood) {
+      this.food[id]--;
+      this.run.foodUsed[id] = (this.run.foodUsed[id] || 0) + 1;
+    }
     if (def.heal) this.heal(Math.round(p.maxHp * def.heal));
     if (def.buff) this.addBuff(def.buff);
     this.emit('eat', { id, x: p.x, y: p.y - 20 });
@@ -332,6 +341,9 @@ export class World {
   //   forward, forward -> slash = Step Cut               turn round -> slash = Swallow Turn
   //   S -> slash on the ground / slide = Low Sweep       slash x3 = Three-Cut (the slash string)
   // Holding slash and letting go is the Moon Cut (see step()).
+  // Two swords: parry, slash, slash = Twin Counter; forward x2, slash, slash =
+  // Crossing Step; S + slash, slash = Scissor Lift. (Flying X-Slash and Twin
+  // Meteor are read in step(), while the move before them still runs.)
   comboMove(p, f) {
     if (f.swipe) return null;
     const n = this.frame;
@@ -342,6 +354,11 @@ export class World {
     else up = f.moveY < -0.5 ? -1 : 0;
     const down = f.moveY > 0.5 || n - p.downFrame <= 12;
     const low = p.state === 'slide' && bodyOverlapsSolid(this.level, p, P.h); // no room to stand
+    if (this.stats.second && p.grounded && !low && n - p.lastSlashFrame <= FOLLOW) {
+      if (p.lastMove === 'riposte' && p.state === 'normal' && p.lastSlashFrame >= p.parryHitFrame) return 'twincounter';
+      if (p.lastMove === 'step' && p.state === 'normal') return 'crossing';
+      if (p.lastMove === 'sweep' && !(f.moveY > 0.5)) return 'scissor';
+    }
     if ((p.grounded || p.state === 'slide') && down && !low && p.lastMove === 'stab' && n - p.cleanFrame <= WINDOW.blossom) return 'blossom';
     if (p.state === 'normal' && n - p.parryHitFrame <= WINDOW.riposte) return 'riposte';
     if (p.state === 'normal' && !p.grounded && !p.rope) {
@@ -395,6 +412,7 @@ export class World {
     p.comboStep = 0;
     p.lastMove = 'slam';
     p.slamKind = 'slam';
+    p.twinSlam = false;
     this.emit('flip', { x: p.x, y: p.y, dir: p.facing });
   }
 
@@ -409,6 +427,7 @@ export class World {
     p.sheath = 'out';
     p.comboStep = 0;
     p.lastMove = 'helm';
+    p.twinSlam = false;
     p.slamKind = 'helm';
     this.emit('helm', { x: p.x, y: p.y });
   }
@@ -416,7 +435,9 @@ export class World {
   groundSlam(p) {
     const st = this.stats;
     const helm = p.slamKind === 'helm';
-    const R = helm ? 34 : 46;
+    const twin = !helm && p.twinSlam && st.second;
+    const R = helm ? 34 : twin ? 58 : 46;
+    const hitSet = new Set();
     let n = 0;
     for (const f of this.fruits) {
       if (f.dead) continue;
@@ -429,7 +450,8 @@ export class World {
         if (f.boss) f.shieldBack = this.frame + 480;
         this.emit('shieldBreak', { x: f.x + f.facing * f.r, y: f.y - f.r, facing: f.facing });
       }
-      const dmg = st.damage * MOVES[p.slamKind].mult * (crit ? 1.5 : 1);
+      const dmg = (st.damage * MOVES[twin ? 'meteor' : p.slamKind].mult + (twin ? twin.damage : 0)) * (crit ? 1.5 : 1);
+      hitSet.add(f.id);
       this.damageFruit(f, dmg, {
         el: st.el, crit, player: true, cut: { angle: Math.PI / 2, offset: 0 },
         kb: { angle: dx >= 0 ? -0.9 : -Math.PI + 0.9, power: 2.4 * st.kbMult },
@@ -437,7 +459,12 @@ export class World {
       if (!f.dead && !f.boss && knockDown(this, f, 40, 30)) f.vy = Math.min(f.vy, -3);
       n++;
     }
-    this.emit('groundSlam', { x: p.x, y: p.y, r: R, n, helm });
+    // Twin Meteor: an X runs out along the ground both ways
+    if (twin) {
+      p.twinSlam = false;
+      for (const dir of [-1, 1]) this.spawnProjectile({ type: 'xwave', x: p.x + dir * 10, y: p.y - 7, vx: dir * 4.6, vy: 0, r: 8, h: 18, dmg: st.damage * MOVES.meteor.mult, owner: 'player', life: 26, ground: true, pierce: true, el: st.el, hitSet });
+    }
+    this.emit('groundSlam', { x: p.x, y: p.y, r: R, n, helm, twin: !!twin });
     this.hitstop(n ? 5 : 3);
   }
 
@@ -484,6 +511,13 @@ export class World {
   // ---------- damage ----------
   damageFruit(f, raw, opts = {}) {
     if (f.dead) return 0;
+    const pool = f.linkTo || f; // twins share one health bar
+    if (this.cheat.oneTap && !opts.dot) {
+      this.emit('hit', { x: f.x, y: f.y - f.r, dmg: Math.ceil(f.hp), crit: true, perfect: false, el: null, weak: false, id: f.id, draw: false, dot: false, plated: false, r: f.r, power: null });
+      this.addCombo();
+      this.killFruit(pool, opts);
+      return f.maxHp;
+    }
     if (f.boss && bossIntercept(this, f, opts)) return 0;
     // a Passionfruit Mage's bubble eats one hit
     if (f.bubble && !opts.dot) {
@@ -525,7 +559,8 @@ export class World {
       dmg *= f.plates > 0 ? 0.25 : 1;
     }
     dmg = Math.max(1, Math.round(dmg));
-    f.hp -= dmg;
+    pool.hp -= dmg;
+    if (pool !== f) f.hp = pool.hp;
     f.hurtT = 8;
     f.barT = 180;
     f.aggro = true;
@@ -584,9 +619,9 @@ export class World {
         }
       }
     }
-    this.emit('hit', { x: f.x, y: f.y - f.r, dmg, crit: !!opts.crit, perfect: !!opts.perfect, el: opts.el || null, weak, id: f.id, draw: !!opts.draw, dot: !!opts.dot, plated: f.plates > 0, r: f.r, power: opts.dot || opts.chain ? null : opts.power || this.powerSrc });
+    this.emit('hit', { x: f.x, y: f.y - f.r, dmg, crit: !!opts.crit, perfect: !!opts.perfect, el: opts.el || null, weak, id: f.id, draw: !!opts.draw, dot: !!opts.dot, plated: f.plates > 0, r: f.r, off: !!opts.off, power: opts.dot || opts.chain ? null : opts.power || this.powerSrc });
     if (!opts.dot) this.addCombo();
-    if (f.hp <= 0) this.killFruit(f, opts);
+    if (pool.hp <= 0) this.killFruit(pool, opts);
     return dmg;
   }
 
@@ -626,7 +661,9 @@ export class World {
       }
       this.emit('split', { x: f.x, y: f.y - f.r });
     }
-    if (f.boss) {
+    if (f.linkTo) {
+      // the other twin: the fight ended with the first
+    } else if (f.boss) {
       this.bossDefeated(f);
     } else if (this.loot === 'all') {
       const eliteBonus = f.elite ? 2 : 1;
@@ -650,7 +687,7 @@ export class World {
 
   damagePlayer(raw, opts = {}) {
     const p = this.player;
-    if (p.state === 'dead' || p.inv > 0 || p.state === 'mantle' || p.state === 'flip' || this.mods.inv) return false;
+    if (p.state === 'dead' || p.inv > 0 || p.state === 'mantle' || p.state === 'flip' || this.mods.inv || this.cheat.god) return false;
     const st = this.stats;
     if (opts.el === 'blight' && st.res.blight >= 1) return false;
     // Sun Ward: every 20 s the next hit is parried for you
@@ -730,7 +767,7 @@ export class World {
 
   pitFall() {
     const p = this.player;
-    const dmg = Math.max(5, Math.round(p.maxHp * 0.1));
+    const dmg = this.cheat.god ? 0 : Math.max(5, Math.round(p.maxHp * 0.1));
     p.hp -= dmg;
     this.run.pitFalls++;
     this.emit('pit', { x: p.x, y: p.y, dmg });
@@ -745,7 +782,8 @@ export class World {
     p.rope = null;
     p.grounded = true;
     p.inv = 60;
-    this.camera.follow(p, this.level, true);
+    // the moving edge has gone past the place you jumped from
+    if (!this.scroll || !this.scroll.on || this.scroll.over || p.x > this.scroll.edge + 60 || !toFront(this)) this.camera.follow(p, this.level, true);
     if (p.hp <= 0) this.killPlayer();
   }
 
@@ -801,6 +839,7 @@ export class World {
   // ---------- props: chests and cracked walls (slash or interact) ----------
   slashProps(s, sx, sy, reach, inArc) {
     if (!s.props) s.props = new Set();
+    if (this.pieces.length || this.balls.length) slashPieces(this, s, sx, sy, reach, inArc);
     for (const c of this.chests) {
       if (c.opened || s.props.has(c.id)) continue;
       const cx = c.x, cy = c.y - 6;
@@ -817,10 +856,11 @@ export class World {
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = L.tile(tx, ty);
-        if (t !== T.CRACKED && t !== T.ROCK) continue;
+        if (t !== T.CRACKED && t !== T.ROCK && t !== T.PALISADE) continue;
         const cx = tx * TS + 8, cy = ty * TS + 8;
         if (Math.hypot(cx - sx, cy - sy) > reach + 8 || !inArc(cx, cy, 10)) continue;
-        if (t === T.CRACKED) this.breakWall(tx, ty);
+        if (t === T.PALISADE) hitPalisade(this, s, tx, ty);
+        else if (t === T.CRACKED) this.breakWall(tx, ty);
         else if (this.hasKey('stonebreaker')) this.breakWall(tx, ty, T.ROCK);
         else if (!s.props.has('rock')) {
           s.props.add('rock');
@@ -910,13 +950,14 @@ export class World {
   // ---------- main step ----------
   step(f) {
     this.lastFrame = f;
+    this.ticks = (this.ticks || 0) + 1; // real time: hit-stops count too
     if (this.state === 'dead' || this.state === 'escaped') return;
     if (this.hitstopT > 0) {
       this.hitstopT--;
       // a button pressed during the freeze counts as soon as it ends
       const k = this.pressed || (this.pressed = {});
       for (const b of PRESSES) if (f[b]) k[b] = f[b];
-      if (f.slash) { k.aim = f.aim; k.aimAngle = f.aimAngle; }
+      if (f.slash) { k.aim = f.aim; k.aimAngle = f.aimAngle; k.slashTick = this.ticks; }
       return;
     }
     if (this.pressed) {
@@ -945,6 +986,7 @@ export class World {
       this.emit('select', { item: this.selItem });
     }
     const live = this.state === 'play' || this.state === 'clearing';
+    if (this.cheat.fly && p.state !== 'dead') this.flyStep(p, f);
     if (p.state !== 'dead' && live) {
       // parry
       const pa = p.parry;
@@ -971,7 +1013,22 @@ export class World {
       // slash, or a cutting combo (button sequences read from input edges)
       if (p.slashCd > 0) p.slashCd--;
       this.trackInputs(p, f);
-      const ff = this.slashInput(p, f);
+      // Two swords: a second slash hard on the heels of the first is the X
+      let twoCut = false;
+      if (st.second && f.slash && !f.swipe) {
+        if (p.state === 'normal' && p.slash && p.slash.move === 'vertical' && (f.slashTick ?? this.ticks) - p.slashTick <= X_WINDOW && this.frame - p.xFrame >= X_COOLDOWN) {
+          startSlash(this, p, f, 'xslash');
+          p.xFrame = this.frame;
+          p.slashBuf = null;
+          p.chargeT = 0;
+          twoCut = true;
+        } else if (p.state === 'flip' && p.slamKind === 'slam' && p.flip.t + (p.flip.phase === 'dive' ? 9 : 0) > 1 && !p.twinSlam) {
+          p.twinSlam = true;
+          twoCut = true;
+          this.emit('twinReady', { x: p.x, y: p.y - 14 });
+        }
+      }
+      const ff = twoCut ? null : this.slashInput(p, f);
       if (ff && p.slashCd <= 0) {
         const f = ff;
         const move = f.moon ? 'moon' : this.comboMove(p, f);
@@ -992,13 +1049,14 @@ export class World {
         }
       }
     }
-    updatePlayerMovement(this, p, live ? f : { moveX: 0, moveY: 0, jumpHeld: false });
+    if (!this.cheat.fly || p.state === 'dead') updatePlayerMovement(this, p, live ? f : { moveX: 0, moveY: 0, jumpHeld: false });
     if (p.slamLanded) {
       p.slamLanded = false;
       this.groundSlam(p);
     }
     this.updateSheath(p, live ? f : {});
     updateSlash(this, p);
+    tickOffHand(this);
     tickAbilities(this);
     this.tickBuffs();
 
@@ -1006,7 +1064,7 @@ export class World {
     if (this.combo.t > 0 && --this.combo.t === 0) this.combo.n = 0;
 
     // fruits (frozen in place while Thousand Cuts stops time)
-    const stopped = !!this.fx.timestop;
+    const stopped = !!this.fx.timestop || !!this.cheat.freeze;
     if (!stopped) {
       for (const fr of this.fruits) updateFruit(this, fr);
       this.contacts();
@@ -1015,6 +1073,7 @@ export class World {
     this.updatePickups();
     this.updateCrumbles();
     updateHazards(this);
+    updatePieces(this);
     this.updateCheckpoints();
     this.updateArena();
     this.updateNpcs();
@@ -1024,6 +1083,7 @@ export class World {
     else if (this.frame % 60 === 0) this.fruits = this.fruits.filter((fr) => !fr.dead);
 
     this.camera.follow(p, this.level);
+    if (this.scroll) stepScroll(this);
 
     // death / clear / escape transitions
     if (p.state === 'dead' && this.state === 'play') {
@@ -1046,6 +1106,22 @@ export class World {
         this.emit('escaped', {});
       }
     }
+  }
+
+  // The test panel's free flight: through anything, wherever you steer.
+  flyStep(p, f) {
+    const v = 4.5;
+    if (Math.abs(f.moveX) > 0.3) { p.x += Math.sign(f.moveX) * v; p.facing = Math.sign(f.moveX); }
+    p.y += (f.moveY > 0.4 ? v : 0) - (f.jumpHeld || f.moveY < -0.4 ? v : 0);
+    p.x = Math.max(12, Math.min(this.level.pxW - 12, p.x));
+    p.y = Math.max(24, Math.min(this.level.pxH, p.y));
+    p.vx = p.vy = 0;
+    p.state = 'normal';
+    p.h = P.h;
+    p.flip = p.dash = null;
+    p.grounded = false;
+    p.airT = 0;
+    p.lastSafe = p.lastSafe || { x: p.x, y: p.y };
   }
 
   twinWave(p) {
@@ -1328,7 +1404,7 @@ export class World {
       a.triggered = true;
       for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.GATE);
       this.camera.bounds = { x0: a.gateX * TS, x1: a.x1 * TS };
-      this.boss = this.addFruit(a.boss, a.bossX * TS + 8, -30);
+      this.boss = this.addFruit(a.boss, a.bossX * TS + 8, Math.max(-30, (a.gateBottom - 16) * TS));
       this.boss.aggro = true;
       this.bossIntroT = a.cutscene ? 9999 : 150;
       this.bossActive = false;
@@ -1379,6 +1455,8 @@ export class World {
     this.fx.echoes = [];
     this.fx.timestop = this.fx.drum = this.fx.blades = null;
     this.fx.awakened = 0;
+    this.fx.off = [];
+    this.fx.cross = null;
     this.blizzard = 0;
     const a = this.arena;
     if (a && a.triggered && this.boss && !this.boss.dead) {
@@ -1391,7 +1469,9 @@ export class World {
       this.camera.bounds = null;
       for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.EMPTY);
     }
+    resetPieces(this);
     this.state = 'play';
+    resetScroll(this);
     this.camera.follow(p, this.level, true);
     this.emit('respawn', { x: p.x, y: p.y });
     return true;
@@ -1425,7 +1505,7 @@ export class World {
         id: f.id, type: f.type, x: f.x, y: f.y, r: f.r, hp: f.hp, maxHp: f.maxHp, state: f.state, facing: f.facing,
         attacking: f.attacking, shield: f.shield, boss: f.boss, vx: f.vx, vy: f.vy, stun: f.stun, flying: f.flying,
       })),
-      projectiles: this.projectiles.filter((pr) => !pr.dead && vis(pr.x, pr.y)).map((pr) => ({ x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, r: pr.r, h: pr.h || 0, owner: pr.owner, type: pr.type })),
+      projectiles: this.projectiles.filter((pr) => !pr.dead && vis(pr.x, pr.y)).map((pr) => ({ x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, r: pr.r, h: pr.h || 0, owner: pr.owner, type: pr.type })).concat(this.balls.filter((b) => vis(b.x, b.y)).map((b) => ({ x: b.x, y: b.y - b.r, vx: b.vx, vy: b.vy, r: b.r, h: 0, owner: 'fruit', type: 'snowball' }))),
       pickups: this.pickups.filter((k) => !k.gone && k.kind !== 'coin' && vis(k.x, k.y)).map((k) => ({ x: k.x, y: k.y, kind: k.kind })),
       chests: this.chests.filter((c) => !c.opened && vis(c.x, c.y)).map((c) => ({ x: c.x, y: c.y })),
       camera: { x: cam.x, y: cam.y, w: cam.w, h: cam.h },
@@ -1434,12 +1514,15 @@ export class World {
       selected: this.selected,
       arena: this.arena ? { triggered: this.arena.triggered, x0: this.arena.gateX * TS, bossActive: this.bossActive } : null,
       lanterns: this.lanterns,
+      edge: this.scroll && this.scroll.on && !this.scroll.over ? this.scroll.edge : null, // the moving edge of the road
       food: { ...this.food },
       quick: this.quick.slice(),
       hazards: this.hazardView ? this.hazardView() : null,
+      echo: Math.max(0, this.level.echoUntil - this.frame),
+      pieces: this.pieces.filter((q) => q.kind !== 'faller' && Math.abs(q.x * TS - p.x) < 900).map((q) => ({ kind: q.kind, state: q.state, x: q.x * TS + 8, y: q.y * TS + 8, bx: q.bx, by: q.by, px: q.px, len: q.len, amp: q.amp, period: q.period, phase: q.phase, x1: (q.x1 || 0) * TS })),
       run: { ...this.run, items: this.run.items.length },
     };
   }
 }
 
-export { wrapAngle };
+export { wrapAngle, ECHO_FRAMES };

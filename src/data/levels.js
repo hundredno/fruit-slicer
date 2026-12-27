@@ -8,22 +8,39 @@ import { ACT3 } from './acts/act3.js';
 import { ACT4 } from './acts/act4.js';
 import { ACT5 } from './acts/act5.js';
 import { ACT6 } from './acts/act6.js';
+import { CARDS } from './levelCards.js';
+import { PATHS, pathOfLevel, pathStub } from './paths.js';
 
 export const ACTS = [ACT1, ACT2, ACT3, ACT4, ACT5, ACT6];
 export const ACT_BY_N = { 1: ACT1, 2: ACT2, 3: ACT3, 4: ACT4, 5: ACT5, 6: ACT6 };
 
 const LEVEL_DEFS = {};
-for (const act of ACTS) for (const d of act.levels) LEVEL_DEFS[d.id] = { ...d, act: act.n };
+for (const act of ACTS) for (const d of act.levels) LEVEL_DEFS[d.id] = { ...d, ...CARDS[d.id], act: act.n };
 
 export function registerAct(act) {
   if (ACTS.includes(act)) return;
   ACTS.push(act);
   ACT_BY_N[act.n] = act;
-  for (const d of act.levels) LEVEL_DEFS[d.id] = { ...d, act: act.n };
+  for (const d of act.levels) LEVEL_DEFS[d.id] = { ...d, ...CARDS[d.id], act: act.n };
 }
 
+// The road of a weapon: its twenty levels come in a file of their own, fetched
+// when they are first needed (PATHS[id].load).
+const PATH_ACTS = {};
+export function registerPath(path) {
+  PATH_ACTS[path.path] = path;
+  for (const d of path.levels) LEVEL_DEFS[d.id] = { ...d, act: path.n, path: path.path };
+}
+export const pathReady = (id) => { const p = pathOfLevel(id); return !p || !!PATH_ACTS[p]; };
+const loading = {};
+export function loadPath(p) {
+  if (PATH_ACTS[p]) return Promise.resolve(PATH_ACTS[p]);
+  return (loading[p] = loading[p] || PATHS[p].load().then((m) => { registerPath(m.default); return m.default; }).catch((e) => { delete loading[p]; throw e; }));
+}
+
+// Before its road is loaded, a path level is known by its name only (stub).
 export function levelDef(id) {
-  return LEVEL_DEFS[id] || null;
+  return LEVEL_DEFS[id] || pathStub(id);
 }
 export function allLevelIds() {
   return ACTS.flatMap((a) => a.levels.map((d) => d.id));
@@ -35,7 +52,7 @@ export function getLevel(id) {
   if (!cache.has(id)) {
     const def = LEVEL_DEFS[id];
     if (!def) throw new Error('unknown level ' + id);
-    cache.set(id, generateLevel(def, ACT_BY_N[def.act]).build());
+    cache.set(id, generateLevel(def, def.path ? PATH_ACTS[def.path] : ACT_BY_N[def.act]).build());
   }
   // a fresh copy each time (the world mutates tiles)
   const L = cache.get(id);

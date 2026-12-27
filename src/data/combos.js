@@ -65,7 +65,35 @@ export const COMBOS = [
     does: 'Land all three cuts of a Three-Cut, then finish with a spin that hits all round.',
     keys: ['slash', 'slash', 'slash', 'down + slash'], touch: 'SLASH x3 (all land), then stick DOWN + SLASH', pad: ['slash', 'slash', 'slash', 'down + slash'],
   },
+  // two swords (M10): needs the second sword
+  {
+    id: 'xslash', two: true, name: 'Flying X-Slash', power: 'x1.4',
+    does: 'Two quick slashes cross into an X that flies on, cutting everything in its way. A steadier rhythm still makes the Three-Cut.',
+    keys: ['slash', 'slash', '(very quick)'], touch: 'SLASH, SLASH, very quick', pad: ['slash', 'slash', '(very quick)'],
+  },
+  {
+    id: 'scissor', two: true, name: 'Scissor Lift', power: 'x1.8',
+    does: 'Sweep their feet, then both swords close underneath and throw them into the air.',
+    keys: ['down + slash', '(let go)', 'slash'], touch: 'stick DOWN + SLASH, then SLASH', pad: ['down + slash', '(let go)', 'slash'],
+  },
+  {
+    id: 'meteor', two: true, name: 'Twin Meteor', power: 'x2',
+    does: 'Slash again during the back flip: the slam lands with both swords and an X runs out both ways.',
+    keys: ['jump', 'slash', 'slash'], touch: 'JUMP, SLASH, SLASH quickly', pad: ['jump', 'slash', 'slash'],
+  },
+  {
+    id: 'crossing', two: true, name: 'Crossing Step', power: 'x2',
+    does: 'Follow a Step Cut with another slash: you go right through, and the cuts open behind you.',
+    keys: ['right', 'right', 'slash', 'slash'], touch: 'flick the stick FORWARD twice, SLASH, SLASH', pad: ['forward', 'forward', 'slash', 'slash'],
+  },
+  {
+    id: 'twincounter', two: true, name: 'Twin Counter', power: 'x2.4',
+    does: 'Follow a Riposte with the second sword.',
+    keys: ['parry', '(a hit)', 'slash', 'slash'], touch: 'PARRY a hit, then SLASH, SLASH', pad: ['parry', '(a hit)', 'slash', 'slash'],
+  },
 ];
+// The combos this samurai can do: the last five need the second sword.
+export const combosFor = (two) => COMBOS.filter((c) => two || !c.two);
 
 const KEY_NAMES = { Space: 'SPACE', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', ArrowDown: 'DOWN', ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER' };
 export const keyName = (code) => KEY_NAMES[code] || code.replace(/^Key|^Digit/, '');

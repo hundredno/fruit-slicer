@@ -4,6 +4,7 @@ import { closeAll } from '../ui/dom.js';
 
 export const scenes = {
   cur: null,
+  onGo: null, // called after every scene change (the test panel listens)
   name: '',
   registry: {},
   register(name, scene) {
@@ -15,6 +16,7 @@ export const scenes = {
     this.name = name;
     this.cur = this.registry[name];
     this.cur.enter(params);
+    if (this.onGo) this.onGo(name);
     this.wipe = 0; // start the pixel reveal (visual only)
   },
   wipe: 1,

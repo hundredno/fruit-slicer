@@ -11,14 +11,15 @@ import { computeStats } from '../src/game/sim/equipment.js';
 import { rollItem } from '../src/game/sim/loot.js';
 import { Rng } from '../src/core/rng.js';
 import { T } from '../src/game/sim/level.js';
+import { PIECE_SPAWNS } from '../src/game/sim/setpieces.js';
 
 const equipped = { ...Object.fromEntries(Object.entries(STARTER_KATANA).map(([s, ids]) => [s, ids[0]])), ...STARTER_OUTFITS[0].items };
-const NONFRUIT = new Set(['player', 'coin', 'checkpoint', 'chest', 'mover', 'sinker', 'merchant', 'rival', 'rope', 'wind']);
+const NONFRUIT = new Set(['player', 'coin', 'checkpoint', 'chest', 'mover', 'sinker', 'merchant', 'rival', 'rope', 'wind', ...PIECE_SPAWNS]);
 
 describe('acts', () => {
-  it('has six acts of ten levels', () => {
-    expect(ACTS.map((a) => a.levels.length)).toEqual([10, 10, 10, 10, 10, 10]);
-    expect(allLevelIds()).toHaveLength(60);
+  it('has four acts of fifteen levels and two of ten', () => {
+    expect(ACTS.map((a) => a.levels.length)).toEqual([15, 15, 15, 15, 10, 10]);
+    expect(allLevelIds()).toHaveLength(80);
   });
 
   it('every level is deterministic and well formed', () => {
@@ -38,14 +39,14 @@ describe('acts', () => {
 
   it('act bosses and rewards are wired', () => {
     expect(levelDef('2-6').captain).toBe('rival_kage');
-    expect(levelDef('2-10').captain).toBe('durian_daimyo');
-    expect(levelDef('3-10').captain).toBe('dragonfruit_wyrm');
-    expect(levelDef('2-10').reward.some((r) => r.item === 'flame_guard')).toBe(true);
+    expect(levelDef('2-15').captain).toBe('durian_daimyo');
+    expect(levelDef('3-15').captain).toBe('dragonfruit_wyrm');
+    expect(levelDef('2-15').reward.some((r) => r.item === 'flame_guard')).toBe(true);
     // reward chain: each act boss gives the next act's key part and a mythical part
     const rw = (id) => levelDef(id).reward.map((r) => r.item);
-    expect(rw('2-10')).toEqual(['flame_guard', 'mythic_tsuka']);
-    expect(rw('3-10')).toEqual(['gale_sheath', 'mythic_tsuba']);
-    for (const id of ['2-10', '3-10']) expect(levelDef(id).reward.filter((r) => ITEMS[r.item].rarity === 'mythical').length).toBe(1);
+    expect(rw('2-15')).toEqual(['flame_guard', 'mythic_tsuka']);
+    expect(rw('3-15')).toEqual(['gale_sheath', 'mythic_tsuba']);
+    for (const id of ['2-15', '3-15']) expect(levelDef(id).reward.filter((r) => ITEMS[r.item].rarity === 'mythical').length).toBe(1);
   });
 
   it('Act 2 rifts are Dash-Slice chasms and Act 3 pits are lava', () => {
@@ -55,7 +56,7 @@ describe('acts', () => {
   });
 
   it('a boss fight runs without errors for every new boss', () => {
-    for (const id of ['2-6', '2-10', '3-10']) {
+    for (const id of ['2-6', '2-15', '3-15']) {
       const L = getLevel(id);
       const w = new World({ levelData: L, stats: computeStats(equipped, { keys: ['dashSlice', 'flameGuard'] }), seed: 3 });
       const a = L.meta.arena;

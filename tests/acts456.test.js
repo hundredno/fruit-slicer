@@ -2,6 +2,7 @@
 // awakening, each checked in a small built level or a real campaign level.
 import { describe, it, expect } from 'vitest';
 import { getLevel, levelDef, ACTS } from '../src/data/levels.js';
+import { lastLevel } from '../src/data/campaign.js';
 import { FRUITS } from '../src/data/fruits.js';
 import { ITEMS, STARTER_KATANA, STARTER_OUTFITS, droppable } from '../src/data/items.js';
 import { ABILITIES } from '../src/data/abilities.js';
@@ -46,22 +47,22 @@ describe('Act 4-6 data', () => {
     for (const b of ['matriarch', 'oni', 'heart', 'rival2', 'rival3']) expect(BOSS_AI[b], b).toBeTruthy();
   });
 
-  it('each act has 9 captains plus a boss, and the reward chain is complete', () => {
+  it('each act has its captains plus a boss, and the reward chain is complete', () => {
     for (const n of [4, 5, 6]) {
       const act = ACTS.find((a) => a.n === n);
       const caps = act.levels.map((l) => l.captain);
-      expect(new Set(caps).size).toBe(10);
+      expect(new Set(caps).size).toBe(act.levels.length);
       for (const c of caps) expect(FRUITS[c], c).toBeTruthy();
-      expect(FRUITS[caps[9]].actBoss).toBe(true);
+      expect(FRUITS[caps.at(-1)].actBoss).toBe(true);
     }
     expect(levelDef('4-5').captain).toBe('rival_kage2');
     expect(levelDef('6-5').captain).toBe('rival_kage3');
     const rw = (id) => levelDef(id).reward.map((r) => r.item);
-    expect(rw('4-10')).toEqual(['stonebreaker', 'mythic_saya']);
+    expect(rw('4-15')).toEqual(['stonebreaker', 'mythic_saya']);
     expect(rw('5-10')).toEqual(['spirit_charm', 'mythic_kashira']);
     expect(rw('6-10')).toEqual(['mythic_charm']);
     // the gate for act n+1 is a reward of act n's boss
-    for (const n of [2, 3, 4, 5, 6]) expect(rw(n - 1 + '-10'), 'act ' + n).toContain(ACT_GATES[n].item);
+    for (const n of [2, 3, 4, 5, 6]) expect(rw(lastLevel(n - 1)), 'act ' + n).toContain(ACT_GATES[n].item);
   });
 
   it('the six mythical parts make one set, and all six awaken the blade', () => {
@@ -219,7 +220,7 @@ describe('fruit and bosses', () => {
   });
 
   it('every Act 4-6 boss and duel runs its phases without errors', () => {
-    for (const id of ['4-5', '4-10', '5-10', '6-5', '6-10', '4-1', '5-3', '6-2']) {
+    for (const id of ['4-5', '4-15', '5-10', '6-5', '6-10', '4-1', '5-3', '6-2']) {
       const L = getLevel(id);
       const w = new World({ levelData: L, stats: computeStats(equipped, { keys: ALL_KEYS }), seed: 3, keyParts: ALL_KEYS });
       const a = L.meta.arena;
@@ -238,7 +239,7 @@ describe('fruit and bosses', () => {
         if (w.boss && w.boss.dead) break;
       }
       expect(w.bossActive || (w.boss && w.boss.dead) || w.run.bossKilled, id).toBeTruthy();
-      if (['4-10', '5-10', '6-10'].includes(id)) expect(phases, id).toBeGreaterThanOrEqual(2);
+      if (['4-15', '5-10', '6-10'].includes(id)) expect(phases, id).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -294,7 +295,7 @@ describe('abilities', () => {
 describe('progress and save', () => {
   it('Acts 4-6 are gated by their key parts', () => {
     const s = newSave({ seed: 1 });
-    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10', '2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7', '2-8', '2-9', '2-10', '3-1', '3-2', '3-3', '3-4', '3-5', '3-6', '3-7', '3-8', '3-9', '3-10']) s.best[id] = { time: 1, starsMask: 1 };
+    for (const id of ALL_IDS.slice(0, ALL_IDS.indexOf('4-1'))) s.best[id] = { time: 1, starsMask: 1 };
     expect(levelState(s, '4-1')).toBe('gated');
     addItem(s, 'gale_sheath');
     expect(levelState(s, '4-1')).toBe('next');
@@ -372,18 +373,18 @@ describe('New Game+ and secret armour', () => {
   });
   it('first clears never give a mythical or key part twice', () => {
     const s = newSave({ seed: 5 });
-    for (const id of ALL_IDS.slice(0, ALL_IDS.indexOf('1-10'))) s.best[id] = { time: 1, starsMask: 1 };
+    for (const id of ALL_IDS.slice(0, ALL_IDS.indexOf('1-15'))) s.best[id] = { time: 1, starsMask: 1 };
     addItem(s, 'mythic_blade');
     addItem(s, 'dash_slice');
     s.ng = 1;
-    const res = bankRun(s, '1-10', fakeWorld(), 'clear');
+    const res = bankRun(s, '1-15', fakeWorld(), 'clear');
     expect(res.firstClear).toBe(true);
     expect(s.inventory.filter((it) => it.id === 'mythic_blade')).toHaveLength(1);
     expect(s.inventory.filter((it) => it.id === 'dash_slice')).toHaveLength(1);
     // ...but beating the Shogun on the second road gives the Cloud-walker Geta, once
     expect(res.rewards.some((r) => r.item === 'cloud_geta' && r.secret)).toBe(true);
-    delete s.best['1-10'];
-    bankRun(s, '1-10', fakeWorld(), 'clear');
+    delete s.best['1-15'];
+    bankRun(s, '1-15', fakeWorld(), 'clear');
     expect(s.inventory.filter((it) => it.id === 'cloud_geta')).toHaveLength(1);
   });
   it('3-starring a whole act gives the Dragon-scale Do', () => {

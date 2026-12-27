@@ -9,7 +9,8 @@
 import { T, zapState, spiritState } from '../../src/game/sim/level.js';
 
 const TS = 16;
-const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK]);
+const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK, T.PALISADE]);
+const CUTTABLE = new Set([T.PALISADE, T.CRACKED]);
 // rope tip position (same maths as the sim: the swing is a visible pendulum)
 function ropeAt(r, frame, k = 0.92) {
   const a = r.amp * Math.sin(((frame + r.phase) / r.period) * Math.PI * 2);
@@ -30,7 +31,7 @@ function mulberry(seed) {
 // Minimal terrain view over a tile array {w, h, tiles}.
 export class TerrainView {
   constructor(data) { this.set(data); }
-  set({ w, h, tiles }) { this.w = w; this.h = h; this.tiles = tiles; this.movers = []; this.frame = 0; this.spiritOn = false; this.ahead = 24; }
+  set({ w, h, tiles }) { this.w = w; this.h = h; this.tiles = tiles; this.movers = []; this.frame = 0; this.spiritOn = false; this.ahead = 24; this.echo = 0; }
   tile(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;
     if (ty < 0 || ty >= this.h) return T.EMPTY;
@@ -44,6 +45,7 @@ export class TerrainView {
     // blinking platforms only count if they'll still be there when we land
     if (t === T.ZAP) return zapState(this.frame + this.ahead, Math.floor(px / TS)) === 'on' && zapState(this.frame, Math.floor(px / TS)) !== 'off';
     if (t === T.SPIRIT) return this.spiritOn && spiritState(this.frame + this.ahead) === 'on';
+    if (t === T.ECHO) return this.echo > this.ahead;
     if (noMovers) return false;
     for (const m of this.movers) if (px >= m.x && px <= m.x + m.w && py >= m.y - 2 && py <= m.y + 8) return true;
     return false;
@@ -51,7 +53,7 @@ export class TerrainView {
   // a blinking platform (zap / spirit) at (px, py), whatever its state
   blinker(px, py) {
     const t = this.at(px, py);
-    return t === T.ZAP || t === T.SPIRIT;
+    return t === T.ZAP || t === T.SPIRIT || t === T.ECHO;
   }
   // the moving ledge under (px, py), if any
   moverAt(px, py) {
@@ -184,13 +186,24 @@ export class BotPolicy {
     // ---------- fruit ----------
     const fruits = obs.fruits.filter((f) => f.state !== 'dead');
     let target = null, td = 1e9;
+    const pieces = obs.pieces || [];
+    const room = pieces.find((q) => q.kind === 'room' && q.state === 'shut'); // locked in: turn round for the ones behind
+    // the moving edge: with it close behind, only what's in the way matters
+    this.edge = obs.edge ?? null;
+    const pushed = this.edge != null && !room && p.x - this.edge < 105;
+    const chased = pushed || pieces.some((q) => (q.kind === 'chaser' || q.kind === 'rise') && q.state === 'run');
     for (const f of fruits) {
       const cx = f.x, cy = f.y - f.r;
       const d = Math.hypot(cx - sx, cy - sy) - f.r;
       if (Math.abs(cy - sy) > 90) continue;
-      if (cx < p.x - 60 && !f.boss) continue;
+      if (cx < p.x - 60 && !f.boss && !(room && cx > room.x && cx < room.x1)) continue;
+      if (cx < p.x - 8 && cy > sy + 40 && !f.boss) continue; // fell in a pit behind us: leave it
+      if (cy < sy - reach - 22 && !f.boss && !f.flying && !(room && cx > room.x && cx < room.x1)) continue; // up on another road
+      if (chased && (cx < p.x || d > reach)) continue; // no time: only what's in the way
       if (d < td) { td = d; target = f; }
     }
+    this.chased = chased;
+    this.tx = target ? target.x : null;
     if (target) {
       const f = target;
       const cx = f.x, cy = f.y - f.r;
@@ -235,6 +248,7 @@ export class BotPolicy {
         }
       }
       if (fdir < 0 && Math.abs(cx - p.x) < 60) dir = -1;
+      if (chased) { dir = 1; wantMove = 1; }
     }
 
     // ---------- chests: a short detour to open one that's in view ----------
@@ -249,11 +263,42 @@ export class BotPolicy {
       }
     }
 
+    // ---------- set pieces ----------
+    // a bell in reach whose echo isn't holding: strike it
+    const bell = pieces.find((q) => q.kind === 'bell' && obs.echo < 60 && q.x > p.x - 90 && q.x < p.x + 60 && Math.abs(q.y - p.y) < 80);
+    if (bell && !target && p.grounded) {
+      if (Math.hypot(bell.x - sx, bell.y - sy) < reach + 4) {
+        if (p.slashReady && frame - this.lastSlash >= 10) { out.slash = this.aim(sx, sy, bell.x, bell.y); this.lastSlash = frame; }
+        wantMove = 0;
+      } else wantMove = Math.sign(bell.x - p.x);
+      this.bestXFrame = frame;
+    }
+    // standing in a gust near a ledge: hold our ground
+    if (this.hold && frame - this.hold.t < 4 && p.grounded && wantMove === 0) wantMove = Math.abs(this.hold.x - p.x) > 3 ? Math.sign(this.hold.x - p.x) : 0;
+    // a swinging blade: go only if it won't be low where we'll be
+    if (wantMove > 0 && p.grounded && !bell) {
+      for (const q of pieces) {
+        if (q.kind !== 'scythe' || q.x < p.x - 30 || q.x > p.x + 150) continue;
+        const run = p.runMax || 1.9;
+        const hits = (v) => {
+          for (let t = 1; t < 90 && p.x + v * t < q.x + 74; t++) {
+            const a = q.amp * Math.sin(((frame + t + q.phase) / q.period) * Math.PI * 2);
+            const bx = q.x + Math.sin(a) * q.len * TS, by = q.y - 8 + Math.cos(a) * q.len * TS;
+            if (Math.abs(p.x + v * t - bx) < 20 && by > p.y - p.h - 12) return true;
+          }
+          return false;
+        };
+        if (hits(run) && !hits(0)) { wantMove = 0; this.bestXFrame = frame; }
+        else if (hits(run) && hits(0) && p.x < q.x - 40) { wantMove = -1; this.bestXFrame = frame; }
+      }
+    }
+
     if (this.retreat) {
       if (frame > this.retreat.until || Math.abs(p.x - this.retreat.x) < 6) this.retreat = null;
       else if (!threatened) wantMove = Math.sign(this.retreat.x - p.x);
     }
-    if (frame < this.unstickUntil) wantMove = this.unstickDir;
+    if (this.edge != null && wantMove < 0 && p.x - this.edge < 70) { wantMove = 1; this.retreat = null; }
+    if (frame < this.unstickUntil) wantMove = this.edge != null && p.x - this.edge < 90 ? 1 : this.unstickDir;
     out.moveX = wantMove;
     const moveDir = Math.sign(wantMove) || dir;
 
@@ -262,6 +307,7 @@ export class BotPolicy {
       terrain.movers = (obs.hazards && obs.hazards.movers) || [];
       terrain.frame = frame;
       terrain.spiritOn = !!obs.spiritOn;
+      terrain.echo = obs.echo || 0;
     }
     this.obs = obs;
     this.keys = new Set(obs.keys || []);
@@ -301,6 +347,7 @@ export class BotPolicy {
       // tunnel: solid at head height but open at the feet -> slide
       const hx = front + dir * 10;
       const lowCeil = tv.solid(hx, feet - 20) && !tv.solid(hx, feet - 6) && !tv.solid(hx, feet - 12);
+      if (lowCeil && Math.abs(p.vx) < 0.3 && p.state !== 'slide' && !this.retreat && !tv.standable(hx, feet - 14)) this.retreat = { x: p.x - dir * 44, until: frame + 50 };
       if (lowCeil && Math.abs(p.vx) > 0.9 && p.state !== 'slide' && frame >= this.slideUntil) {
         out.moveY = this.downPrev ? 0 : 1;
         this.slideUntil = frame + 8;
@@ -317,6 +364,43 @@ export class BotPolicy {
         if (tv.solid(front + dir * 3, feet - 8)) out.moveX = 0;
         this.bestXFrame = frame;
         return;
+      }
+      // a barricade or a cracked wall in the way: cut it down
+      const cutAhead = [6, 14, 24].find((d) => CUTTABLE.has(tv.at(front + dir * d, feet - 8)) || CUTTABLE.has(tv.at(front + dir * d, feet - 22)));
+      if (cutAhead && !tv.solid(front + dir * 3, feet - 8) || cutAhead === 6) {
+        if (p.slashReady && frame - this.lastSlash >= 9) {
+          out.slash = this.aim(p.x, p.y - 14, front + dir * (cutAhead + 2), feet - 12);
+          this.lastSlash = frame;
+        }
+        if (cutAhead === 6) out.moveX = 0;
+        this.bestXFrame = frame;
+        return;
+      }
+      // on a lift, raft or cart that's still going: stay in the middle of it
+      const on = tv.moverAt(p.x, feet);
+      if (on && on.ride && (on.wait || Math.abs(on.vx) + Math.abs(on.vy) > 0.05)) {
+        if (this.tx != null && this.tx > on.x && this.tx < on.x + on.w) return; // someone aboard to fight
+        const mid = on.x + on.w / 2;
+        out.moveX = Math.abs(mid - p.x) > 5 ? Math.sign(mid - p.x) : 0;
+        this.bestXFrame = frame;
+        return;
+      }
+      // on a windmill sail beside the wall: ride on round to the top
+      if (on && on.orbit && wallAhead && tv.solid(front + dir * 5, feet - 56)) {
+        const mid = on.x + on.w / 2;
+        out.moveX = Math.abs(mid - p.x) > 4 ? Math.sign(mid - p.x) : 0;
+        this.bestXFrame = frame;
+        return;
+      }
+      // a steam vent under a wall too tall to jump: stand on it and wait
+      if (wallAhead) {
+        for (let d = -20; d <= 12; d += 4) {
+          if (tv.at(p.x + d, feet + 4) !== T.GEYSER || !tv.solid(front + dir * 5, feet - 60)) continue;
+          const vx = Math.floor((p.x + d) / TS) * TS + 8;
+          out.moveX = Math.abs(vx - p.x) > 3 ? Math.sign(vx - p.x) : 0;
+          this.bestXFrame = frame;
+          return;
+        }
       }
       // an updraft column in front of a tall wall: walk into it and ride it up
       if (this.keys.has('galeSheath') && (tv.at(front + dir * 8, feet - 8) === T.UPDRAFT || tv.at(p.x, feet - 8) === T.UPDRAFT)) return;
@@ -366,11 +450,13 @@ export class BotPolicy {
       }
       if (ride && ride.kind === 'mover' && !ride.drift) {
         let land = false;
-        for (let d = 24; d <= 64; d += 8) {
+        const edge = Math.max(0, dir > 0 ? ride.x + ride.w - p.x : p.x - ride.x);
+        for (let d = edge > 40 ? Math.ceil(edge) + 4 : 24; d <= Math.max(64, edge + 40); d += 8) {
           const lx = p.x + dir * d;
           if (lx >= ride.x && lx <= ride.x + ride.w) continue;
-          for (let up = -32; up <= 8; up += 8) if (tv.standable(lx, feet + up + 2) && !tv.standable(lx, feet + up - 6)) land = true;
+          for (let up = -32; up <= 8; up += 8) if (tv.standable(lx, feet + up + 2, ride.orbit) && !tv.standable(lx, feet + up - 6)) land = true;
         }
+        if (!land && ride.ride && this.tx != null && this.tx > ride.x && this.tx < ride.x + ride.w) return;
         if (!land) {
           const mid = ride.x + ride.w / 2;
           out.moveX = Math.abs(mid - p.x) > 4 ? Math.sign(mid - p.x) : 0;
@@ -406,7 +492,10 @@ export class BotPolicy {
         // a gust about to blow across the gap: wait for the calm (a tailwind is fine)
         const gust = this.gustAhead(p, dir, frame);
         if (gust) {
-          out.moveX = 0;
+          // lean into it, or it blows us off the ledge
+          if (!this.hold || frame - this.hold.t > 30) this.hold = { x: p.x, t: frame };
+          this.hold.t = frame;
+          out.moveX = Math.abs(this.hold.x - p.x) > 3 ? Math.sign(this.hold.x - p.x) : 0;
           this.bestXFrame = frame;
           return;
         }
@@ -442,10 +531,10 @@ export class BotPolicy {
         }
         // a moving ledge in the gap: wait at the edge until it comes close
         if (!across && drop === 0) {
-          const mv = tv.movers.find((m) => m.kind === 'mover' && Math.abs(m.y - feet) < 40 && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
+          const mv = tv.movers.find((m) => m.kind === 'mover' && Math.abs(m.y - feet) < (m.ride || m.orbit ? 190 : 40) && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
           if (mv) {
             const near = dir > 0 ? mv.x - front : front - (mv.x + mv.w);
-            if (near < 10 && near > -mv.w + 12) this.press(out, 18);
+            if (near < 10 && near > -mv.w + 12 && Math.abs(mv.y - feet) < 40) this.press(out, 18);
             else out.moveX = 0;
             this.bestXFrame = frame; // waiting, not stuck
             return;
@@ -471,10 +560,15 @@ export class BotPolicy {
         // a deep drop onto solid ground: just step off (a jump would carry us past it)
         if (drop >= 6 && !across) return;
         if ((drop === 0 || drop > 3 || across) && !spring) {
-          if (drop === 0 && Math.abs(p.vx) < 1.4 && !this.retreat && !onLedge && landD > 40) {
+          if (drop === 0 && Math.abs(p.vx) < 1.4 && !this.retreat && !onLedge && landD > 40 && !this.chased) {
             // standing start at a real gap: back up for a run-up first
-            this.retreat = { x: p.x - dir * 40, until: frame + 60 };
-            out.moveX = -dir;
+            // (only as far as the ground goes)
+            let back = 0;
+            while (back < 40 && tv.standable(p.x - dir * (back + 10), feet + 2)) back += 4;
+            if (back >= 12) {
+              this.retreat = { x: p.x - dir * back, until: frame + 60 };
+              out.moveX = -dir;
+            } else this.press(out, 18);
           } else if (this.rand() > this.mistake * 0.3) {
             this.press(out, 18);
             // a narrow ledge (crumbles, stacks): plan to come down on its middle, not past it
@@ -486,7 +580,8 @@ export class BotPolicy {
             }
             // jumping at a small moving/sinking ledge: steer onto it in the air
             const lx = p.x + dir * landD;
-            const mi = tv.movers.findIndex((m) => lx >= m.x - 8 && lx <= m.x + m.w + 8 && Math.abs(m.y - feet) < 48);
+            const from = tv.moverAt(p.x, feet);
+            const mi = tv.movers.findIndex((m) => m !== from && lx >= m.x - 8 && lx <= m.x + m.w + 8 && Math.abs(m.y - feet) < 48);
             if (mi >= 0 && across) this.steer = { mi, t: frame };
           }
         }

@@ -2,7 +2,7 @@
 // overworld. Level icons with labels, best times and stars; locked, next,
 // done and gated states; chests and food baskets; tap-to-walk; unlock
 // animations; the village with its NPCs; physical gates between acts.
-import { shownGear } from '../../core/a11y.js';
+import { dollGear } from '../../core/a11y.js';
 import { h, btn, openOverlay, overlayCount, closeTop, uiRoot, toast, pixelImg } from '../ui/dom.js';
 import { openGear } from '../ui/gear.js';
 import { openSettings } from '../ui/settingsPanel.js';
@@ -14,17 +14,19 @@ import { buildMap, MT, MTS, walkableTile, crossing, ACT_REGIONS } from '../../da
 import { MapRenderer, buildingSprite } from '../render/mapRenderer.js';
 import { bakeSamurai, drawSamurai, handOffset, headTop, sayaMouth } from '../../gfx/samurai.js';
 import { bakeKatana, drawKatana } from '../../gfx/katanaArt.js';
-import { levelDef } from '../../data/levels.js';
+import { drawSecond } from '../render/secondSword.js';
+import { levelDef, loadPath } from '../../data/levels.js';
+import { PATHS } from '../../data/paths.js';
 import { FRUITS } from '../../data/fruits.js';
 import { ITEMS } from '../../data/items.js';
 import { RARITY } from '../../data/rarity.js';
 import { FOOD } from '../../data/food.js';
 import { DYES } from '../../data/dyes.js';
-import { levelState, isCleared, starCount, foundSecrets, totalStars, addFood, ACT_GATES } from '../progress.js';
+import { levelState, isCleared, roadOpen, starCount, foundSecrets, totalStars, addFood, canChoose, ACT_GATES } from '../progress.js';
 
 // Map gate terrain -> the act whose key part crosses it.
 const GATE_OF = { [MT.CHASM]: 2, [MT.LAVA]: 3, [MT.CLIFF]: 4, [MT.RUBBLE]: 5, [MT.FOG]: 6 };
-const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove' };
+const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove', 7: 'keep' };
 const REVISIT_NEEDS = { secretRift: 'Dash-Slice', secretVent: 'Flame Guard' };
 import { addItem, ownsItem } from '../../core/save.js';
 import { rollItem, rollDye } from '../sim/loot.js';
@@ -84,6 +86,8 @@ export const mapScene = {
     this.buildButtons();
     touchUI.show(false);
     audio.music('map');
+    // your road is fetched while you walk the map
+    if (save.path) loadPath(save.path.id).catch(() => {});
     if (unlocked && arrived) this.startUnlock(arrived);
     if (!save.seen.intro) this.story('intro');
     if (ngStart) this.story('ng_start', true);
@@ -102,7 +106,8 @@ export const mapScene = {
   refreshLook() {
     const g = profile.gear();
     // the same paper-doll samurai and katana as in the levels
-    this.samurai = bakeSamurai(shownGear(g.equipped), g.dyes);
+    this.samurai = bakeSamurai(...dollGear(g));
+    this.katana2 = g.second ? bakeKatana(g.second, g.dyes2) : null;
     this.katana = bakeKatana(g.equipped, g.dyes);
     this.bImg = {};
     for (const b of MAP.buildings) this.bImg[b.id] = buildingSprite(b, !b.soon && (!b.needs || profile.save.flags[b.needs]));
@@ -229,7 +234,7 @@ export const mapScene = {
       for (const id in this.map.thickets) for (const [x, y] of this.map.thickets[id]) this.map.thTiles.set(y * this.map.w + x, id);
     }
     const id = this.map.thTiles.get(ty * this.map.w + tx);
-    return !!id && (!isCleared(profile.save, id) || (this.burn && this.burn.id === id));
+    return !!id && (!roadOpen(profile.save, id) || (this.burn && this.burn.id === id));
   },
   passTile(tx, ty) {
     const t = this.tileAt(tx, ty);
@@ -351,18 +356,18 @@ export const mapScene = {
     const cache = def.revisit ? { found: foundIds.includes('r1'), needs: REVISIT_NEEDS[def.revisit] || 'a key part' } : null;
     const gate = ACT_GATES[def.act];
     const lines = [];
-    if (st === 'locked') lines.push(h('p', { class: 'small' }, 'Clear the road before this one to unlock it.'));
+    if (st === 'locked') lines.push(h('p', { class: 'small' }, def.path && !save.path ? (canChoose(save) ? 'Choose your weapon at the forge to open this road.' : 'This road opens after the ending.') : 'Clear the road before this one to unlock it.'));
     if (st === 'gated') lines.push(h('p', { class: 'small hl' }, 'Blocked: you need the ' + ITEMS[gate.item].name + ' to cross ' + gate.name + '.'));
     const starRow = h('div', { class: 'stars small' }, ['Clear', 'Boss: no damage', 'All secrets'].map((t, i) => h('div', { class: 'star' + (mask & (1 << i) ? ' on' : '') }, h('span', { class: 'si' }, '\u2605'), h('span', {}, t))));
     const ov = openOverlay(h('div', { class: 'panel narrow card' },
-      h('div', { class: 'small' }, 'Act ' + def.act + ' \u00B7 Level ' + def.n),
+      h('div', { class: 'small' }, (def.path ? PATHS[def.path].name : 'Act ' + def.act) + ' \u00B7 Level ' + def.n),
       h('h2', {}, id + ' ' + def.name),
       starRow,
       h('table', { class: 'stats' },
         h('tr', {}, h('td', {}, 'Best time'), h('td', {}, best ? fmtTime(best.time) : '-')),
         h('tr', {}, h('td', {}, 'Secrets found'), h('td', {}, secrets + ' / 2')),
         cache ? h('tr', {}, h('td', {}, 'Hidden cache'), h('td', {}, cache.found ? 'Found' : 'Needs the ' + cache.needs)) : null,
-        h('tr', {}, h('td', {}, 'Boss'), h('td', {}, st === 'done' || st === 'next' ? boss.name : '???')),
+        h('tr', {}, h('td', {}, 'Boss'), h('td', {}, boss && (st === 'done' || st === 'next') ? boss.name : '???')),
         h('tr', {}, h('td', {}, 'Difficulty'), h('td', {}, save.difficulty[0].toUpperCase() + save.difficulty.slice(1))),
       ),
       lines,
@@ -438,7 +443,9 @@ export const mapScene = {
     const th = this.map.thickets[id];
     const idx = this.map.order.indexOf(id);
     const next = this.map.order[idx + 1];
-    if (!th) return;
+    // nothing to open if the road beyond was open already (an optional level)
+    const others = { ...profile.save, best: { ...profile.save.best, [id]: null } };
+    if (!th || roadOpen(others, id)) return;
     this.burn = { id, t: 0, tiles: th, next };
     const n = next && this.map.nodes[next];
     if (n) this.focus = { x: n.x * MTS + MTS, y: n.y * MTS + MTS };
@@ -621,7 +628,7 @@ export const mapScene = {
     }
     for (const id in this.map.thickets) {
       const burning = this.burn && this.burn.id === id;
-      if (isCleared(save, id) && !burning) continue;
+      if (roadOpen(save, id) && !burning) continue;
       for (const [x, y] of this.map.thickets[id]) {
         out.push({ y: (y + 1) * MTS, draw: (g, cam) => r.drawThicket(g, cam, x, y, burning ? Math.max(0, 1 - this.burn.t / 90) : 1) });
       }
@@ -664,6 +671,7 @@ export const mapScene = {
       const x = Math.round(this.pos.x - cam.x), y = Math.round(this.pos.y - cam.y);
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(x - 5, y - 1, 10, 2);
+      drawSecond(g, this, { facing: f, slash: null, state: 'normal', sheath: moving ? 'out' : 'in' }, frame, x, y);
       drawSamurai(g, this.samurai, frame, x, y, f);
       if (moving) {
         const ho = handOffset(this.samurai, frame, f);

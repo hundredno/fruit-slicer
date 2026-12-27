@@ -15,7 +15,8 @@ export function swapFruitIds(n) { const was = nextId; nextId = n; return was; }
 
 export function createFruit(type, x, y, diff, opts = {}) {
   const def = FRUITS[type];
-  const hpMult = (diff ? diff.fruitHp : 1) * (opts.hpMult || 1);
+  const tune = diff && diff.tune; // the level's place on the strength curve
+  const hpMult = (diff ? diff.fruitHp : 1) * (opts.hpMult || 1) * (tune ? (def.boss ? tune.bossHp : tune.hp[(def.act || 1) - 1]) : 1);
   const mods = [...(def.mods || []), ...(opts.mods || [])];
   const f = {
     id: nextId++, type, def, x, y, vx: 0, vy: 0, r: def.r, w: def.r * 2 - 2, h: def.r * 2,
@@ -26,7 +27,7 @@ export function createFruit(type, x, y, diff, opts = {}) {
     spawnX: x, spawnY: y, animT: 0, squash: 0, lastPattern: null, hitBy: 0, lastHit: -999,
     mods, smart: !!(diff && diff.smart), glowing: !!opts.glowing, elite: mods.length > 0 && !def.boss,
     plates: def.plates || 0, flying: !!def.flying, home: { x, y },
-    iceShell: def.iceShell || 0, bubble: 0,
+    iceShell: def.iceShell || 0, bubble: 0, wind: tune ? tune.windup : 1,
   };
   return f;
 }
@@ -66,6 +67,8 @@ export function updateFruit(world, f) {
     return;
   }
 
+  // far away and settled: nothing to do until you come near (long levels)
+  if (!f.aggro && !f.boss && adx > 640 && (f.grounded || f.flying)) return;
   if (!f.aggro && adx < (f.boss ? 400 : 170) && Math.abs(dy) < 100 && world.player.state !== 'dead') f.aggro = true;
   const ai = f.def.ai || f.type;
   const AI = BEHAVIOUR[ai] || BOSS_AI[ai] || ACT2_AI[ai];

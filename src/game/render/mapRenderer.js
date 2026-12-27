@@ -1,7 +1,7 @@
 // World map renderer: ground baked lazily in 256px chunks (LRU), trees,
 // rocks, buildings, nodes and sprites drawn y-sorted per tile row so the
 // samurai walks behind canopies (3/4 view).
-import { MT, MTS, crossing } from '../../data/worldmap.js';
+import { MT, MTS, crossing, nodeAct } from '../../data/worldmap.js';
 import { PixelBuf, makeCanvas, ctx2d } from '../../gfx/canvas.js';
 import { font } from '../../gfx/font.js';
 import { npcSprite } from '../../gfx/npcArt.js';
@@ -45,6 +45,9 @@ const GROUND = {
   [MT.GROVEROAD]: ['#6a5a5a', '#5e4e4e', '#766666'],
   [MT.DEADTREE]: ['#3a2e3a', '#342834', '#443644'],
   [MT.FOG]: ['#4a3a5a', '#54446a', '#3e3050'],
+  [MT.EDGE]: ['#4a6a8a', '#426080', '#567898'],
+  [MT.EDGEROAD]: ['#a8b4c8', '#98a4ba', '#bcc8da'],
+  [MT.MOONTREE]: ['#2a4058', '#243850', '#304a66'],
   [MT.SPIRITTREE]: ['#3a2e3a', '#342834', '#443644'],
 };
 
@@ -120,7 +123,7 @@ function nodeIcon(state, act) {
   const pb = new PixelBuf(18, 18);
   const c = state === 'done' ? '#c0283a' : state === 'next' ? '#ff5b3a' : '#5a5560';
   const k = state === 'done' ? '#1a0f14' : state === 'next' ? '#3a1414' : '#3a3540';
-  pb.ellipse(9, 14, 8, 3, { 2: '#3a4258', 3: '#2e2428', 4: '#a8b8c8', 5: '#7a7468', 6: '#3a2e3a' }[act] || '#8a8070');
+  pb.ellipse(9, 14, 8, 3, { 2: '#3a4258', 3: '#2e2428', 4: '#a8b8c8', 5: '#7a7468', 6: '#3a2e3a', 7: '#426080' }[act] || '#8a8070');
   // torii gate
   pb.rect(2, 3, 14, 2, c);
   pb.rect(1, 2, 16, 1, k);
@@ -199,6 +202,7 @@ export class MapRenderer {
     this.map = map;
     this.chunks = new Map();
     this.trees = [0, 1, 2].map((v) => treeSprite(v, ['#2f5a2f', '#3f7f3a', '#6fbe48']));
+    this.moon = [0, 1, 2].map((v) => treeSprite(v, v ? ['#24486a', '#34688a', '#7ab0d0'] : ['#3a5a8a', '#5a86b8', '#c8e4ff']));
     this.rocks = [0, 1, 2].map((v) => rockSprite(v, '#4e5872'));
     this.basalt = [0, 1].map(basaltSprite);
     this.pines = [0, 1].map(pineSprite);
@@ -258,7 +262,7 @@ export class MapRenderer {
           g.fillStyle = hash(tx, ty) < 0.5 ? '#ffd0e0' : '#fff3a0';
           g.fillRect(px + 4, py + 6, 2, 2);
           g.fillRect(px + 10, py + 11, 2, 2);
-        } else if (t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD) {
+        } else if (t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD || t === MT.EDGEROAD) {
           g.fillStyle = 'rgba(0,0,0,0.08)';
           if (hash(tx, ty) < 0.3) g.fillRect(px + 3, py + 9, 3, 2);
         } else if (t === MT.WATER) {
@@ -319,7 +323,8 @@ export class MapRenderer {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = m.tiles[ty * m.w + tx];
         const x = tx * MTS - cam.x, y = ty * MTS - cam.y;
-        if (t === MT.TREE) {
+        if (t === MT.MOONTREE) g.drawImage(this.moon[Math.floor(hash(tx, ty) * 3)], x - 2, y - 10);
+        else if (t === MT.TREE) {
           const v = Math.floor(hash(tx, ty) * 3);
           g.drawImage(this.trees[v], x - 2, y - 10);
         } else if (t === MT.ROCK) {
@@ -387,7 +392,7 @@ export class MapRenderer {
 
   drawNode(g, cam, n, state, info) {
     const x = n.x * MTS + MTS - cam.x, y = n.y * MTS + MTS - cam.y;
-    const act = parseInt(n.id, 10);
+    const act = nodeAct(n.id);
     if (state === 'next') {
       g.globalAlpha = 0.25 + 0.15 * Math.sin(this.time * 0.1);
       disc(g, x, y - 4, 14, '#ffcf4a');

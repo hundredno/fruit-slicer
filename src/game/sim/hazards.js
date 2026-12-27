@@ -5,6 +5,7 @@
 // levels that don't use it.
 import { TS, T } from './level.js';
 import { moveX, bodyOverlapsSolid } from './physics.js';
+import { stepRide } from './setpieces.js';
 
 const GEYSER_PERIOD = 200, GEYSER_WARN = 60, GEYSER_JET = 46, GEYSER_H = 5;
 
@@ -23,8 +24,21 @@ export function initHazards(w) {
       w.movers.push({
         kind: 'mover', x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 3) * TS,
         dx: (s.dx || 0) * TS, dy: (s.dy || 0) * TS, period: s.period || 240, phase: s.phase || 0, vx: 0, vy: 0,
-        drift: !!s.drift, stand: 0, fall: 0, gone: false, fy: 0,
+        drift: !!s.drift, skin: s.skin, stand: 0, fall: 0, gone: false, fy: 0,
       });
+    } else if (s.type === 'ride') {
+      // a cart, raft, lift or sled: goes from (x, y) by (dx, dy) while you stand on it
+      w.movers.push({
+        kind: 'mover', ride: true, skin: s.skin || 'cart', x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 4) * TS,
+        dx: (s.dx || 0) * TS, dy: (s.dy || 0) * TS, spd: s.spd || 1.1, s: 0, idle: 0, wait: false, waitT: 0, foes: [], stops: (s.stops || []).map((q) => ({ ...q })), vx: 0, vy: 0,
+      });
+    } else if (s.type === 'sail') {
+      // the sails of a windmill: n boards going round (x, y)
+      for (let i = 0; i < (s.n || 4); i++) {
+        w.movers.push({
+          kind: 'mover', skin: 'sail', orbit: { r: (s.r || 4) * TS, period: s.period || 520, ph: i / (s.n || 4) }, x0: s.x * TS + 8, y0: s.y * TS, x: 0, y: 0, w: (s.w || 3) * TS, vx: 0, vy: 0,
+        });
+      }
     } else if (s.type === 'rope') {
       // a rope hanging from (x, y) that swings by itself: angle = amp * sin(phase)
       w.ropes.push({ ax: s.x * TS + 8, ay: s.y * TS, len: (s.len || 5) * TS, amp: s.amp ?? 0.7, period: s.period || 170, phase: s.phase || 0, a: 0, k: 0.92, x: 0, y: 0, vx: 0, vy: 0, held: false });
@@ -32,7 +46,7 @@ export function initHazards(w) {
       // a gust zone that blows on a timer
       w.winds.push({ x: s.x * TS, y: (s.y - (s.h || 4) + 1) * TS, w: (s.w || 8) * TS, h: (s.h || 4) * TS, dir: s.dir || -1, period: s.period || 300, on: s.on || 150, phase: s.phase || 0, push: s.push || 0.85 });
     } else if (s.type === 'sinker') {
-      w.movers.push({ kind: 'sinker', x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 3) * TS, depth: 0, vx: 0, vy: 0 });
+      w.movers.push({ kind: 'sinker', skin: s.skin, x0: s.x * TS, y0: (s.y + 1) * TS, x: s.x * TS, y: (s.y + 1) * TS, w: (s.w || 3) * TS, depth: 0, vx: 0, vy: 0 });
     }
   }
   for (let ty = 0; ty < L.h; ty++) {
@@ -45,8 +59,14 @@ export function initHazards(w) {
       else if (t === T.DRYGRASS || t === T.BAMBOOWALL) w.hz.grass = true;
     }
   }
+  // vents: geysers with their own height and beat (steam lifts, fireworks)
+  for (const s of L.spawns) {
+    if (s.type !== 'vent') continue;
+    const g = w.geysers.find((q) => q.tx === s.x && q.ty === s.y);
+    if (g) { g.high = s.h || GEYSER_H; g.off = s.off ?? g.off; g.skin = s.skin; }
+  }
   w.hazardView = () => ({
-    movers: w.movers.filter((m) => !m.gone).map((m) => ({ x: m.x, y: m.y, w: m.w, vx: m.vx, vy: m.vy, kind: m.kind, drift: m.drift, stand: m.stand })),
+    movers: w.movers.filter((m) => !m.gone).map((m) => ({ x: m.x, y: m.y, w: m.w, vx: m.vx, vy: m.vy, kind: m.kind, drift: m.drift, stand: m.stand, ride: m.ride, wait: m.wait, orbit: !!m.orbit })),
     geysers: w.geysers.map((g) => ({ x: g.x, y: g.y, phase: geyserPhase(w, g) })),
     ropes: w.ropes.map((r) => ({ ax: r.ax, ay: r.ay, len: r.len, amp: r.amp, period: r.period, phase: r.phase })),
     winds: w.winds.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h, dir: z.dir, active: windActive(w, z), period: z.period, on: z.on, phase: z.phase })),
@@ -84,7 +104,12 @@ export function updateHazards(w) {
     p.onMover = null;
     for (const m of w.movers) {
       const ox = m.x, oy = m.y;
-      if (m.kind === 'mover') {
+      if (m.ride) stepRide(w, m, prevOn === m && alive);
+      else if (m.orbit) {
+        const a = (w.frame / m.orbit.period + m.orbit.ph) * Math.PI * 2;
+        m.x = m.x0 + Math.cos(a) * m.orbit.r - m.w / 2;
+        m.y = m.y0 + Math.sin(a) * m.orbit.r;
+      } else if (m.kind === 'mover') {
         const k = (1 - Math.cos(((w.frame + m.phase) / m.period) * Math.PI * 2)) / 2;
         m.x = m.x0 + m.dx * k;
         m.y = m.y0 + m.dy * k;
@@ -191,7 +216,7 @@ export function updateHazards(w) {
   } else if (p.heat > 0) p.heat = Math.max(0, p.heat - 2);
   // --- blight fog ---
   // (the Spirit Charm thins it to a third; the Heart of the Grove makes you immune)
-  if (w.hz.blight && (bodyT === T.BLIGHT || feetT === T.BLIGHT) && (w.stats.res.blight || 0) < 1) {
+  if (w.hz.blight && (bodyT === T.BLIGHT || feetT === T.BLIGHT) && (w.stats.res.blight || 0) < 1 && !w.cheat.god) {
     const res = w.stats.res.blight || 0;
     const charm = w.hasKey('spiritCharm') ? 0.35 : 1;
     p.blightAcc = (p.blightAcc || 0) + 0.22 * (1 - res) * charm * w.diff.dmgTaken;
@@ -213,12 +238,12 @@ export function updateHazards(w) {
       continue;
     }
     if ((w.frame + g.off) % GEYSER_PERIOD === GEYSER_WARN) w.emit('geyser', { x: g.x, y: g.y });
-    const top = g.y - GEYSER_H * TS;
+    const top = g.y - (g.high || GEYSER_H) * TS;
     if (Math.abs(p.x - g.x) < 10 && p.y > top && p.y - p.h < g.y) {
       p.vy = Math.min(p.vy, -6.4);
       p.grounded = false;
       p.springBoost = true;
-      if (!g.hit && !w.hasKey('flameGuard')) {
+      if (!g.hit && g.skin !== 'steam' && !w.hasKey('flameGuard')) {
         g.hit = true;
         w.damagePlayer(9, { el: 'fire', x: g.x, noKb: true, hazard: true });
       }
@@ -310,9 +335,9 @@ function updateRopes(w) {
   }
 }
 
-function lavaFall(w) {
+export function lavaFall(w) {
   const p = w.player;
-  const dmg = Math.max(8, Math.round(p.maxHp * (w.hasKey('flameGuard') ? 0.08 : 0.2) * w.diff.dmgTaken));
+  const dmg = w.cheat.god ? 0 : Math.max(8, Math.round(p.maxHp * (w.hasKey('flameGuard') ? 0.08 : 0.2) * w.diff.dmgTaken));
   p.heat = 0;
   w.emit('lava', { x: p.x, y: p.y });
   p.hp -= dmg;

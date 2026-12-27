@@ -44,6 +44,13 @@ export function hpColor(frac) {
   return frac > 0.5 ? p.good : frac > 0.25 ? p.mid : p.bad;
 }
 
+// What the paper doll wears: the gear, plus the second sword's saya (M10).
+export function dollGear(gear) {
+  const eq = shownGear(gear.equipped);
+  const id = gear.second && gear.second.saya;
+  return id ? [{ ...eq, saya2: id }, { ...gear.dyes, saya2: gear.dyes2 && gear.dyes2.saya }] : [eq, gear.dyes];
+}
+
 // Equipment as drawn: hides the head slot when "hide headgear" is on.
 export function shownGear(equipped) {
   if (!settings.hideHeadgear || !equipped || !equipped.head) return equipped;

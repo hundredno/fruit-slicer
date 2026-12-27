@@ -18,6 +18,8 @@ export const T = {
   UPDRAFT: 22, // rising wind column (Act 4): lifts you with the Gale Sheath
   ROCK: 23, // rockfall (Act 5): solid; slashes break it with the Stonebreaker
   SPIRIT: 24, // spirit bridge (Act 6): a platform only with the Spirit Charm; phases in and out
+  ECHO: 26, // echo platform (Act 2): a platform for a while after a bell is struck
+  PALISADE: 27, // wooden barricade: solid, three slashes bring it down
   ZAP: 25, // lightning platform (Act 5): a platform that blinks out on a timer
 };
 
@@ -34,7 +36,7 @@ export function spiritState(frame) {
   return t < SPIRIT_T.warn ? 'on' : t < SPIRIT_T.off ? 'warn' : 'off';
 }
 const SOLID = new Uint8Array(32);
-for (const t of [T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK]) SOLID[t] = 1;
+for (const t of [T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK, T.PALISADE]) SOLID[t] = 1;
 export const isSolidTile = (t) => SOLID[t] === 1;
 
 export class Level {
@@ -49,11 +51,12 @@ export class Level {
     this.pxH = this.h * TS;
     this.version = 0; // bumps when tiles change (renderer re-bakes dynamic tiles)
     this.frame = 0; // the world's frame (timed platforms)
+    this.echoUntil = -1; // echo platforms hold until this frame
     this.spiritOn = false; // spirit bridges are solid (Spirit Charm + phase)
   }
   // Tiles that act as one-way platforms right now.
   plat(t, tx) {
-    return t === T.ONEWAY || (t === T.SPIRIT && this.spiritOn) || (t === T.ZAP && zapState(this.frame, tx) !== 'off');
+    return t === T.ONEWAY || (t === T.ECHO && this.frame < this.echoUntil) || (t === T.SPIRIT && this.spiritOn) || (t === T.ZAP && zapState(this.frame, tx) !== 'off');
   }
   tile(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;
@@ -103,7 +106,7 @@ export class LevelBuilder {
   }
   // Debug helper: ASCII dump.
   ascii() {
-    const ch = { 0: '.', 1: '#', 2: 'S', 3: 'B', 4: '=', 5: 'v', 6: 'C', 7: 'T', 8: 'G', 9: 'K', 10: 'L', 11: 'I', 12: 'w', 13: ',', 14: 'H', 15: '<', 16: '>', 17: '_', 18: 'Y', 19: 's', 20: 'c', 21: '%', 22: '^', 23: 'R', 24: '~', 25: 'z' };
+    const ch = { 0: '.', 1: '#', 2: 'S', 3: 'B', 4: '=', 5: 'v', 6: 'C', 7: 'T', 8: 'G', 9: 'K', 10: 'L', 11: 'I', 12: 'w', 13: ',', 14: 'H', 15: '<', 16: '>', 17: '_', 18: 'Y', 19: 's', 20: 'c', 21: '%', 22: '^', 23: 'R', 24: '~', 25: 'z', 26: 'e', 27: 'P' };
     const rows = [];
     for (let y = 0; y < this.h; y++) {
       let r = '';

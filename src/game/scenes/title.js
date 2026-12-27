@@ -1,7 +1,7 @@
 // Title: animated backdrop, quality sampling (spec 2.3), New Game / Continue /
 // Settings. The DOM loading overlay doubles as the title menu so the first
 // paint and the interactive menu are the same screen.
-import { shownGear } from '../../core/a11y.js';
+import { dollGear } from '../../core/a11y.js';
 import { h, btn, openOverlay } from '../ui/dom.js';
 import { openComingSoon } from '../ui/soon.js';
 import { openSettings } from '../ui/settingsPanel.js';
@@ -39,7 +39,7 @@ export const titleScene = {
     menu.appendChild(btn('Multiplayer: coming soon', () => openComingSoon(), 'alt soonbtn'));
     audio.music('title');
     const gear = save ? profile.gear() : { equipped: DEFAULT_LOOK, dyes: {} };
-    this.doll = bakeSamurai(shownGear(gear.equipped), gear.dyes);
+    this.doll = bakeSamurai(...dollGear(gear));
     this.katana = bakeKatana(gear.equipped, gear.dyes);
     if (!quality.sampled) {
       quality.startSampling();

@@ -1,13 +1,15 @@
 // Campaign progress (pure, testable): unlock states, stars, banking a run into
 // the save, first-clear rewards, health bars, shop discovery and stock, map
 // basket refills and side-quest counters.
-import { addItem, ownsItem, isCampaignLevel } from '../core/save.js';
+import { addItem, ownsItem, isCampaignLevel, isStoryLevel, isPathLevel, grantSecond } from '../core/save.js';
 import { ACTS, levelDef, allLevelIds } from '../data/levels.js';
 import { FOOD } from '../data/food.js';
 import { ITEMS, droppable, SLOTS } from '../data/items.js';
 import { Rng, hashStr } from '../core/rng.js';
 import { QUESTS } from '../data/quests.js';
 import { DYE_IDS } from '../data/dyes.js';
+import { isLastLevel, lastLevel } from '../data/campaign.js';
+import { PATHS, pathIds } from '../data/paths.js';
 
 export const isCleared = (save, id) => !!(save.best && save.best[id]);
 
@@ -21,6 +23,25 @@ export const ACT_GATES = {
   6: { item: 'spirit_charm', name: 'the blight fog', ability: 'spiritCharm', icon: 'SPIRIT' },
 };
 
+// The whole road for this save: the campaign, then the road of its weapon.
+export const roadIds = (save) => (save.path ? [...allLevelIds(), ...pathIds(save.path.id)] : allLevelIds());
+
+// ---------- the choice of weapon (prompt_4, M10.4) ----------
+// Offered after the ending, once a playthrough; New Game+ opens it again.
+export const storyEnded = (save) => !!save.flags['ended' + (save.ng || 0)] || (!save.ng && !!save.flags.ended);
+export const canChoose = (save) => storyEnded(save) && !save.path;
+// Whoever chose before a weapon was ready may choose once more when it is,
+// each time a new one arrives.
+export const canRechoose = (save) => !!(save.path && (save.path.early || []).some((id) => PATHS[id].ready));
+export function chooseWeapon(save, id) {
+  const p = PATHS[id];
+  if (!p || !p.ready || !(canChoose(save) || canRechoose(save))) return false;
+  save.path = { id, early: Object.keys(PATHS).filter((k) => !PATHS[k].ready) };
+  save.weapon = id;
+  return true;
+}
+export const pathDone = (save) => !!save.path && isCleared(save, pathIds(save.path.id).at(-1));
+
 export function actCleared(save, n) {
   const act = ACTS.find((a) => a.n === n);
   return !!act && isCleared(save, act.levels[act.levels.length - 1].id);
@@ -31,22 +52,41 @@ export function gateOpen(save, n) {
   return !g || ownsItem(save, g.item);
 }
 
+// Is the road beyond this level open? Clearing it opens the road, and so does
+// having been further already (saves from before Acts 1-4 grew to 15 levels).
+export function roadOpen(save, id) {
+  if (isCleared(save, id)) return true;
+  const ids = roadIds(save);
+  const open = save.flags && save.flags.open;
+  for (let i = ids.indexOf(id) + 1; i > 0 && i < ids.length; i++) if (isCleared(save, ids[i]) || (open && open[ids[i]])) return true;
+  return false;
+}
+
+// The level the story goes on with: the first unbeaten one after the furthest
+// beaten one; once the end is reached, whatever was left out on the way.
+export function nextLevel(save) {
+  const ids = roadIds(save);
+  let far = -1;
+  ids.forEach((id, i) => { if (isCleared(save, id) || (save.flags && save.flags.open && save.flags.open[ids[i + 1]])) far = i; });
+  return ids.slice(far + 1).find((id) => !isCleared(save, id)) || ids.find((id) => !isCleared(save, id)) || null;
+}
+
 // 'done' | 'next' | 'locked' | 'gated'
 export function levelState(save, id) {
   if (isCleared(save, id)) return 'done';
-  const ids = allLevelIds();
+  const ids = roadIds(save);
   const i = ids.indexOf(id);
   if (i < 0) return 'locked';
   const def = levelDef(id);
-  const prevOk = i === 0 || isCleared(save, ids[i - 1]);
-  if (!prevOk) return 'locked';
-  if (def.n === 1 && !gateOpen(save, def.act)) return 'gated';
+  if (i > 0 && !roadOpen(save, ids[i - 1])) return 'locked';
+  if (def.n === 1 && !isPathLevel(id) && !gateOpen(save, def.act)) return 'gated';
   return 'next';
 }
 
 export function healthBars(save) {
   let n = 1;
   for (const a of ACTS) if (actCleared(save, a.n)) n++;
+  if (pathDone(save)) n++; // the road of your weapon
   return n;
 }
 
@@ -67,7 +107,7 @@ export function starsFor(save, id, run, total) {
 const popcount = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1);
 export const starCount = (save, id) => popcount((save.best[id] && save.best[id].starsMask) || 0);
 export function totalStars(save) {
-  return Object.keys(save.best).filter(isCampaignLevel).reduce((a, id) => a + starCount(save, id), 0);
+  return Object.keys(save.best).filter(isStoryLevel).reduce((a, id) => a + starCount(save, id), 0);
 }
 
 // Star-total rewards (P8).
@@ -77,7 +117,7 @@ export const STAR_REWARDS = [
   { stars: 15, item: 'tsuka_tiger', label: 'Tiger Wrap' },
   { stars: 20, food: { dragon_roll: 2 }, label: '2 Dragon rolls' },
   { stars: 25, item: 'charm_fortune', label: 'Fortune Knot' },
-  { stars: 30, item: 'tengu_kasa', label: 'Tengu Kasa (3-starred Act 1)' },
+  { stars: 30, item: 'tengu_kasa', label: 'Tengu Kasa' },
 ];
 
 export function claimStarRewards(save) {
@@ -124,7 +164,7 @@ export function bankRun(save, id, world, outcome) {
     save.gold += run.gold;
     for (const d in run.dyes) save.dyes[d] = (save.dyes[d] || 0) + run.dyes[d];
     for (const k in run.food) addFood(save, k, run.food[k]);
-    if (run.secrets.length && isCampaignLevel(id)) {
+    if (run.secrets.length && isStoryLevel(id)) {
       save.flags.secrets = save.flags.secrets || {};
       save.flags.secrets[id] = [...new Set([...foundSecrets(save, id), ...run.secrets])];
     }
@@ -159,9 +199,9 @@ export function bankRun(save, id, world, outcome) {
     res.newBest = !prev || run.frames < prev.time;
     res.stars = starsFor(save, id, run, world.secretsTotal);
     save.best[id] = { time: res.newBest ? run.frames : prev.time, starsMask: res.stars.mask, stars: res.stars.count };
-    if (res.firstClear && isCampaignLevel(id)) {
+    if (res.firstClear && isStoryLevel(id)) {
       const barsBefore = save.flags.bars || 1;
-      st.levelsCleared = Object.keys(save.best).filter(isCampaignLevel).length;
+      st.levelsCleared = Object.keys(save.best).filter(isStoryLevel).length;
       for (const r of firstClearRewards(id)) {
         // key parts and mythicals are never given twice (New Game+ replays the rewards)
         const unique = r.item && (ITEMS[r.item].key || ITEMS[r.item].mythical);
@@ -177,6 +217,8 @@ export function bankRun(save, id, world, outcome) {
         addItem(save, sid);
         res.rewards.push({ item: sid, secret: true });
       }
+      // the swordsmith's gift for the Act 2 boss, together with the Flame Guard
+      if (id === lastLevel(2) && grantSecond(save)) res.secondSword = true;
       const bars = healthBars(save);
       if (bars > barsBefore) res.barGained = true;
       save.flags.bars = bars;
@@ -206,7 +248,7 @@ export function secretRewards(save, id) {
     if (!ownsItem(save, item)) out.push(item);
   };
   if (ACTS.some((a) => a.levels.every((l) => starCount(save, l.id) === 3))) once('dragonDo', 'dragon_do');
-  if ((save.ng || 0) > 0 && id === '1-10') once('cloudGeta', 'cloud_geta');
+  if ((save.ng || 0) > 0 && isCampaignLevel(id) && isLastLevel(id) && id[0] === '1') once('cloudGeta', 'cloud_geta');
   return out;
 }
 
@@ -223,6 +265,7 @@ export function startNewGamePlus(save) {
   save.chests = {};
   save.baskets = {};
   save.map = null;
+  save.path = null; // the weapon stays; the fork opens again after the ending
   const keep = {};
   for (const k of ['shop', 'ended', 'dragonDo', 'cloudGeta', 'rivalMet', 'clears']) if (save.flags[k] != null) keep[k] = save.flags[k];
   for (const k in save.flags) if (/^ended\d+$/.test(k)) keep[k] = save.flags[k];
