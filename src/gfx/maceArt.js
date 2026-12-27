@@ -1,19 +1,14 @@
 // The mace as drawn (M11): the same six parts as the katana, reforged. Baked
 // into the same kind of turning sprite, so drawKatana() draws either weapon.
-import { PixelBuf, makeCanvas, ctx2d, rotateNN, shade } from './canvas.js';
+import { PixelBuf, makeCanvas, ctx2d, shade } from './canvas.js';
 import { ITEMS } from '../data/items.js';
-import { DYES } from '../data/dyes.js';
 import { hashStr } from '../core/rng.js';
 import { weaponPart, heldWeapon } from '../data/mace.js';
-import { ANGLES, bakeKatana, katanaPreview, partIcon } from './katanaArt.js';
+import { bakeKatana, katanaPreview, partIcon } from './katanaArt.js';
+import { partColors as col, turnSprite, bakeSpear, paintSpear } from './spearArt.js';
 
 const OUT = '#1a0f14';
 const cache = new Map();
-function col(id, dye) {
-  const d = ITEMS[id], c = { ...((d && d.colors) || {}) };
-  if (dye && DYES[dye]) c.p = DYES[dye].color;
-  return { p: c.p || '#8b9199', s: c.s || shade(c.p || '#8b9199', 0.35), t: c.t || shade(c.p || '#8b9199', -0.4) };
-}
 
 // Five kinds of head; each blade always becomes the same one.
 const KIND = {
@@ -105,30 +100,18 @@ export function bakeMace(eq, dyes = {}) {
   const key = 'mace|' + ['blade', 'tsuba', 'tsuka', 'kashira', 'charm'].map((s) => eq[s] || '-').join('|') + '|' + (dyes.tsuka || '');
   let k = cache.get(key);
   if (k) return k;
-  const { pb, G, mid, len } = paintMace(eq, dyes);
-  const src = pb.toCanvas(), R = Math.max(src.width - G, 12) + 2, S = R * 2;
-  const right = makeCanvas(S, S), left = makeCanvas(S, S);
-  ctx2d(right).drawImage(src, R - G, R - mid);
-  const fg = ctx2d(left);
-  fg.translate(0, S);
-  fg.scale(1, -1);
-  fg.drawImage(right, 0, 0);
-  const turn = (c) => Array.from({ length: ANGLES }, (_, i) => rotateNN(c, (i / ANGLES) * Math.PI * 2, S));
-  const blade = ITEMS[eq.blade];
-  k = { right: turn(right), left: turn(left), size: S, bladeLen: len - HEAD_R, headR: HEAD_R, mace: true, key, glow: blade && (blade.rarity === 'legendary' || blade.rarity === 'mythical') ? blade.colors.s : null };
-  // (it is never half in a sheath)
-  const whole = { get: (i, facing) => (facing < 0 ? k.left : k.right)[i] };
-  k.sets = { half: whole, hilt: whole };
+  const q = paintMace(eq, dyes), blade = ITEMS[eq.blade];
+  k = Object.assign(turnSprite(q), { bladeLen: q.len - HEAD_R, headR: HEAD_R, mace: true, key, glow: blade && (blade.rarity === 'legendary' || blade.rarity === 'mythical') ? blade.colors.s : null });
   if (cache.size > 6) cache.delete(cache.keys().next().value);
   cache.set(key, k);
   return k;
 }
-export const bakeWeapon = (weapon, eq, dyes) => (weapon === 'mace' ? bakeMace(eq, dyes) : bakeKatana(eq, dyes));
+export const bakeWeapon = (weapon, eq, dyes) => (weapon === 'mace' ? bakeMace(eq, dyes) : weapon === 'spear' ? bakeSpear(eq, dyes) : bakeKatana(eq, dyes));
 
 // Large preview for the menus, with the back harness underneath.
 export function weaponPreview(eq, dyes = {}, scale = 1, weapon = heldWeapon()) {
-  if (weapon !== 'mace') return katanaPreview(eq, dyes, scale);
-  const { pb } = paintMace(eq, dyes);
+  if (weapon !== 'mace' && weapon !== 'spear') return katanaPreview(eq, dyes, scale);
+  const { pb } = weapon === 'spear' ? paintSpear(eq, dyes) : paintMace(eq, dyes);
   const src = pb.toCanvas(), strap = eq.saya ? 5 : 0;
   const c = makeCanvas(src.width * scale, (src.height + strap) * scale), g = ctx2d(c);
   g.drawImage(src, 0, 0, src.width * scale, src.height * scale);

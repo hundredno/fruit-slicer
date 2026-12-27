@@ -137,12 +137,12 @@ function tall({ shape, rise, sky = SKY, seed }) {
   }[shape] || ((t) => (low + high) / 2 + Math.sin((t + wave) * 9) * (low - high) * 0.5);
   return { h, line };
 }
-const STEADY = new Set(['shrine', 'secretWall', 'secretHigh', 'secretShaft', 'secretUpdraft', 'secretRock', 'secretSpirit', 'secretRift', 'secretVent', 'merchant', 'rival', 'rivalAhead']);
+const STEADY = new Set(['shrine', 'secretWall', 'secretHigh', 'secretShaft', 'secretUpdraft', 'secretRock', 'secretSpirit', 'secretRift', 'secretVent', 'secretVault', 'merchant', 'rival', 'rivalAhead']);
 export const STRUCTURE = STEADY; // blocks every level shares, not part of a kit
 
 export function generateLevel(def0, act) {
-  const tune = levelTuning(act.n, def0.n);
-  const def = { ...def0, length: tune.length, tune };
+  const tune = levelTuning(act.n, def0.n, String(def0.id)[0]);
+  const def = { ...def0, length: tune.length + (def0.more || 0), tune };
   const rng = new Rng(def.seed);
   const shape = shapeOf(def);
   const b = new LevelBuilder(def.length * 44 + 160, shape.h);
@@ -234,7 +234,7 @@ function pickBlock({ c, CH, def, act, rng, park, used, parks, i, N, prev, target
   if (!pool.length) pool = tries.filter((q) => err(q) <= off + 1);
   if (!pool.length) pool = tries.length ? tries : [{ id: def.kit[0], dg: 0 }];
   void N; void act;
-  return rng.weighted(pool.map((q) => [q.id, (used.has(q.id) ? 1 : 4) * (def.rise && def.kit.indexOf(q.id) < 5 ? 2.5 : 1) * Math.exp(-err(q) / 2.5) + 1e-4]));
+  return rng.weighted(pool.map((q) => [q.id, (used.has(q.id) ? 1 : 4) * ((def.rise || def.fast) && def.kit.indexOf(q.id) < 5 ? 2.5 : 1) * Math.exp(-err(q) / 2.5) + 1e-4]));
 }
 
 // ---------- what a shape does to the land ----------

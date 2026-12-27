@@ -2,6 +2,7 @@
 // elements and parry timing.
 import { slashEnvironment } from './hazards.js';
 import { floorAt } from './setPowers.js';
+import { spearMult, RUSHING } from './spear.js';
 import { maceMult, smash, breakShield, dent, ringReach, GOOD_DROP } from './mace.js';
 
 export const ARC_HALF = [1.2, 1.2, 1.45];
@@ -9,6 +10,8 @@ export const ARC_HALF = [1.2, 1.2, 1.45];
 export const CUT_MOVES = ['vertical', 'horizontal', 'stab'];
 // the mace's string ends in an overhead blow instead of the stab
 export const MACE_CUTS = ['vertical', 'horizontal', 'crush'];
+// the spear: a thrust, and a second at once is the Whirl
+export const SPEAR_CUTS = ['thrust', 'whirl'];
 export const COMBO_MULT = [1, 1.15, 1.7];
 // Cutting combos: the harder the input, the harder the hit.
 export const MOVES = {
@@ -34,12 +37,18 @@ export const MOVES = {
   drop: { name: 'Meteor Drop', mult: 1.6 },
   ring: { name: 'Ground Ring', mult: 1, dur: 13, half: Math.PI, reach: 1.3 },
   upswing: { name: 'Rising Swing', mult: 2.2, dur: 12, half: 2.1, reach: 1.25 },
+  // the spear (M12); see sim/spear.js. ride: what the levelled point does as you run
+  thrust: { mult: 1, dur: 13 },
+  whirl: { name: 'Whirl', mult: 1.15, dur: 20, half: Math.PI, reach: 0.85 },
+  lance: { name: 'Lance Charge', mult: 1, dur: 15, ride: 1 },
+  vault: { name: 'Vault', mult: 1.25, dur: 16 },
 };
 // Two quick slashes make the X; a steadier rhythm makes the Three-Cut.
 export const X_WINDOW = 12, X_COOLDOWN = 90;
 // The other two-sword combos follow a one-sword one: a slash this soon after it.
 export const FOLLOW = 38;
-export const THRUSTS = new Set(['stab', 'step', 'riposte', 'twincounter']);
+export const THRUSTS = new Set(['stab', 'step', 'riposte', 'twincounter', 'thrust', 'lance', 'vault']);
+const SPEARS = new Set(['thrust', 'lance', 'vault']);
 export const CHARGE_FRAMES = 36; // Moon Cut: hold slash this long (0.6 s)
 export const BUFFER_FRAMES = 9; // a slash pressed this late in another still counts
 // Inputs that lead into a combo have to follow each other this closely (frames).
@@ -134,7 +143,7 @@ export function startSlash(world, p, f, move = null) {
   const quick = p.sheath === 'in';
   p.sheath = 'out';
   p.idleT = 0;
-  const mace = st.weapon === 'mace', cuts = mace ? MACE_CUTS : CUT_MOVES;
+  const mace = st.weapon === 'mace', spear = st.weapon === 'spear', cuts = mace ? MACE_CUTS : spear ? SPEAR_CUTS : CUT_MOVES;
   const M = move && MOVES[move];
   if (M && move !== 'sweep') {
     // a cutting combo: it picks its own direction (the Moon Cut follows your aim)
@@ -145,7 +154,9 @@ export function startSlash(world, p, f, move = null) {
         if (d < bd) { bd = d; best = fr; }
       }
       if (best) angle = Math.atan2(best.y - best.r - sy, best.x - sx);
-    } else if (move !== 'moon' && move !== 'xslash') {
+    } else if (move === 'vault' && !f.aim && f.aimAngle == null && !assisted) {
+      angle = p.facing > 0 ? 0.6 : Math.PI - 0.6; // down at them from up there
+    } else if (!['moon', 'xslash', 'lance', 'vault'].includes(move)) {
       if (move === 'wall') p.facing = p.wallAway; // always across the gap, even with the stick still at the wall
       const a = move === 'wall' ? 0.25 : move === 'rising' || move === 'upswing' ? -0.85 : move === 'scissor' ? -0.5 : 0;
       angle = p.facing > 0 ? a : Math.PI - a;
@@ -162,24 +173,25 @@ export function startSlash(world, p, f, move = null) {
   } else {
     // (a slash can also start in the last few frames of the one before)
     const comboOk = (p.slash || world.frame - p.lastSlashEnd <= 20) && (p.lastMove === 'swipe' || cuts.includes(p.lastMove));
-    p.comboStep = comboOk ? (p.comboStep + 1) % 3 : 0;
+    p.comboStep = comboOk ? (p.comboStep + 1) % cuts.length : 0;
     if (p.comboStep === 0) p.string = [false, false, false];
   }
   const kind = move || (swipe ? 'swipe' : cuts[p.comboStep]);
-  let dur = Math.max(8, Math.round((kind === 'stab' ? 17 : kind === 'sweep' ? 18 : (M && M.dur) || 15) / st.aspdMult));
-  if (quick) dur = Math.max(7, dur - 3);
+  let dur = Math.max(8, Math.round((kind === 'stab' ? 17 : kind === 'sweep' ? 18 : (M && M.dur) || 15) / (st.aspdMult * world.mods.aspd)));
+  if (quick && !spear) dur = Math.max(7, dur - 3);
   const draw = quick || world.frame - p.lastSlashFrame > 90;
   p.lastSlashFrame = world.frame;
   p.slashTick = world.ticks || 0;
   p.lastMove = kind;
   p.slash = { id: ++world.slashSeq, angle, step: p.comboStep, move: kind, t: 0, dur, hit: new Set(), swipe, kills: 0, draw, quick, assisted, air: !p.grounded, dir: p.comboStep === 1 ? -1 : 1 };
   p.slashCd = dur - 4;
+  if (f.lance != null) { p.slash.lance = f.lance; p.slash.reach = 1 + 0.5 * f.lance; }
   // remembered for Afterimage: the last five cuts
   p.cuts = [...(p.cuts || []).slice(-4), { angle: c0(angle), mult: 0.6 + 0.25 * ((M && M.mult) || (kind === 'stab' ? 1.4 : 1)), el: st.el || null }];
   const c = Math.cos(angle);
   if (c > 0.2) p.facing = 1;
   else if (c < -0.2) p.facing = -1;
-  world.emit('slash', { x: sx, y: sy, angle, step: p.comboStep, move: kind, swipe, draw, quick, reach: st.reachPx, sweep: p.slash.dir, two: !!(M && M.two) });
+  world.emit('slash', { x: sx, y: sy, angle, step: p.comboStep, move: kind, swipe, draw, quick, reach: st.reachPx * (p.slash.reach || 1), sweep: p.slash.dir, two: !!(M && M.two) });
   if (move === 'crossing') startCrossing(world, p);
   // the Rising Swing takes you up with it
   if (move === 'upswing') { p.vy = Math.min(p.vy, -7); p.springBoost = true; p.leapT = 0; }
@@ -286,6 +298,12 @@ function moveHits(s, p, f, sx, sy, reach) {
     const ahead = (f.x - p.x) * p.facing;
     if (ahead > -10 && ahead - f.r <= reach * M.reach && f.y <= p.riseY + 6 && f.y > p.y - 44) return { cutAngle: s.angle, offset: 0, perfect: false, ang };
   }
+  if (SPEARS.has(s.move)) {
+    // one straight line, through everything on it
+    const R = reach * (s.reach || 1), a = s.angle, t = dx * Math.cos(a) + dy * Math.sin(a), off = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
+    if (t < -f.r || t - f.r > R || off > f.r + 7) return null;
+    return { cutAngle: a, offset: Math.max(-f.r * 0.8, Math.min(f.r * 0.8, dy * Math.cos(a) - dx * Math.sin(a))), perfect: !s.assisted && off < f.r * 0.25 && t >= R * 0.72, ang };
+  }
   if (M && M.half) {
     const diff = wrapAngle(ang - s.angle);
     if (dist - f.r > reach * M.reach || (M.flat && Math.abs(dy) > M.flat + f.r)) return null;
@@ -319,6 +337,16 @@ export function updateSlash(world, p) {
   const activeEnd = Math.ceil(s.dur * 0.6);
   const M = MOVES[s.move];
   const half = (M && M.half) || ARC_HALF[s.step];
+  // the Vault comes down point first, and stays out until you land
+  if (s.move === 'vault' && p.state === 'normal') {
+    if (!p.grounded && (s.dive = (s.dive || 0) + 1) < 60) {
+      if (s.dive === 1) { p.vx = p.facing * Math.max(3, Math.abs(p.vx)); p.springBoost = false; }
+      p.vy = Math.max(p.vy, 5.4);
+      if (s.t > 5) s.t = 5;
+      p.slashCd = 6;
+    }
+    if (s.hit.size) p.inv = Math.max(p.inv, 12);
+  }
   // the combos that carry you: a lunge along solid ground, a flight off a wall
   if (s.move === 'step' && s.t <= 8 && p.state === 'normal' && p.grounded && groundAhead(world, p)) p.vx = p.facing * 4.8;
   if (s.move === 'wall' && s.t <= 9 && p.state === 'normal' && !p.grounded) {
@@ -331,7 +359,7 @@ export function updateSlash(world, p) {
     world.spawnProjectile({ type: 'xcut', x: sx + Math.cos(a) * 14, y: sy + Math.sin(a) * 14, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, angle: a, r: 12, dmg: st.damage * MOVES.xslash.mult + off, owner: 'player', pierce: true, el: st.el, life: 44, hitSet: s.hit });
   }
   if (s.t >= 2 && s.t <= activeEnd) {
-    const reach = st.reachPx;
+    const reach = st.reachPx * (s.reach || 1);
     for (const f of world.fruits) {
       if (f.dead || s.hit.has(f.id)) continue;
       const h = moveHits(s, p, f, sx, sy, reach);
@@ -378,7 +406,7 @@ function groundAhead(world, p) {
   return true;
 }
 
-function blockedByShield(f, p) {
+export function blockedByShield(f, p) {
   if (!f.shield || f.state === 'stagger' || f.stun > 0 || f.frozen > 0) return false;
   const side = Math.sign(p.x - f.x) || 1;
   if (side !== f.facing) return false;
@@ -386,10 +414,12 @@ function blockedByShield(f, p) {
   return !overhead;
 }
 
-const KB = { crush: 2.6, ring: 2, upswing: 0.8, xslash: 2, scissor: 0.8, twincounter: 3, stab: 3, sweep: 0.6, step: 2, wall: 2, rising: 0.8, riposte: 2.5, moon: 3.2, blossom: 3 };
+const KB = { lance: 3, vault: 2.6, whirl: 2.2, thrust: 1.3, crush: 2.6, ring: 2, upswing: 0.8, xslash: 2, scissor: 0.8, twincounter: 3, stab: 3, sweep: 0.6, step: 2, wall: 2, rising: 0.8, riposte: 2.5, moon: 3.2, blossom: 3 };
 
 function slashHit(world, p, f, s, hit) {
   const st = world.stats;
+  // a full charge at a run goes through a shield
+  if (s.lance >= 1 && p.fast >= RUSHING && blockedByShield(f, p)) breakShield(world, f);
   if (blockedByShield(f, p)) {
     world.emit('block', { x: f.x + f.facing * f.r, y: f.y - f.r, id: f.id });
     p.vx -= Math.sign(f.x - p.x) * 1.6;
@@ -412,9 +442,12 @@ function slashHit(world, p, f, s, hit) {
     dmg *= maceMult(world, p, s, MOVES[s.move] ? MOVES[s.move].mult : COMBO_MULT[s.step]);
     if (f.shield && s.blocks >= GOOD_DROP) breakShield(world, f);
     dent(world, f, s.blocks);
+  } else if (st.weapon === 'spear') {
+    s.speed = Math.max(s.speed || 0, spearMult(world, p));
+    dmg *= s.speed * (MOVES[s.move] ? MOVES[s.move].mult : COMBO_MULT[s.step]) * (1 + 1.3 * (s.lance || 0));
   } else if (MOVES[s.move]) dmg *= MOVES[s.move].mult;
   else dmg *= COMBO_MULT[s.step];
-  if (s.quick && st.weapon !== 'mace') dmg *= QUICK_DRAW_MULT;
+  if (s.quick && st.weapon === 'katana') dmg *= QUICK_DRAW_MULT;
   if (s.draw) dmg *= 1 + st.draw;
   if (st.lowHpDmg && p.hp < p.maxHp / 2) dmg *= 1 + st.lowHpDmg;
   const grip = st.passives.includes('spiritGrip') && ++world.player.gripN % 5 === 0;

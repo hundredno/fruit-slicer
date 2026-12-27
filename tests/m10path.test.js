@@ -248,7 +248,7 @@ describe('choosing a weapon', () => {
   it('opens its own road only, and is locked for the playthrough', () => {
     const s = done();
     expect(canChoose(s)).toBe(true);
-    expect(chooseWeapon(s, 'spear')).toBeFalsy(); // still in the forge
+    expect(chooseWeapon(s, 'axe')).toBeFalsy();
     expect(chooseWeapon(s, 'katana')).toBeTruthy();
     expect(canChoose(s)).toBe(false);
     expect(chooseWeapon(s, 'mace')).toBeFalsy();
@@ -260,7 +260,7 @@ describe('choosing a weapon', () => {
   });
   it('gives an early chooser one free change as each new weapon arrives', () => {
     const s = done();
-    PATHS.mace.ready = false; // someone who chose in M10
+    PATHS.mace.ready = PATHS.spear.ready = false; // someone who chose in M10
     chooseWeapon(s, 'katana');
     expect(canRechoose(s)).toBe(false);
     try {
@@ -272,7 +272,7 @@ describe('choosing a weapon', () => {
       PATHS.spear.ready = true;
       expect(chooseWeapon(s, 'spear')).toBe(true);
       expect(chooseWeapon(s, 'katana')).toBe(false);
-    } finally { PATHS.mace.ready = true; PATHS.spear.ready = false; }
+    } finally { PATHS.mace.ready = PATHS.spear.ready = true; }
   });
   it('survives saving and export, and opens again in New Game+', () => {
     const s = done();

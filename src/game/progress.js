@@ -268,7 +268,7 @@ export function startNewGamePlus(save) {
   save.path = null; // the weapon stays; the fork opens again after the ending
   const keep = {};
   for (const k of ['shop', 'ended', 'dragonDo', 'cloudGeta', 'rivalMet', 'clears']) if (save.flags[k] != null) keep[k] = save.flags[k];
-  for (const k in save.flags) if (/^ended\d+$/.test(k)) keep[k] = save.flags[k];
+  for (const k in save.flags) if (/^(ended\d+|road_\w+)$/.test(k)) keep[k] = save.flags[k];
   keep.bars = 1;
   keep.ngDiff = save.difficulty;
   save.flags = keep;

@@ -82,7 +82,7 @@ export function toFront(w) {
   const spot = safeSpot(w, s.edge);
   if (!spot) return false;
   if (p.rope) p.rope.held = false;
-  Object.assign(p, { x: spot.x, y: spot.y, vx: 0, vy: 0, h: 24, state: 'normal', dash: null, cast: null, slash: null, flip: null, rope: null, slamLanded: false, twinSlam: false, chargeT: 0, slashBuf: null, grounded: true, inv: EDGE_GUARD, facing: 1 });
+  Object.assign(p, { x: spot.x, y: spot.y, vx: 0, vy: 0, h: 24, state: 'normal', dash: null, cast: null, slash: null, flip: null, rope: null, slamLanded: false, twinSlam: false, chargeT: 0, boostT: 0, rushT: 0, swift: 0, lance: null, slashBuf: null, grounded: true, inv: EDGE_GUARD, facing: 1 });
   p.lastSafe = { x: spot.x, y: spot.y };
   w.camera.follow(p, w.level, true);
   w.camera.x = Math.max(w.camera.x, s.edge);

@@ -56,7 +56,7 @@ export const COMBOS = [
     keys: ['parry', '(a hit)', 'slash'], touch: 'PARRY a hit, then SLASH', pad: ['parry', '(a hit)', 'slash'],
   },
   {
-    id: 'moon', name: 'Moon Cut', power: 'x2.2',
+    id: 'moon', not: 'spear', name: 'Moon Cut', power: 'x2.2',
     does: 'Hold slash until the blade shines, then let go: one huge cut.',
     keys: ['(hold)', 'slash', '(let go)'], touch: 'hold SLASH, let go when it shines', pad: ['(hold)', 'slash', '(let go)'],
   },
@@ -107,9 +107,30 @@ export const COMBOS = [
     does: 'Throws the fruit up and takes you with it, ready for a drop.',
     keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
   },
+  // the spear (M12)
+  {
+    id: 'lance', only: 'spear', name: 'Lance Charge', power: 'x0.4 to x2 for each fruit in the way, then up to x4.8, by your speed',
+    does: 'Hold slash: the spear comes up. Run, and its point goes through one fruit after another. Let go for a long last thrust. A full charge at a run breaks shields.',
+    keys: ['(hold)', 'slash', '(run)', '(let go)'], touch: 'hold SLASH, run, let go', pad: ['(hold)', 'slash', '(run)', '(let go)'],
+  },
+  {
+    id: 'whirl', only: 'spear', name: 'Whirl', power: 'x1.15, by your speed',
+    does: 'A second thrust at once becomes a spin that hits all round.',
+    keys: ['slash', 'slash'], touch: 'SLASH, SLASH', pad: ['slash', 'slash'],
+  },
+  {
+    id: 'rush', only: 'spear', name: 'Lance Rush', power: 'x2 for each fruit in the way',
+    does: 'Straight into a full charge at top speed. It stops at ledges.',
+    keys: ['right', 'right', '(hold)', 'slash'], touch: 'flick the stick FORWARD twice, hold SLASH', pad: ['forward', 'forward', '(hold)', 'slash'],
+  },
+  {
+    id: 'vault', only: 'spear', name: 'Vault', power: 'x0.75 to x6, by your speed and charge',
+    does: 'Jump with the spear levelled: twice as high. Let go of slash in the air and you come down on them, point first.',
+    keys: ['(hold)', 'slash', 'jump', '(let go)'], touch: 'hold SLASH, JUMP, let go', pad: ['(hold)', 'slash', 'jump', '(let go)'],
+  },
 ];
 // The combos this samurai can do with this weapon; five need the second sword.
-export const combosFor = (two, weapon = 'katana') => COMBOS.filter((c) => (!c.only || c.only === weapon) && (!c.two || (two && weapon === 'katana')));
+export const combosFor = (two, weapon = 'katana') => COMBOS.filter((c) => (!c.only || c.only === weapon) && c.not !== weapon && (!c.two || (two && weapon === 'katana')));
 
 const KEY_NAMES = { Space: 'SPACE', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', ArrowDown: 'DOWN', ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER' };
 export const keyName = (code) => KEY_NAMES[code] || code.replace(/^Key|^Digit/, '');

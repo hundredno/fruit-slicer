@@ -344,6 +344,26 @@ A('head', 'thunder_kasa', 'Thunderhead Kasa', 'rare', 'light', 1, { armor: 8, ju
 A('body', 'thunder_haori', 'Thunderhead Haori', 'epic', 'light', 1, { armor: 12, move: 0.05, res: { shock: 0.2 } }, { ...MOUNT, set: 'thundermace', shape: 'haori', colors: THUNDER });
 A('legs', 'thunder_hakama', 'Thunderhead Hakama', 'rare', 'light', 1, { armor: 8, move: 0.04, jump: 0.03 }, { ...MOUNT, set: 'thundermace', shape: 'hakama', colors: THUNDER });
 
+// ---------------- Path of Lightning (spear road, S-1 to S-20) ----------------
+const STORMY = { act: 7, road: 'spear' };
+const WINDR = { p: '#e8f4e0', s: '#5ab88a', t: '#2a6a5a' };
+const RAI = { p: '#3a448a', s: '#ffe95c', t: '#a8e8ff' };
+I('blade', 'windrider_blade', 'Windrider Blade', 'epic', { dmg: 30, reach: 30, aspd: 0.04 }, { ...STORMY, set: 'windrider', colors: { p: '#dff0e8', s: '#ffffff', t: '#5ab88a' }, desc: 'It leans the way you are going.' });
+I('tsuba', 'windrider_guard', 'Windrider Guard', 'rare', { parry: 3, move: 0.04 }, { ...STORMY, set: 'windrider', shape: 'ring', colors: { p: WINDR.s, s: WINDR.p } });
+I('saya', 'windrider_saya', 'Windrider Saya', 'rare', { move: 0.05, cdr: 0.07, draw: 0.12 }, { ...STORMY, set: 'windrider', colors: { p: WINDR.t, s: WINDR.p } });
+A('head', 'windrider_band', 'Windrider Band', 'rare', 'light', 1, { armor: 7, move: 0.03 }, { ...STORMY, set: 'windrider', shape: 'band', colors: WINDR });
+A('body', 'windrider_haori', 'Windrider Haori', 'epic', 'light', 1, { armor: 12, move: 0.06, windRes: 0.3 }, { ...STORMY, set: 'windrider', shape: 'haori', colors: WINDR });
+A('legs', 'windrider_hakama', 'Windrider Hakama', 'rare', 'light', 1, { armor: 8, move: 0.04, dash: 0.1 }, { ...STORMY, set: 'windrider', shape: 'hakama', colors: WINDR });
+// The key part of the road: works from the bag, like the others
+A('feet', 'swiftness_boots', 'Boots of Swiftness', 'legendary', 'light', 1, { armor: 8, move: 0.08 }, { ...STORMY, set: 'windrider', ability: 'swiftness', key: true, drop: false, shape: 'boot', colors: { p: '#7ae0c8', s: '#ffe95c', t: '#2a6a7a' }, desc: 'They have somewhere to be.' });
+I('blade', 'raiju_blade', 'Raiju Fang', 'epic', { dmg: 28, reach: 29, el: 'shock', crit: 0.05 }, { ...STORMY, set: 'raiju', colors: { p: '#fff3a6', s: '#ffffff', t: '#4a5ad0' }, desc: 'It was given, not taken. It ran back to be given.' });
+I('tsuka', 'raiju_wrap', 'Raiju Wrap', 'rare', { aspd: 0.15, crit: 0.02 }, { ...STORMY, set: 'raiju', colors: { p: RAI.p, s: RAI.s } });
+I('kashira', 'raiju_cap', 'Raiju Claw Cap', 'rare', { crit: 0.1, kb: 0.15 }, { ...STORMY, set: 'raiju', colors: { p: RAI.s, s: RAI.t } });
+I('charm', 'raiju_charm', 'Tuft of Lightning', 'rare', { cdr: 0.07, crit: 0.04 }, { ...STORMY, set: 'raiju', colors: { p: RAI.s, s: RAI.p } });
+A('head', 'raiju_mask', 'Raiju Mask', 'rare', 'light', 1, { armor: 8, crit: 0.04 }, { ...STORMY, set: 'raiju', shape: 'band', colors: RAI });
+A('body', 'raiju_haori', 'Raiju Haori', 'epic', 'light', 1, { armor: 13, move: 0.05, res: { shock: 0.25 } }, { ...STORMY, set: 'raiju', shape: 'haori', colors: RAI });
+A('legs', 'raiju_hakama', 'Raiju Hakama', 'rare', 'light', 1, { armor: 8, move: 0.05 }, { ...STORMY, set: 'raiju', shape: 'hakama', colors: RAI });
+
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
 export const ITEM_LIST = list;
 

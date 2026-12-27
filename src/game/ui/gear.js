@@ -123,8 +123,8 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
   const state = { tab, slot: tab === 'armour' || tab === 'dye' ? 'head' : 'blade', dye: null, salv: new Set() };
   const body = h('div', { class: 'gbody' });
   const tabs = h('div', { class: 'tabs' });
-  const tabList = full ? [['katana', heldWeapon() === 'mace' ? 'Mace' : 'Katana'], ['armour', 'Armour'], ['sets', 'Sets'], ['fuse', 'Fuse'], ['salvage', 'Salvage'], ['dye', 'Dye']] : [['katana', heldWeapon() === 'mace' ? 'Mace' : 'Katana'], ['armour', 'Armour'], ['sets', 'Sets']];
-  if (hasSecond(save)) tabList.splice(1, 0, ['second', heldWeapon() === 'mace' ? 'On your back' : 'Second sword']);
+  const tabList = full ? [['katana', { mace: 'Mace', spear: 'Spear' }[heldWeapon()] || 'Katana'], ['armour', 'Armour'], ['sets', 'Sets'], ['fuse', 'Fuse'], ['salvage', 'Salvage'], ['dye', 'Dye']] : [['katana', { mace: 'Mace', spear: 'Spear' }[heldWeapon()] || 'Katana'], ['armour', 'Armour'], ['sets', 'Sets']];
+  if (hasSecond(save)) tabList.splice(1, 0, ['second', heldWeapon() !== 'katana' ? 'On your back' : 'Second sword']);
   const goldEl = h('span', { class: 'gold' });
   const panel = h('div', { class: 'panel gear' },
     h('div', { class: 'ghead' }, h('h2', {}, title), goldEl, btn('Close', () => ov.close(), 'sm alt')),
@@ -205,7 +205,7 @@ export function openGear({ full = false, onChange = null, onClose = null, title 
       });
     }) : h('div', { class: 'small' }, 'Nothing for this slot yet. Slice fruit to find more.'));
     body.append(h('div', { class: 'gcols' },
-      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, preview), slotBtns, statsCard(cur), two && weapon === 'mace' ? h('div', { class: 'small' }, 'The mace needs both hands, so this sword stays on your back. It still counts: 35% of its numbers, all of its set parts, and its special powers.') : two ? h('div', { class: 'small' }, 'It cuts just after the first sword, for 60% of its own damage. Its other stats count for 35%. Its parts count fully towards sets (the same part twice counts once), and its special powers join the wheel.') : null, h('div', { class: 'small' }, 'Weight: ' + cur.weight + ' (' + cur.weightClass + ') - light: +5% move; heavy: slower, no flinch.')),
+      h('div', { class: 'gleft' }, h('div', { class: 'prev' }, preview), slotBtns, statsCard(cur), two && weapon !== 'katana' ? h('div', { class: 'small' }, 'The ' + weapon + ' needs both hands, so this sword stays on your back. It still counts: 35% of its numbers, all of its set parts, and its special powers.') : two ? h('div', { class: 'small' }, 'It cuts just after the first sword, for 60% of its own damage. Its other stats count for 35%. Its parts count fully towards sets (the same part twice counts once), and its special powers join the wheel.') : null, h('div', { class: 'small' }, 'Weight: ' + cur.weight + ' (' + cur.weightClass + ') - light: +5% move; heavy: slower, no flinch.')),
       h('div', { class: 'gright' }, h('h3', {}, slotName(state.slot, as)), list),
     ));
   }

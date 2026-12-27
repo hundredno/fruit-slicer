@@ -36,6 +36,8 @@ import { achievements } from '../achievements.js';
 
 // The scenes an act's last level ends on (whatever number that is).
 export function endScenes(id) {
+  const road = pathOfLevel(id);
+  if (road && id.endsWith('-20')) return [[road + '_end', true]];
   if (!isCampaignLevel(id) || !isLastLevel(id)) return [];
   const a = parseInt(id, 10);
   return a === 1 ? [['act1_end', false], ['dash_tutorial', false]] : a === 6 ? [['ending', true]] : [['act' + a + '_end', false]];
@@ -187,6 +189,13 @@ export const levelScene = {
           const save = profile.save;
           save.flags.ended = true;
           save.flags['ended' + (save.ng || 0)] = true;
+          profile.write();
+          achievements.check(save, {});
+        },
+        // a road walked to its end (kept through New Game+)
+        roadEnded: () => {
+          const save = profile.save;
+          save.flags['road_' + pathOfLevel(this.levelId)] = true;
           profile.write();
           achievements.check(save, {});
         },
@@ -377,6 +386,7 @@ export const levelScene = {
   update() {
     const w = this.world;
     if (!w) return;
+    input.noDrag = w.stats.weapon === 'spear';
     const f = input.consume((x, y) => this.toWorld(x, y));
     if (this.cut) {
       if (this.fin) this.endFinisher();

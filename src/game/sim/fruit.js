@@ -156,6 +156,33 @@ const BEHAVIOUR = {
     physics(world, f);
   },
 
+  // The Lightning Lychee: runs from you, stops for breath, never jumps to its death.
+  lychee(world, f, { dx, adx, speed }) {
+    f.t--;
+    const near = f.aggro && adx < 210;
+    if (f.state === 'idle') {
+      f.vx *= 0.8;
+      if (near && f.t <= 0) { setState(f, 'flee', 200); f.facing = -Math.sign(dx) || 1; world.emit('charge', { x: f.x, y: f.y }); }
+    } else {
+      f.vx = f.facing * 2.5 * speed;
+      if (f.grounded) {
+        const L = world.level, ground = (d) => { const x = f.x + f.facing * d; for (let k = 4; k <= 52; k += 16) if (L.solidAt(x, f.y + k) || L.tileAt(x, f.y + k) === 4) return true; return false; };
+        if (!ground(14)) {
+          // over a short gap, else back the way it came
+          if (ground(56) || ground(72)) f.vy = -4.6;
+          else { f.facing = -f.facing; f.vx = 0; }
+        } else if (f.animT % 34 === 0) f.vy = -2.2;
+        if (L.solidAt(f.x + f.facing * 13, f.y - 6)) f.vy = -4.8;
+        // cornered against something it cannot clear
+        if (Math.abs(f.x - (f.lx ?? -99)) < 0.5 && ++f.stuck > 20) { f.facing = -f.facing; f.stuck = 0; }
+        f.lx = f.x;
+        f.stuck = f.stuck || 0;
+      }
+      if (f.t <= 0) setState(f, 'idle', near ? 46 : 20);
+    }
+    physics(world, f);
+  },
+
   coconut(world, f, { dx, adx, dy, speed }) {
     f.t--;
     switch (f.state) {

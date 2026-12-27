@@ -118,6 +118,9 @@ export function tintStrip(c, look) {
 // ---------- weather ----------
 // c: colours, n: how many on a full-quality screen, v: speed, s: size [w, h],
 // sway, blink, up: only the lower part of the screen, fg: also a haze.
+// What a road's own bosses wear, ride or trail (fruit def.extra), added with its art.
+export const FRUIT_EXTRAS = {};
+
 export const WEATHER = {
   leaves: { c: ['#8ad05a', '#5aa04a', '#e8c04a'], n: 16, v: [-0.5, 0.45], s: [2, 1], sway: 8 },
   goldLeaves: { c: ['#f0c040', '#e88a3a', '#d85a3a'], n: 22, v: [-0.55, 0.5], s: [2, 1], sway: 9 },

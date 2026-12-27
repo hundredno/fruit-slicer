@@ -363,7 +363,7 @@ const ARENAS = {
 
 // ---------- the twenty levels ----------
 const L = (n, name, biome, music, shape, sig, captain, pool, look, kit, more = {}) => ({
-  id: 'K-' + n, n, name, seed: 8000 + n * 137, biome, music, shape, sig, captain, pool, look, kit: kit.split(' '), scroll: 0.4 + (0.2 * (n - 1)) / 19, secretKinds: ['secretWall', 'secretHigh'], ...more,
+  id: 'K-' + n, n, name, seed: 8000 + n * 137, biome, music: n % 3 === 1 || n === 20 ? 'edge' : music, shape, sig, captain, pool, look, kit: kit.split(' '), scroll: 0.4 + (0.2 * (n - 1)) / 19, secretKinds: ['secretWall', 'secretHigh'], ...more,
 });
 const levels = [
   L(1, 'Moving Mist', 'orchard', 'orchard', 'road', 'mistBanks', 'captain_kasumi', { fig: 2, coconut: 1, blueberry: 1 },
@@ -414,7 +414,7 @@ const chunks = {};
 for (const a of [ACT6, ACT5, ACT4, ACT3, ACT2, ACT1]) for (const k in a.chunks) chunks[k] = a.chunks[k];
 
 export default {
-  n: 7, id: 'katana', path: 'katana', name: 'Path of the Edge', biome: 'orchard', music: 'orchard',
+  n: 7, id: 'katana', path: 'katana', name: 'Path of the Edge', biome: 'orchard', music: 'edge',
   chunks: { ...chunks, ...SIG, ...ARENAS },
   parkour: [ACT1, ACT2, ACT3, ACT4, ACT5, ACT6].flatMap((a) => a.parkour),
   combat: [],

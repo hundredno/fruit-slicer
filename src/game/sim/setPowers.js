@@ -371,6 +371,38 @@ Object.assign(TICK, {
   },
 });
 
+Object.assign(TICK, {
+  // Spears out of the sky, one after another along the road (Windrider).
+  spears(w, e) {
+    for (const s of e.list) {
+      if (e.t !== s.at) continue;
+      for (const f of live(w, (g) => Math.abs(g.x - s.x) < g.r + 11 && g.y > s.y - 120 && g.y - g.r * 2 < s.y + 24)) {
+        // a big one stands under several: each counts for less
+        const n = (e.hits[f.id] = (e.hits[f.id] || 0) + 1);
+        strike(w, e.id, f, e.mult / (1 + (n - 1) * 0.35), { stun: 40, angle: Math.PI / 2, kb: [away(f, s.x), 1.4] });
+      }
+      clearShots(w, s.x, s.y - 20, 30);
+      w.emit('setHit', { id: e.id, x: s.x, y: s.y, r: 12 });
+    }
+    return e.t < e.dur;
+  },
+  // You are the lightning (Raiju): every fourth frame through another fruit.
+  rider(w, e) {
+    if (e.t % 4 === 0 && e.i < e.path.length) {
+      const f = w.fruits.find((g) => g.id === e.path[e.i] && !g.dead);
+      e.i++;
+      if (f) {
+        const last = e.pts.at(-1), x = f.x, y = cyOf(f);
+        e.pts.push({ x: x + (e.i % 2 ? 14 : -14), y: y - 4, t: e.t });
+        strike(w, e.id, f, e.mult, { ...e.o, flat: 2, crit: false, angle: Math.atan2(y - last.y, x - last.x) });
+        w.emit('setHit', { id: e.id, x, y, r: f.r });
+      }
+    }
+    if (e.t === e.dur - 6) { e.pts.push({ x: e.p.x, y: e.p.y - 12, t: e.t }); w.emit('setHit', { id: e.id, x: e.p.x, y: e.p.y, r: 0, all: true }); }
+    return e.t < e.dur;
+  },
+});
+
 export function tickSetPowers(w) {
   const list = w.fx.powers;
   if (!list.length) return;
@@ -512,6 +544,32 @@ Object.assign(POWERS, {
   skyquake: { cast: 16, ok: anyOnScreen, go(w, p) {
     p.inv = Math.max(p.inv, 60);
     add(w, p, 'skyquake', 'skyquake', { ids: live(w, (f) => onScreen(w, f)).map((f) => f.id), at: 34, dur: 62, mult: 2.9, o: { el: 'shock' } });
+  } },
+});
+
+// The Path of Lightning sets
+Object.assign(POWERS, {
+  spearRain: { cast: 14, go(w, p) {
+    // a row of spears along the road ahead; each leans towards a fruit near its place
+    const list = [];
+    for (let i = 0; i < 12; i++) {
+      let x = p.x + p.facing * (34 + i * 25);
+      const near = live(w, (f) => Math.abs(f.x - x) < 26 + f.r && Math.abs(f.y - p.y) < 130).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+      if (near) x = near.x + ((i % 3) - 1) * 5;
+      list.push({ x, y: floorAt(w, x, near ? near.y : p.y, 160) ?? p.y, at: 6 + i * 4 });
+    }
+    add(w, p, 'spears', 'spearRain', { list, dur: 100, mult: 1.35, hits: {} });
+  } },
+  boltRider: { cast: 14, ok: anyOnScreen, go(w, p) {
+    // from fruit to fruit, left to right and back; then you are where you were
+    const ids = live(w, (f) => onScreen(w, f)).sort((a, b) => (a.x - b.x) * p.facing).map((f) => f.id);
+    const path = [];
+    while (path.length < 14 && ids.length) path.push(...ids, ...[...ids].reverse());
+    path.length = Math.min(14, path.length);
+    p.inv = Math.max(p.inv, 90);
+    p.state = 'cast';
+    p.cast = { id: 'boltRider', t: 15, dur: 15 + path.length * 4 + 12 };
+    add(w, p, 'rider', 'boltRider', { path, i: 0, pts: [{ x: p.x, y: p.y - 12 }], dur: path.length * 4 + 14, mult: 0.62, o: { el: 'shock', stun: 40 } });
   } },
 });
 

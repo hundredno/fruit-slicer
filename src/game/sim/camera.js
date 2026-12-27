@@ -9,6 +9,7 @@ export class Camera {
     this.look = 0;
     this.down = 0; // 0..1: look down, to see what you are about to drop on (the mace)
     this.wantDown = 0;
+    this.ahead = 0; // px further on, at speed (sim/spear.js trackSpeed)
     this.bounds = null; // optional {x0, x1} lock (boss arena)
   }
   setView(w, h) {
@@ -16,7 +17,9 @@ export class Camera {
     this.h = h;
   }
   follow(p, level, snap = false) {
-    this.look += (p.facing * 26 - this.look) * 0.04;
+    // never so far that a narrow (upright phone) view leaves the player at its edge
+    const far = this.w * 0.32;
+    this.look += (Math.max(-far, Math.min(far, p.facing * 26 + this.ahead)) - this.look) * 0.045;
     const tx = p.x + this.look - this.w / 2;
     this.down += (this.wantDown - this.down) * 0.07;
     const ty = p.y - 20 - this.h * (0.55 - 0.27 * this.down);

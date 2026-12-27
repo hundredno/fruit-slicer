@@ -50,6 +50,7 @@ export class ComboTracker {
     const out = [];
     for (const e of events) {
       if (e.type === 'slash') this.cur = { ids: [e.move, ...(e.quick ? ['quick'] : [])], done: false };
+      else if (e.type === 'rush') this.cur = { ids: ['rush'], done: false };
       else if (e.type === 'groundSlam') {
         if (e.n) out.push(e.drop ? 'drop' : e.twin ? 'meteor' : e.helm ? 'helm' : 'slam');
         this.cur = null;
@@ -85,11 +86,15 @@ export const LESSONS = [
   { id: 'drop', only: 'mace', fruit: [22, 60], tip: 'The higher you fall from, the harder it hits. Watch the mark on the ground.', script: [[30, {}], [1, { moveX: 0.4, jump: true, jumpHeld: true }], [22, { jumpHeld: true }], [1, { moveY: 1, slash: true }], [80, {}]] },
   { id: 'ring', only: 'mace', fruit: [40, -44], tip: 'Jump as high as you can. Slash as your feet touch down.', script: [[30, {}], [1, { jump: true, jumpHeld: true }], [50, J], [1, { slash: true }], [80, {}]], land: true },
   { id: 'upswing', only: 'mace', fruit: [26], tip: 'Down, jump, slash. Then drop on it.', script: [[30, {}], [3, { moveY: 1 }], [1, { moveY: 1, jump: true, jumpHeld: true }], [3, J], [1, { slash: true, jumpHeld: true }], [100, {}]] },
+  { id: 'lance', only: 'spear', fruit: [70, 92, 114], tip: 'Hold, wait for it to come up, then run right through them.', script: [[30, {}], [1, { slash: true, slashHeld: true }], [44, { slashHeld: true }], [46, { moveX: 1, slashHeld: true }], [70, {}]] },
+  { id: 'whirl', only: 'spear', fruit: [34, -28], tip: 'Thrust, then slash again before it is back.', script: [[30, {}], [1, { slash: true }], [12, {}], [1, { slash: true }], [70, {}]] },
+  { id: 'rush', only: 'spear', fruit: [80, 104], tip: 'Tap forward twice, and keep slash down on the second tap.', script: [[30, {}], [3, R], [4, {}], [2, R], [1, { moveX: 1, slash: true, slashHeld: true }], [44, { moveX: 1, slashHeld: true }], [80, {}]] },
+  { id: 'vault', only: 'spear', fruit: [96], tip: 'Charge first, then jump. Let go when you are over them.', script: [[30, {}], [1, { slash: true, slashHeld: true }], [40, { slashHeld: true }], [8, { moveX: 1, slashHeld: true }], [1, { moveX: 1, slashHeld: true, jump: true, jumpHeld: true }], [27, { moveX: 1, slashHeld: true, jumpHeld: true }], [80, {}]] },
 ];
 // (two swords and the blade's own combos need the katana)
 export const lessonsFor = (two, weapon = 'katana') => LESSONS.filter((l) => {
-  const only = COMBOS.find((c) => c.id === l.id).only;
-  return (!only || only === weapon) && (!l.two || (two && weapon === 'katana'));
+  const { only, not } = COMBOS.find((c) => c.id === l.id);
+  return (!only || only === weapon) && not !== weapon && (!l.two || (two && weapon === 'katana'));
 });
 
 function stageLevel(wall) {

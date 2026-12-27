@@ -59,6 +59,7 @@ class DesktopDriver {
     await this.key('KeyA', a.moveX < -0.3);
     await this.key('Space', a.moveY < -0.5); // up / climb
     await this.key('KeyS', a.moveY > 0.5);
+    if (!a.slashHeld) await this.key('KeyJ', false); // lower the spear first: jumping with it up is a Vault
     if (a.jump && this.held.has('KeyW')) await this.key('KeyW', false);
     await this.key('KeyW', a.jump || a.jumpHeld); // jump
     if (a.parry) { await this.page.keyboard.down('ShiftLeft'); await this.page.keyboard.up('ShiftLeft'); }
@@ -66,8 +67,10 @@ class DesktopDriver {
       const [x, y] = view.toClient(a.slash.x, a.slash.y);
       await this.page.mouse.move(x, y);
       await this.page.mouse.down();
-      await this.page.mouse.up();
+      if (!a.slashHeld) await this.page.mouse.up();
     }
+    // the spear: slash held down (J), let go for the last thrust
+    await this.key('KeyJ', !!a.slashHeld);
   }
   async release() { for (const c of [...this.held]) await this.key(c, false); }
 }
@@ -113,10 +116,13 @@ class TouchDriver {
       if (!this.points.has(1)) await this.down(1, sx, sy);
       await this.move(1, sx + dx * 44, sy + dy * 44);
     } else await this.up(1);
+    const held = this.points.has(4);
+    if (held && !a.slashHeld) await this.up(4); // lower the spear first: jumping with it up is a Vault
     if (a.jump) { if (this.points.has(2)) await this.up(2); await this.down(2, r.jump.x, r.jump.y); }
     else if (!a.jumpHeld) await this.up(2);
     if (a.parry) await this.tap(3, r.parry);
-    if (a.slash) await this.tap(4, r.slash);
+    if (a.slashHeld) { if (!this.points.has(4)) await this.down(4, r.slash.x, r.slash.y); }
+    else if (a.slash && !held) await this.tap(4, r.slash);
   }
   async release() { for (const id of [...this.points.keys()]) await this.up(id); }
 }
@@ -184,7 +190,7 @@ async function session(browser, kind) {
   if (LEVEL) {
     const gear = JSON.parse(fs.readFileSync(new URL('../sim/act-gear.json', import.meta.url)));
     const own = arg('gear', '') && JSON.parse(fs.readFileSync(arg('gear', '')));
-    const road = /^[KM]-/.test(LEVEL); // a weapon road: the whole story is done
+    const road = /^[KMS]-/.test(LEVEL); // a weapon road: the whole story is done
     const kits = gear[road ? (gear[7] ? 7 : 6) : parseInt(LEVEL, 10)] || [];
     const g = own || kits.find((x) => x.style === STYLE) || kits[0];
     await page.evaluate(async ({ id, g, road }) => {
@@ -198,10 +204,11 @@ async function session(browser, kind) {
         for (const l of ids) save.best[l] = { time: 9000, stars: 1 };
         save.flags.ended = true;
         grantSecond(save);
-        const weapon = id.startsWith('M-') ? 'mace' : 'katana';
+        const weapon = { M: 'mace', S: 'spear' }[id[0]] || 'katana';
         chooseWeapon(save, weapon);
         await loadPath(weapon);
         if (weapon === 'mace' && id !== 'M-1') addItem(save, 'cloudbreaker_boots');
+        if (weapon === 'spear' && id !== 'S-1') addItem(save, 'swiftness_boots');
         ids = roadIds(save);
       }
       for (const l of ids.slice(0, ids.indexOf(id))) save.best[l] = { time: 9000, stars: 1 };
@@ -293,6 +300,11 @@ async function session(browser, kind) {
       lastFrame = s.frame;
       const a = bot.decide(s, terrain);
       await drv.apply(a, view);
+      // --trace: what was asked for, and what the game saw a decision later
+      if (process.argv.includes('--trace')) {
+        const bo = s.fruits.find((f) => f.boss);
+        if (decisions % 12 === 0) console.log('T', kind, s.frame, 'x' + (s.player.x / 16).toFixed(0), s.player.state, 'hp' + Math.round(s.player.hp), 'c' + (s.player.charge || 0), 'v' + s.player.vx.toFixed(1), 'mv' + a.moveX, a.slashHeld ? 'H' : '', a.slash ? 'S' : '', a.jump ? 'J' : '', a.parry ? 'P' : '', bo ? 'boss' + Math.round(bo.hp) + '@' + Math.round(bo.x - s.player.x) : '');
+      }
     }
     const el = Date.now() - start;
     if (el - lastShot > 15000) {

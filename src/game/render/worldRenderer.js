@@ -20,6 +20,10 @@ import { MOVES, CHARGE_FRAMES, THRUSTS } from '../sim/combat.js';
 import { COMBOS } from '../../data/combos.js';
 import { bakeKatana, drawKatana, partIcon } from '../../gfx/katanaArt.js';
 import { bakeWeapon, maceIcon } from '../../gfx/maceArt.js';
+import { spearIcon } from '../../gfx/spearArt.js';
+import { spearEvent, holdsSpear, spearShift, drawPoint, drawThrust, drawSpeed, drawBoosters, drawChase } from './spearFx.js';
+import { lanceAngle, levelled } from '../sim/spear.js';
+import { FRUIT_EXTRAS } from './levelArt.js';
 import { heldWeapon, partDef, wording } from '../../data/mace.js';
 import { maceEvent, holdsMace, drawCue, drawRing, drawBack, drawHeld, drawIron, drawGifts, drawSwing, drawImpact } from './maceFx.js';
 import { Particles, ring, disc } from '../../gfx/particles.js';
@@ -46,7 +50,7 @@ function arcOf(s) {
     return { a0: s.angle - dir * 1.85, span: 3.1, dir };
   }
   // prompt_4 combos: spins go right round, the uppercut starts at the ankles
-  if (s.move === 'swallow' || s.move === 'blossom') return { a0: fw > 0 ? Math.PI : 0, span: Math.PI * 1.98, dir: -fw };
+  if (s.move === 'swallow' || s.move === 'blossom' || s.move === 'whirl') return { a0: fw > 0 ? Math.PI : 0, span: Math.PI * 1.98, dir: -fw };
   if (s.move === 'rising' || s.move === 'scissor') return { a0: s.angle + fw * 2.1, span: 3.3, dir: -fw };
   if (s.move === 'moon') return { a0: s.angle - fw * 2.1, span: 3.9, dir: fw };
   if (s.move === 'wall') return { a0: s.angle - fw * 1.8, span: 3, dir: fw };
@@ -65,7 +69,7 @@ export function itemIcon(id, dye, size = 16, weapon = heldWeapon()) {
   let c = iconCache.get(key);
   if (!c) {
     const d = ITEMS[id];
-    c = ARMOUR_SLOTS.includes(d.slot) ? armourIcon(id, dye, size) : weapon === 'mace' ? maceIcon(id, dye, size) : partIcon(id, dye, size);
+    c = ARMOUR_SLOTS.includes(d.slot) ? armourIcon(id, dye, size) : weapon === 'mace' ? maceIcon(id, dye, size) : weapon === 'spear' ? spearIcon(id, dye, size) : partIcon(id, dye, size);
     iconCache.set(key, c);
   }
   return c;
@@ -317,7 +321,7 @@ export class WorldRenderer {
     const P = this.parts;
     const w = this.world;
     for (const e of events) {
-      if (maceEvent(this, e)) continue;
+      if (spearEvent(this, e) || maceEvent(this, e)) continue;
       switch (e.type) {
         case 'slash':
           audio.play(e.swipe ? 'swipe' : MOVE_SFX[e.move] ? MOVE_SFX[e.move] : e.move === 'stab' ? 'stab' : e.move === 'sweep' ? 'sweep' : e.step === 2 ? 'slash3' : 'slash');
@@ -327,11 +331,11 @@ export class WorldRenderer {
             const f = w.player.facing;
             for (let i = 0; i < 10; i++) P.spawn({ x: e.x + f * (4 + i * 3), y: e.y + 2, vx: f * 0.6, vy: 0, g: 0, life: 8 + (i % 3), size: 1, color: i % 2 ? '#ffffff' : '#fff3c0' });
           }
-          if (e.draw && !MOVES[e.move] && w.stats.weapon !== 'mace') {
+          if (e.draw && !MOVES[e.move] && w.stats.weapon === 'katana') {
             P.text(e.x, e.y - 14, 'IAI!', '#ffe07a', { life: 30 });
             P.spawn({ type: 'ring', x: e.x, y: e.y, r: 14, size: 2, life: 12, color: '#ffffff', g: 0 });
           }
-          if (MOVES[e.move] && e.move !== 'stab') this.moveName(e.move, e.x, e.y);
+          if (MOVES[e.move] && e.move !== 'stab' && e.move !== 'thrust') this.moveName(e.move, e.x, e.y);
           this.comboJuice(e);
           break;
         case 'offCut': // the second sword's cut, a moment after the first
@@ -551,8 +555,9 @@ export class WorldRenderer {
         case 'multicut': {
           audio.play('multicut', { n: e.n });
           const names = { 3: 'TRIPLE CUT!', 4: 'QUAD CUT!', 5: 'PENTA CUT!' };
-          if (holdsMace(this)) for (const k in names) names[k] = names[k].replace('CUT', 'SMASH');
-          P.text(e.x, e.y, names[e.n] || e.n + (holdsMace(this) ? 'x SMASH!' : 'x CUT!'), '#ffcf4a', { life: 70, big: true, scale: 2 });
+          const word = holdsMace(this) ? 'SMASH' : holdsSpear(this) ? 'PIERCE' : 'CUT';
+          for (const k in names) names[k] = names[k].replace('CUT', word);
+          P.text(e.x, e.y, names[e.n] || e.n + 'x ' + word + '!', '#ffcf4a', { life: 70, big: true, scale: 2 });
           this.flash('#fff3c0', 6);
           break;
         }
@@ -1194,11 +1199,13 @@ export class WorldRenderer {
     if (w.pieces.length || w.balls.length) drawPieces(g, w, cam, vw, vh, this.time);
     this.parts.drawWorld(g, cam);
     this.drawPickups(g, cam);
-    if (holdsMace(this)) drawGifts(g, this, cam, itemIcon);
+    drawBoosters(g, this, cam, vw);
+    drawGifts(g, this, cam, itemIcon);
     for (const f of w.fruits) if (!f.dead) this.drawFruit(g, f, cam);
     if (this.finVictims) for (const v of this.finVictims) drawVictim(g, v, cam, this.time);
     this.drawPlayerPosed(g, cam);
     drawSetPowers(this, g, cam, vw, vh);
+    drawChase(g, this, cam, vw, vh);
     this.drawPowerMarks(g, cam);
     this.drawMarks(g, cam);
     this.drawProjectiles(g, cam);
@@ -1589,7 +1596,7 @@ export class WorldRenderer {
       g.globalAlpha = 1;
     }
     g.save();
-    g.translate(x, y);
+    g.translate(x, y - (f.def.extra === 'mount' ? 20 : 0));
     if (f.knockT > 0 && !f.boss) {
       // knocked off its feet: lying on its side, rocking a little
       const side = f.x >= this.world.player.x ? 1 : -1;
@@ -1626,6 +1633,7 @@ export class WorldRenderer {
       g.globalAlpha = 1;
     }
     if (f.iron != null) drawIron(g, x, y, f, this.time);
+    if (f.def.extra && FRUIT_EXTRAS[f.def.extra]) FRUIT_EXTRAS[f.def.extra](g, x, y, f, this.time);
     // ice shell: a cracked blue crust that thins as it is chipped
     if (f.iceShell > 0) {
       const k = f.iceShell / (f.def.iceShell || 1);
@@ -1688,11 +1696,11 @@ export class WorldRenderer {
     }
     if (!p.grounded) return p.wallSliding ? 'wall' : p.vy < 0 ? 'jump' : 'fall';
     if (this.slamT > 0) return 'slamLand';
-    if (p.chargeT > 16 && Math.abs(p.vx) < 0.3) return 'cutHi';
+    if (p.chargeT > 16 && Math.abs(p.vx) < 0.3) return holdsSpear(this) ? 'stab' : 'cutHi';
     if (this.zanshinT > 0) return 'zanshin';
     if (p.landT > 0) return 'land';
     if (Math.abs(p.vx) > 0.3) return 'run' + (Math.floor(w.frame * Math.abs(p.vx) * 0.11) % 6);
-    if (holdsMace(this)) return Math.floor(w.frame / 32) % 2 ? 'idle1' : 'idle0';
+    if (holdsMace(this) || holdsSpear(this)) return Math.floor(w.frame / 32) % 2 ? 'idle1' : 'idle0';
     if (p.sheath === 'sheathing') return p.sheathT < 8 ? 'sheath0' : 'sheath1';
     if (p.sheath === 'in') return Math.floor(w.frame / 40) % 2 ? 'idleS1' : 'idleS0';
     return Math.floor(w.frame / 32) % 2 ? 'idle1' : 'idle0';
@@ -1705,6 +1713,14 @@ export class WorldRenderer {
     const s = p.slash;
     const pose = { ang: this.katanaAngle(p, frame), ox: 0, oy: 0, variant: 'full', abs: false };
     const back = f > 0 ? Math.PI : 0; // pointing behind us
+    if (holdsSpear(this)) {
+      const d = spearShift(p), a = s ? s.angle : p.facing > 0 ? 0 : Math.PI;
+      if (THRUSTS.has(s && s.move) || (s && s.move === 'crossing')) pose.ang = s.angle;
+      pose.ox = Math.round(Math.cos(a) * d);
+      pose.oy = Math.round(Math.sin(a) * d);
+      if (s) return pose;
+      if (!levelled(p) && (frame.startsWith('idle') || frame === 'land')) pose.oy = -6; // its butt on the ground
+    }
     if (s && !s.swipe) {
       const act = Math.max(1, Math.ceil(s.dur * 0.6));
       const k = Math.min(1, s.t / act);
@@ -1747,7 +1763,7 @@ export class WorldRenderer {
       pose.ang = back + f * (-0.28 + (i % 3 === 0 ? 0 : 0.05));
       return pose;
     }
-    if ((p.sheath === 'sheathing' || p.sheath === 'in') && !holdsMace(this)) {
+    if ((p.sheath === 'sheathing' || p.sheath === 'in') && !holdsMace(this) && !holdsSpear(this)) {
       const m = sayaMouth(this.samurai, frame, f);
       const L = this.katana.bladeLen || 18;
       const t = p.sheathT;
@@ -1888,7 +1904,7 @@ export class WorldRenderer {
       this.parts.spawn({ x: p.x - p.facing * 5, y: p.y - 1, vx: -p.facing * 0.4, vy: -0.25, g: -0.005, life: 16, size: 2, color: '#d8c8a8' });
     }
     // spinning cuts turn the body with the blade
-    const spin = p.slash && (p.slash.move === 'blossom' || p.slash.move === 'swallow') && (p.slash.t >> 2) % 2 ? -1 : 1;
+    const spin = p.slash && ['blossom', 'swallow', 'whirl'].includes(p.slash.move) && (p.slash.t >> 2) % 2 ? -1 : 1;
     const sp = this.swordPose(p, frame);
     const ang = sp.ang;
     const ho = sp.abs ? { x: sp.ox, y: sp.oy } : (() => { const h = handOffset(this.samurai, frame, p.facing); return { x: h.x + sp.ox, y: h.y + sp.oy }; })();
@@ -1902,7 +1918,8 @@ export class WorldRenderer {
       g.rotate(-p.facing * q * (Math.PI / 2));
       g.translate(-x, -(y - 14));
     }
-    const mace = holdsMace(this);
+    const mace = holdsMace(this) || holdsSpear(this); // carried on the back
+    drawSpeed(g, this, p, x, y);
     if (mace) { drawCue(g, this, cam); drawRing(g, this, p, x, y); drawBack(g, this, p, frame, x, y); }
     else if (!behind) drawSecond(g, this, p, frame, x, y);
     if (frame !== 'dead' && behind && !mace) drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
@@ -1914,7 +1931,8 @@ export class WorldRenderer {
       }
       if (mace) drawHeld(g, this, p, frame, x, y, sp);
       else drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
-      if ((this.glintT > 0 || p.chargeT >= CHARGE_FRAMES) && sp.variant === 'full' && !(mace && !p.chargeT)) this.drawGlint(g, x + ho.x, y + ho.y, ang, p.chargeT >= CHARGE_FRAMES);
+      if (holdsSpear(this)) drawPoint(g, this, p, x + ho.x, y + ho.y, lanceAngle(w, p));
+      else if ((this.glintT > 0 || p.chargeT >= CHARGE_FRAMES) && sp.variant === 'full' && !(mace && !p.chargeT)) this.drawGlint(g, x + ho.x, y + ho.y, ang, p.chargeT >= CHARGE_FRAMES);
     }
     if (flipping) g.restore();
     // the dive: speed lines streaming up behind the falling blade
@@ -1973,6 +1991,7 @@ export class WorldRenderer {
     const k = Math.min(1, s.t / activeEnd);
     const e = 1 - (1 - k) * (1 - k);
     const fade = s.t > activeEnd ? 1 - (s.t - activeEnd) / 4 : 1;
+    if (holdsSpear(this) && THRUSTS.has(s.move)) return drawThrust(g, this, s, cx, cy, reach * (s.reach || 1) + 4, k, fade);
     if (THRUSTS.has(s.move) || s.move === 'crossing') {
       this.drawStabTrail(g, s, cx, cy, reach * 1.35, k, fade);
       if (s.move === 'twincounter' && s.t > 2) this.drawStabTrail(g, { angle: s.angle + 0.12 }, cx, cy - 5, reach * 1.2, k, fade);
@@ -1991,7 +2010,7 @@ export class WorldRenderer {
     const sweep = span * e;
     // a horizontal cut and the low sweep are flat ellipses (the cut goes round
     // the body); the sweep hugs the ground
-    const flat = s.move === 'horizontal' || s.move === 'swallow' ? 0.34 : s.move === 'sweep' ? 0.28 : s.move === 'blossom' ? 0.5 : 1;
+    const flat = s.move === 'horizontal' || s.move === 'swallow' || s.move === 'whirl' ? 0.34 : s.move === 'sweep' ? 0.28 : s.move === 'blossom' ? 0.5 : 1;
     if (s.move === 'sweep') cy += p.state === 'slide' ? 4 : 10;
     const r1 = reach * (s.move === 'sweep' ? 1.1 : (MOVES[s.move] && MOVES[s.move].reach) || 1) * rk, r0 = reach * 0.45 * rk;
     if (holdsMace(this)) return drawSwing(g, this, cx, cy, r1, { a0, span, dir }, e, fade, flat);

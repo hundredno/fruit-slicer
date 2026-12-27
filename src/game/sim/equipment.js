@@ -46,13 +46,13 @@ function shareOf(stats) {
   return out;
 }
 export function computeStats(equipped, { keys = [], second = null, weapon = 'katana' } = {}) {
-  const mace = weapon === 'mace';
+  const mace = weapon === 'mace', both = mace || weapon === 'spear'; // both: takes both hands
   const defOf = (x) => weaponPart(rawOf(x), weapon);
   const s = {
     dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
     dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0, crystalParry: 0, flyDmg: 0, heatRes: 0, burnDmg: 0,
-    chillDmg: 0, windRes: 0, awakened: 0, drop: 0, weapon,
+    chillDmg: 0, windRes: 0, awakened: 0, drop: 0, rush: 0, weapon,
     actives: [], passives: [], sets: {}, setBonuses: [], fullSets: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
@@ -120,10 +120,10 @@ export function computeStats(equipped, { keys = [], second = null, weapon = 'kat
   if (s.passives.includes('heartCharm')) s.res.blight = 1;
   if (s.passives.includes('dragonScale')) s.res.fire += 0.3;
   // derived values used by the simulation
-  // a mace needs both hands: the second sword stays on your back and lends its weight
-  if (mace && off) s.dmg += off.dmg * SECOND_SHARE;
+  // a mace or a spear needs both hands: the second sword stays on your back and lends its weight
+  if (both && off) s.dmg += off.dmg * SECOND_SHARE;
   s.damage = Math.max(1, s.dmg) * (1 + s.dmgPct);
-  s.second = off && !mace ? { damage: Math.max(1, off.dmg) * (1 + s.dmgPct) * SECOND_DAMAGE, el: off.el } : null;
+  s.second = off && !both ? { damage: Math.max(1, off.dmg) * (1 + s.dmgPct) * SECOND_DAMAGE, el: off.el } : null;
   s.reachPx = 14 + Math.max(10, s.reach);
   s.aspdMult = clamp(1 + s.aspd, 0.6, 1.6) * (mace ? MACE_SPEED : 1);
   s.parryFrames = Math.round(clamp(15 + s.parry, 8, 26));
@@ -167,10 +167,10 @@ export function statLines(s) {
     ['Crit chance', pct(s.critChance)],
     ['Parry window', Math.round((s.parryFrames * 1000) / 60) + 'ms'],
     ['Armour', Math.round(s.armor) + ' (-' + pct(s.dr) + ' dmg)'],
-    ['Move speed', pct(s.moveMult)],
+    ['Move speed', pct(s.moveMult) + (s.passives.includes('swiftness') ? ' (running: x1.7)' : '')],
     ['Jump height', pct(s.jumpHeightMult) + (s.passives.includes('cloudbreaker') ? ' (hold: x3)' : '')],
     ['Cooldowns', '-' + pct(s.cdrTotal)],
-    s.weapon === 'mace' ? ['Drop damage', '+' + pct(s.drop)] : ['Quick-draw', '+' + pct(s.draw)],
+    s.weapon === 'mace' ? ['Drop damage', '+' + pct(s.drop)] : s.weapon === 'spear' ? ['Rush damage', '+' + pct(s.rush)] : ['Quick-draw', '+' + pct(s.draw)],
     ['Luck', '+' + pct(s.luck)],
     ['Weight', s.weight + ' (' + s.weightClass + ')'],
   ];

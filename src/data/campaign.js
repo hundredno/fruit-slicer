@@ -22,10 +22,13 @@ export const actProgress = (act, n) => (n - 1) / ((ACT_LEVELS[act - 1] || PATH_L
 // ---------- the roads after the ending (M10-M12) ----------
 // "Act" 7: twenty levels that go on climbing from where 6-10 stopped.
 const PATH_LEVELS = 20;
-function pathTuning(n) {
+// Measured with the bots, so that no weapon's road is much harder than another's.
+const ROAD = { K: { boss: 0.88, dmg: 0.97 }, M: { boss: 1.12, dmg: 1.1 }, S: { boss: 0.92, dmg: 0.98 } };
+function pathTuning(n, letter) {
+  const r = ROAD[letter] || { boss: 1, dmg: 1 };
   const p = (n - 1) / (PATH_LEVELS - 1), last = ACT_LEVELS.length;
   return {
-    length: 26 + Math.round(p * 6), dmg: 4.1 + 0.6 * p, windup: 0.75 - 0.05 * p, elite: 0.27 + 0.06 * p, bossHp: 1.35 + 0.05 * p,
+    length: 26 + Math.round(p * 6), dmg: (4.1 + 0.6 * p) * r.dmg, windup: 0.75 - 0.05 * p, elite: 0.27 + 0.06 * p, bossHp: (1.35 + 0.05 * p) * r.boss,
     hp: [1, 2, 3, 4, 5, 6, 7].map((fa) => fruitHpMult(last, ACT_LEVELS[last - 1], Math.min(last, fa)) * (1 + 0.6 * p)),
   };
 }
@@ -68,8 +71,9 @@ export const windupMult = (act, n) => 1 - 0.25 * (levelIndex(act, n) / (LEVEL_CO
 // Elites: none for the first four levels, then more and more of them.
 export const eliteChance = (act, n) => Math.max(0, (levelIndex(act, n) - 3) / (LEVEL_COUNT - 4)) * 0.27;
 
-export function levelTuning(act, n) {
-  if (act > ACT_LEVELS.length) return pathTuning(n);
+// letter: K, M or S on the roads
+export function levelTuning(act, n, letter) {
+  if (act > ACT_LEVELS.length) return pathTuning(n, letter);
   return {
     length: levelLength(act, n), dmg: damageMult(act, n), windup: windupMult(act, n), elite: eliteChance(act, n), bossHp: bossHpMult(act, n),
     // health multiplier per home act of the fruit

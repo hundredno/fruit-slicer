@@ -3,6 +3,7 @@
 // springboards, drop-through platforms and forgiving pit falls.
 import { TS, T } from './level.js';
 import { WINDOW } from './combat.js';
+import { tickSwift, swiftMult, boostTarget, startVault } from './spear.js';
 import { startLeap, tickLeap, hang } from './mace.js';
 import { moveX, moveY, supportTile, bodyOverlapsSolid, safeGround } from './physics.js';
 
@@ -41,6 +42,8 @@ export function createPlayer(x, y, name = 'RONIN') {
     sheath: 'out', sheathT: 0, idleT: 0,
     // falls (the mace) and the Cloudbreaker Boots, see mace.js
     fallTop: y, landFall: 0, landFrame: -99, smashFrame: -99, hangT: 0, leapT: 0, leapY: y,
+    // speed (the spear), the Boots of Swiftness and the boosters, see spear.js
+    fast: 0, swift: 0, boostT: 0, boostDir: 1, rushT: 0, rushCd: 0, vaultFrame: -99, lance: null,
   };
 }
 
@@ -216,7 +219,8 @@ export function updatePlayerMovement(world, p, f) {
 
   const slashing = p.slash && p.slash.t < p.slash.dur;
   const recover = p.parry.recover > 0;
-  const runMax = P.run * st.moveMult * (recover ? 0.55 : 1) * (slashing && p.grounded ? 0.75 : 1);
+  tickSwift(world, p, mx);
+  const runMax = P.run * st.moveMult * world.mods.speed * swiftMult(p) * (recover ? 0.55 : 1) * (slashing && p.grounded && st.weapon !== 'spear' ? 0.75 : 1);
 
   // --- climb ---
   if (p.state === 'climb') {
@@ -272,8 +276,10 @@ export function updatePlayerMovement(world, p, f) {
 
   // --- horizontal control ---
   if (p.state === 'normal' || p.state === 'hurt' || p.state === 'cast') {
-    const target = control ? mx * runMax : 0;
+    let target = control ? mx * runMax : 0;
     let a = p.grounded ? (target ? P.accel : P.decel) : target ? P.airAccel : P.airDecel;
+    const push = p.state === 'normal' ? boostTarget(p, mx) : (p.boostT = 0);
+    if (push && Math.abs(push) > Math.abs(target)) { target = push; a = 0.6; }
     if (p.wallLock > 0) a *= 0.25;
     if (p.onIce) a *= target ? 0.35 : 0.08;
     if (p.state === 'hurt') a = p.grounded ? 0.2 : 0.02;
@@ -329,7 +335,7 @@ export function updatePlayerMovement(world, p, f) {
       p.buffer = 0;
       p.springBoost = false;
       p.jumpFrame = world.frame;
-      startLeap(world, p);
+      if (!startVault(world, p)) startLeap(world, p);
       if (my > 0.5 || world.frame - p.downFrame <= WINDOW.rise) p.riseFrame = world.frame; p.riseY = p.y;
       world.emit('jump', { x: p.x, y: p.y });
     } else if (!p.wallDir && p.airJumps > 0 && p.state === 'normal' && p.vy > -2.6 && !p.inUpdraft && airJumpsMax(st) > 0 && !nearFloor(level, p)) {
@@ -367,7 +373,8 @@ export function updatePlayerMovement(world, p, f) {
       world.emit('mantle', { x: p.x, y: p.y });
       return;
     }
-    p.vx = 0;
+    p.vx = p.boostT = 0;
+    p.swift = 0;
   }
   const hy = moveY(p, level, p.vy, p.dropT > 0);
   if (hy === 1) {

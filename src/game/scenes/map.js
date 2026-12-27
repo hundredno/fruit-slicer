@@ -29,7 +29,7 @@ import { levelState, isCleared, roadOpen, starCount, foundSecrets, totalStars, a
 
 // Map gate terrain -> the act whose key part crosses it.
 const GATE_OF = { [MT.CHASM]: 2, [MT.LAVA]: 3, [MT.CLIFF]: 4, [MT.RUBBLE]: 5, [MT.FOG]: 6 };
-const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove', 7: 'keep', 8: 'caverns' };
+const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove', 7: 'edge', 8: 'mountain', 9: 'lightning' };
 const REVISIT_NEEDS = { secretRift: 'Dash-Slice', secretVent: 'Flame Guard' };
 import { addItem, ownsItem } from '../../core/save.js';
 import { rollItem, rollDye } from '../sim/loot.js';
@@ -675,7 +675,7 @@ export const mapScene = {
       const x = Math.round(this.pos.x - cam.x), y = Math.round(this.pos.y - cam.y);
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(x - 5, y - 1, 10, 2);
-      const mace = this.katana.mace, who = { facing: f, slash: null, state: 'normal', grounded: true, sheath: moving ? 'out' : 'in' };
+      const mace = this.katana.mace || this.katana.spear, who = { facing: f, slash: null, state: 'normal', grounded: true, sheath: moving ? 'out' : 'in' };
       if (mace) drawBack(g, this, who, frame, x, y);
       else drawSecond(g, this, who, frame, x, y);
       drawSamurai(g, this.samurai, frame, x, y, f);

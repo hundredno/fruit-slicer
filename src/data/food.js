@@ -23,6 +23,8 @@ export const BUFFS = {
   // from set powers
   breath: { name: 'Second Breath', t: 5, speed: 0.25, aspd: 0.2, color: '#8fe0ff' },
   firedance: { name: 'Fire Dance', t: 2.9, speed: 0.3, color: '#ff5a2a' },
+  // from a Lightning Lychee (M12)
+  lightning: { name: 'Lightning speed', t: 8, speed: 0.6, bolt: true, color: '#ffe95c' },
   haste: { name: 'Haste', t: 12, speed: 0.3, aspd: 0.3, color: '#7df0ff', orb: true, glyph: 'H' },
   fury: { name: 'Fury', t: 12, dmg: 0.5, color: '#ff5b5b', orb: true, glyph: 'F' },
   ironskin: { name: 'Iron Skin', t: 15, def: 0.5, color: '#c9d1db', orb: true, glyph: 'I' },

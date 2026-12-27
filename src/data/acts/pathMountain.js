@@ -587,7 +587,7 @@ const ARENAS = {
 
 // ---------- the twenty levels ----------
 const L = (n, name, biome, music, shape, rise, sig, captain, pool, look, kit, more = {}) => ({
-  id: 'M-' + n, n, name, seed: 9000 + n * 151, biome, music, shape, rise, sky: SKY, sig, captain, pool, look, kit: kit.split(' '), secretKinds: ['secretCrack', 'secretHigh'], ...more,
+  id: 'M-' + n, n, name, seed: 9000 + n * 151, biome, music: n % 3 === 1 || n === 20 ? 'mountain' : music, shape, rise, sky: SKY, sig, captain, pool, look, kit: kit.split(' '), secretKinds: ['secretCrack', 'secretHigh'], ...more,
 });
 const levels = [
   L(1, 'Quarry Leap', 'caverns', 'caverns', 'road', 14, 'quarrySteps', 'captain_ishikiri', { coconut: 2, fig: 2, kiwi: 1 },
@@ -639,7 +639,7 @@ for (const a of [ACT6, ACT5, ACT4, ACT3, ACT2, ACT1]) for (const k in a.chunks) 
 const start = chunks.start;
 
 export default {
-  n: 7, id: 'mace', path: 'mace', name: 'Path of the Falling Mountain', biome: 'orchard', music: 'orchard',
+  n: 7, id: 'mace', path: 'mace', name: 'Path of the Falling Mountain', biome: 'orchard', music: 'mountain',
   chunks: {
     ...chunks, ...KIT, ...SIG, ...ARENAS,
     // The boots lie by the first milestone, so the first wall can be leapt.

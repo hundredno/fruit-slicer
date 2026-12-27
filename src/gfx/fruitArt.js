@@ -83,6 +83,14 @@ function accessory(pb, acc, cx, cy, r) {
       pb.rect(R(cx + i * r * 0.17) - 1, top - h, 2, h, i % 2 ? '#9fdcff' : '#ffffff');
     }
     pb.set(R(cx), top - 1, '#5ad0ff');
+  } else if (acc === 'storm') {
+    // the Raiju: tall ears and a mane that stands on end
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < 9; k++) pb.rect(R(cx + sd * (r * 0.55 + k * 0.5)) - (k < 6 ? 2 : 1), top + 4 - k, k < 6 ? 4 : 2, 1, k < 3 ? '#ffe95c' : '#5a6ad0');
+      for (let k = 0; k < 4; k++) pb.line(cx + sd * (r - 1), cy - r * 0.4 + k * 6, cx + sd * (r + 5 - (k % 2) * 2), cy - r * 0.65 + k * 6, '#ffe95c');
+    }
+    pb.line(cx - 3, top + 1, cx + 1, top - 3, '#fff3a6');
+    pb.line(cx + 1, top - 3, cx, top - 6, '#ffffff');
   } else if (acc === 'oni') {
     // oni horns and a tiger-stripe band
     for (const sd of [-1, 1]) {
@@ -185,6 +193,15 @@ function drawShape(pb, shape, def, cx, cy, r, c, frame = 'idle') {
       pb.rect(R(cx - r) - 1, R(cy) + 1, 2, 2, c.dark);
       pb.rect(R(cx + r) - 1, R(cy) + 1, 2, 2, c.dark);
       return { fy: cy + 1 };
+    case 'lychee': {
+      // a round shell of raised bumps
+      body(pb, cx, cy + 1, r, r - 0.5, c, (x, y, dx, dy, d, co) => ((R(x) + (R(y) >> 1)) % 3 === 0 && R(y) % 2 === 0 ? c.dark : (R(x) + (R(y) >> 1)) % 3 === 1 && R(y) % 2 && dx + dy < 0.4 ? c.light : co));
+      const n = Math.max(8, R(r * 1.1));
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; pb.set(R(cx + Math.cos(a) * (r + 0.4)), R(cy + 1 + Math.sin(a) * (r + 0.2)), Math.sin(a) < 0 ? c.light : c.dark); }
+      pb.rect(R(cx) - 1, R(cy - r) - 3, 2, 3, '#5a3a1a');
+      pb.rect(R(cx) + 1, R(cy - r) - 3, 4, 2, c.leaf);
+      return { fy: cy + 1 };
+    }
     case 'durian': {
       body(pb, cx, cy + 1, r, r, c);
       const n = Math.max(10, R(r * 1.6));

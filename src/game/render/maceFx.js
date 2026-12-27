@@ -5,6 +5,7 @@ import { drawKatana } from '../../gfx/katanaArt.js';
 import { handOffset } from '../../gfx/samurai.js';
 import { ITEMS } from '../../data/items.js';
 import { dropCue, falling, ringReach } from '../sim/mace.js';
+import { spearAngle } from './spearFx.js';
 import { audio } from '../../core/audio.js';
 
 const OUT = '#1a0f14';
@@ -44,7 +45,7 @@ export function drawBack(g, r, p, frame, x, y) {
 }
 export function drawHeld(g, r, p, frame, x, y, pose) {
   if (onBack(p, frame) || frame === 'dead') return;
-  const h = handOffset(r.samurai, frame, p.facing), a = maceAngle(p, frame);
+  const h = handOffset(r.samurai, frame, p.facing), a = r.katana.spear ? spearAngle(r, p, frame) : maceAngle(p, frame);
   drawKatana(g, r.katana, x + h.x + pose.ox, y + h.y + pose.oy, a == null ? pose.ang : a, p.facing);
 }
 

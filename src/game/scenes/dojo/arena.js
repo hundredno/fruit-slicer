@@ -150,6 +150,7 @@ export const dojoScene = {
   update() {
     const w = this.world;
     if (!w) return;
+    input.noDrag = !!this.world && this.world.stats.weapon === 'spear';
     const f = input.consume((x, y) => this.toWorld(x, y));
     if (this.over || this.paused || overlayCount()) {
       if (f.pause && overlayCount()) closeTop();

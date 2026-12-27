@@ -55,6 +55,8 @@ export const ABILITIES = {
   eclipse: { name: 'Eclipse', type: 'active', set: 'twinmoon', cd: 30, color: '#c8b8ff', glyph: '(', desc: 'The moons meet, and both swords cut the whole screen in half.' },
   fallingMountain: { name: 'Falling Mountain', type: 'active', set: 'titan', cd: 28, color: '#ffb06a', glyph: 'M', desc: 'A mace as big as a house drops out of the sky.' },
   skyquake: { name: 'Skyquake', type: 'active', set: 'thundermace', cd: 28, el: 'shock', color: '#ffe95c', glyph: 'W', desc: 'Every fruit on screen is thrown up, then slammed down.' },
+  spearRain: { name: 'Spear Rain', type: 'active', set: 'windrider', cd: 26, color: '#7ae0c8', glyph: 'I', desc: 'Spears fall out of the sky along the road ahead of you.' },
+  boltRider: { name: 'Bolt Rider', type: 'active', set: 'raiju', cd: 30, el: 'shock', color: '#ffe95c', glyph: 'Z', desc: 'You become lightning and pass through every fruit on the screen.' },
   // passives
   frostEdge: { name: 'Frost Edge', type: 'passive', desc: 'Hits chill hard; chilled fruit can freeze solid.' },
   vampiric: { name: 'Vampiric', type: 'passive', desc: 'Heal 3 HP for every fruit sliced.' },
@@ -88,5 +90,6 @@ export const ABILITIES = {
   galeSheath: { name: 'Gale Sheath', type: 'passive', key: true, desc: 'Ride updrafts with a second jump.' },
   stonebreaker: { name: 'Stonebreaker', type: 'passive', key: true, desc: 'Your slam smashes rockfalls.' },
   cloudbreaker: { name: 'Cloudbreaker', type: 'passive', key: true, desc: 'Keep jump held: a cloud bursts underfoot and you leap three times as high.' },
+  swiftness: { name: 'Swiftness', type: 'passive', key: true, desc: 'Keep running one way and you run almost twice as fast.' },
   spiritCharm: { name: 'Spirit Sight', type: 'passive', key: true, desc: 'Reveals spirit bridges; resists blight.' },
 };

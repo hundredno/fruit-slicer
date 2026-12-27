@@ -32,6 +32,7 @@ export const input = {
   // slash held down (Moon Cut): a swipe breaks the hold until it is let go
   mouseHeld: false,
   holdBroken: false,
+  noDrag: false, // the spear: moving the mouse while slash is held aims it
   sp: { held: false, t0: 0, cycled: false, src: null },
   pad: { prev: [], aim: null, connected: false },
   lastTouch: 0,
@@ -86,7 +87,7 @@ export const input = {
       const [x, y] = display.toVirtual(e.clientX, e.clientY);
       this.pointer = { x, y, seen: true };
       const d = this.mouseDrag;
-      if (d) {
+      if (d && !this.noDrag) {
         const dist = Math.hypot(x - d.x, y - d.y);
         if (dist > 16 && now() - d.t < 320) {
           this.latch.swipe = { x0: d.x, y0: d.y, x1: x, y1: y };

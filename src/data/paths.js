@@ -15,7 +15,11 @@ export const PATHS = {
     levels: ['Quarry Leap', 'Bell Tower', 'Hanging Cliffs', 'Cloud Stairs', 'Deep Shaft', "Giant's Steps", 'Broken Pagoda', 'Sky Chains', 'Crumbling Dam', 'The Iron Durian',
       'Floating Boulders', 'Upside-down Falls', 'Hall of Pistons', "Eagle's Nest", 'Hollow Mountain', 'Stone Gardens', 'Storm Pillars', 'Falling City', 'Roof of the World', 'The Mountain King'],
   },
-  spear: { id: 'spear', letter: 'S', weapon: 'Spear', name: 'Path of the Wind', color: '#a8e88a', ready: false, desc: 'Long reach and long leaps. Hold to charge a thrust.', levels: [] },
+  spear: { id: 'spear', letter: 'S', weapon: 'Spear', name: 'Path of Lightning', color: '#ffe95c', ready: true,
+    desc: 'Long reach, and the faster you run, the harder it hits. Hold slash to level it, then run them through.',
+    load: () => import('./acts/pathLightning.js'),
+    levels: ['Open Plain', 'Racing River', 'Pine Slalom', 'Canyon Loop', 'Storm Causeway', 'Caravan Chase', 'Glass Desert', 'Stampede Pass', 'Wall of Shields', 'The Pineapple Cavalry',
+      'Salt Flats', 'Tunnel of Wind', 'Whale-back Bay', 'Rail of Sparks', 'Dune Jumps', 'Night Relay', 'Aurora Run', 'Sky Highway', 'Heart of the Storm', 'The Raiju'] },
 };
 export const PATH_ACT = 7; // the "act" number of path levels (loot, colours)
 export const PATH_LEVELS = 20;

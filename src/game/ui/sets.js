@@ -27,6 +27,7 @@ export function sourceText(d) {
   if (KEY_ACT[d.id]) return 'Act ' + KEY_ACT[d.id] + ' boss';
   if (MYTH_ACT[d.id]) return 'Act ' + MYTH_ACT[d.id] + ' boss';
   if (d.secret) return d.desc;
+  if (d.id === 'swiftness_boots') return 'Open Plain (S-1)';
   if (d.id === 'cloudbreaker_boots') return 'Quarry Leap (M-1)';
   if (d.act === PATH_ACT) return PATHS[d.road].name + ': ' + (d.rarity === 'epic' ? 'chests and captains' : 'fruit and chests');
   const where = d.rarity === 'legendary' ? 'gold chests, bosses, the dojo' : d.rarity === 'epic' ? 'chests, captains, the shop' : 'fruit, chests, the shop';

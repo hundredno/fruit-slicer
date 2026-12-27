@@ -8,6 +8,7 @@
 // fade on a fixed beat), so the bot may read them.
 import { T, zapState, spiritState } from '../../src/game/sim/level.js';
 import { maceBot } from './mace.js';
+import { spearBot } from './spear.js';
 
 const TS = 16;
 const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK, T.PALISADE]);
@@ -332,6 +333,7 @@ export class BotPolicy {
     else if (this.land) this.landStep(out, p, frame);
     if (this.dashPlan) this.dashStep(out, p, frame);
     else if (this.steer) this.steerStep(out, p, frame, terrain);
+    if (obs.weapon === 'spear' && terrain && frame >= this.unstickUntil) this.spearStep(out, p, obs, terrain, fruits, target, td, threatened);
     if (frame < this.unstickUntil && p.grounded && (this.unstickUntil - frame) % 25 < 3) this.press(out, 18);
     return this.finish(out, p);
   }
@@ -466,13 +468,15 @@ export class BotPolicy {
       if (ride && ride.kind === 'mover' && !ride.drift) {
         let land = false;
         const edge = Math.max(0, dir > 0 ? ride.x + ride.w - p.x : p.x - ride.x);
-        for (let d = edge > 40 ? Math.ceil(edge) + 4 : 24; d <= Math.max(64, edge + 40); d += 8) {
+        for (let d = edge > 40 ? Math.ceil(edge) + 4 : 24; d <= Math.max(64, edge + (ride.w > 80 ? 66 : 40)); d += 8) {
           const lx = p.x + dir * d;
           if (lx >= ride.x && lx <= ride.x + ride.w) continue;
           for (let up = -32; up <= 8; up += 8) if (tv.standable(lx, feet + up + 2, ride.orbit) && !tv.standable(lx, feet + up - 6)) land = true;
         }
         if (!land && ride.ride && this.tx != null && this.tx > ride.x && this.tx < ride.x + ride.w) return;
         if (!land && this.keys.has('cloudbreaker') && this.startRoute(p, tv, dir, frame)) return;
+        // solid ground a few blocks below the far end: just walk off
+        if (!land && !ride.ride && !ride.orbit) for (let k = 1; k <= 5; k++) if (tv.standable(p.x + dir * (edge + 14), feet + k * TS + 2)) { out.moveX = dir; return; }
         if (!land) {
           const mid = ride.x + ride.w / 2;
           out.moveX = Math.abs(mid - p.x) > 4 ? Math.sign(mid - p.x) : 0;
@@ -548,10 +552,13 @@ export class BotPolicy {
         }
         // a moving ledge in the gap: wait at the edge until it comes close
         if (!across && drop === 0) {
-          const mv = tv.movers.find((m) => m.kind === 'mover' && Math.abs(m.y - feet) < (m.ride || m.orbit ? 190 : 40) && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
+          const mine = tv.moverAt(p.x, feet);
+          const mv = tv.movers.find((m) => m !== mine && m.kind === 'mover' && Math.abs(m.y - feet) < (m.ride || m.orbit ? 190 : 40) && (dir > 0 ? m.x + m.w > p.x && m.x - p.x < 200 : m.x < p.x && p.x - (m.x + m.w) < 200));
           if (mv) {
             const near = dir > 0 ? mv.x - front : front - (mv.x + mv.w);
-            if (near < 10 && near > -mv.w + 12 && Math.abs(mv.y - feet) < 40) this.press(out, 18);
+            const still = mine && !mine.ride && mine.w > 80; // a broad back: walk to its end, then jump across
+            if (still && near >= 60) out.moveX = dir;
+            else if (near < (still ? 60 : 10) && near > -mv.w + 12 && Math.abs(mv.y - feet) < 40) this.press(out, 18);
             else out.moveX = 0;
             this.bestXFrame = frame; // waiting, not stuck
             return;
@@ -763,13 +770,13 @@ export class BotPolicy {
   }
 }
 
-Object.assign(BotPolicy.prototype, maceBot);
+Object.assign(BotPolicy.prototype, maceBot, spearBot);
 
 // Turn a policy action into a sim ActionFrame (headless runs).
 export function toFrame(a) {
   return {
     moveX: a.moveX, moveY: a.moveY, jump: a.jump, jumpHeld: a.jumpHeld,
-    slash: !!a.slash, aim: a.slash ? { x: a.slash.x, y: a.slash.y } : null, aimAngle: null, swipe: null,
+    slash: !!a.slash, slashHeld: !!a.slashHeld, aim: a.slash ? { x: a.slash.x, y: a.slash.y } : null, aimAngle: null, swipe: null,
     parry: a.parry, parryHeld: a.parry, special: a.special, specialCycle: a.specialCycle || 0, selector: false,
     gear: false, pause: false, item: a.item || 0, interact: !!a.interact, itemCycle: 0,
   };

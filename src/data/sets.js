@@ -254,6 +254,22 @@ export const SETS = {
       { n: 6, desc: '+12% damage, -12% special cooldowns', stats: { dmgPct: 0.12, cdr: 0.12 } },
     ],
   },
+  windrider: {
+    name: 'Windrider', color: '#7ae0c8', act: 7, power: 'spearRain',
+    bonuses: [
+      { n: 2, desc: '+6% move speed', stats: { move: 0.06 } },
+      { n: 4, desc: '+8% attack speed, +10 armour', stats: { aspd: 0.08, armor: 10 } },
+      { n: 6, desc: '+25% damage at a run (spear), +6% damage', stats: { rush: 0.25, dmgPct: 0.06 } },
+    ],
+  },
+  raiju: {
+    name: 'Raiju', color: '#ffe95c', act: 7, power: 'boltRider',
+    bonuses: [
+      { n: 2, desc: '+5% crit chance', stats: { crit: 0.05 } },
+      { n: 4, desc: '+12% damage', stats: { dmgPct: 0.12 } },
+      { n: 6, desc: '+6% move speed, -14% special cooldowns, +5% damage', stats: { move: 0.06, cdr: 0.14, dmgPct: 0.05 } },
+    ],
+  },
 };
 
 // Parts needed for the full set, and so for its power.

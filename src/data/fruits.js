@@ -380,6 +380,41 @@ Object.assign(FRUITS, {
     lore: 'Each time he is hurt he climbs a floor, for he believes nothing can reach him there. When there is nowhere left to climb, he falls. Be above him.' }),
 });
 
+// The Path of Lightning (M12): the spear's captains, a lychee worth chasing
+// (one a level), and two bosses you have to keep up with.
+const PLAIN = { body: '#8ac86a', dark: '#3a6a34', light: '#d8f8b0', flesh: '#fff0c0', seed: '#5a4a2a', leaf: '#e8c04a' };
+const SAND = { body: '#e8b878', dark: '#9a6a3a', light: '#fff0c8', flesh: '#ff9a6a', seed: '#5a3a24', leaf: '#c88a4a' };
+const LYCHEE = { body: '#e8486a', dark: '#8a1a3a', light: '#ff9ab0', flesh: '#f8f4ff', seed: '#4a2a20', leaf: '#6ab04a' };
+const SPARK = { body: '#f0d84a', dark: '#8a6a10', light: '#fffbd0', flesh: '#c8f0ff', seed: '#3a3a6a', leaf: '#7ae0ff' };
+const BEAST = { body: '#5a6ad0', dark: '#262a6a', light: '#c8e8ff', flesh: '#fff3a6', seed: '#1a1a3a', leaf: '#ffe95c' };
+const capS = (...a) => ({ ...capK(...a), road: 'spear' });
+Object.assign(FRUITS, {
+  lightning_lychee: { name: 'Lightning Lychee', shape: 'lychee', act: 7, road: 'spear', r: 7, hp: 24, contact: 0, weak: [], resist: ['shock'], gold: [8, 12], drop: 0, colors: LYCHEE, ai: 'lychee', gift: 'lightning',
+    lore: 'It runs from everything, and nothing has ever caught it at a walk. Slice it, and for eight seconds you are as fast as it is.' },
+  captain_nohara: capS(18, 5200, 'Nohara', 'The Open Field', 'kiwi', 'headband', PLAIN, ['charge', 'hop', 'spray'], ['summon'], 'kiwi', 'fire', [], ['swift']),
+  captain_kyuryu: capS(18, 5260, 'Kyuryu', 'The White Water', 'lemon', 'hat', C2.stormStar, ['acid', 'dash', 'roll'], ['bubble'], 'lemon', 'shock', ['frost'], []),
+  captain_matsu: capS(19, 5300, 'Matsu', 'The Straight Pine', 'pear', 'kabuto', CRYSTAL, ['snowball', 'charge', 'icicles'], ['slam'], 'snowpear', 'fire', ['frost'], []),
+  captain_kyokoku: capS(20, 5360, 'Kyokoku', 'The Canyon Wall', 'durian', 'headband', QUARRY, ['roll', 'spikeburst', 'charge'], ['slam'], 'kiwi', 'frost', [], ['spiked']),
+  captain_teichu: capS(18, 5400, 'Teichu', 'Warden of the Causeway', 'mango', 'kabuto', C2.stormStar, ['bolt', 'dash', 'boomerang'], ['stormline'], 'mango', 'frost', ['shock'], ['swift']),
+  captain_kyaraban: capS(20, 5460, 'Kyaraban', 'Lord of the Wagons', 'pomegranate', 'crown', SAND, ['bombs', 'charge', 'hop'], ['summon'], 'chili', 'frost', ['fire'], ['golden']),
+  captain_garasu: capS(18, 5500, 'Garasu', 'The Clear Edge', 'starfruit', 'tiara', CRYSTAL, ['shuriken', 'dash', 'icicles'], ['spikeburst'], 'starfruit', 'fire', ['frost'], []),
+  captain_boso: capS(22, 5560, 'Boso', 'The One in Front', 'jackfruit', 'headband', C2.jack, ['roll', 'charge', 'slam'], ['roll'], 'jackfruit', 'frost', [], ['swift']),
+  captain_tate: capS(20, 5620, 'Tate', 'A Hundred Shields', 'coconut', 'kabuto', IRON, ['shieldbash', 'charge', 'slam'], ['summon'], 'coconut', 'fire', ['shock'], ['shielded']),
+  captain_shio: capS(18, 5680, 'Shio', 'The White Silence', 'plum', 'hat', MIST, ['snowball', 'dash', 'blink'], ['icicles'], 'plum', 'fire', ['frost'], []),
+  captain_fuketsu: capS(18, 5720, 'Fuketsu', 'The Breathing Cave', 'fig', 'crown', ASH, ['spray', 'roll', 'boomerang'], ['rain'], 'kiwi', 'fire', ['blight'], ['swift']),
+  captain_kujira: capS(23, 5780, 'Kujira', 'The Back of the Bay', 'watermelon', 'hat', CRYSTAL, ['slam', 'acid', 'roll'], ['bubble'], 'lemon', 'shock', ['frost'], []),
+  captain_senro: capS(19, 5820, 'Senro', 'The Live Rail', 'starfruit', 'kabuto', SPARK, ['bolt', 'charge', 'shuriken'], ['stormline'], 'starfruit', 'frost', ['shock'], ['swift']),
+  captain_sakyu: capS(19, 5880, 'Sakyu', 'The Walking Dune', 'fig', 'headband', SAND, ['hop', 'spray', 'firedash'], ['rain'], 'chili', 'frost', ['fire'], []),
+  captain_yofuke: capS(18, 5940, 'Yofuke', 'The Last Runner', 'grape', 'headband', INKY, ['dash', 'blink', 'blightwave'], ['shuriken'], 'blight_grape', 'fire', ['blight'], ['swift']),
+  captain_hikari: capS(19, 6000, 'Hikari', 'The Curtain of Light', 'pear', 'tiara', MOONLIT, ['icicles', 'shuriken', 'hop'], ['bolt'], 'snowpear', 'fire', ['frost'], []),
+  captain_kumogakure: capS(17, 4300, 'Kumogakure', 'The Fifth Lane', 'dragonfruit', 'crown', C2.stormStar, ['swoop', 'bombs', 'spray'], ['bolt'], 'dragonfruit', 'shock', [], ['swift'], { flying: true }),
+  captain_taifu: capS(21, 6100, 'Taifu', 'The Eye', 'passionfruit', 'crown', INKY, ['stormline', 'dash', 'slam'], ['bolt', 'rain'], 'mango', 'fire', ['shock'], ['swift']),
+  pineapple_cavalry: cap({ name: 'The Pineapple Cavalry', title: 'It Only Takes One', shape: 'pineapple', acc: 'kabuto', actBoss: true, ai: 'cavalry', act: 7, road: 'spear', extra: 'mount', r: 23, hp: 8600, contact: 20, charge: 22, slam: 20, hopDmg: 20, spike: 17, minion: 'coconut', weak: ['frost'], resist: [], gold: [460, 520], colors: C.pineapple,
+    lore: 'He charges behind a shield nobody has broken from the front. Nobody has met him at a full run with the spear levelled, either.' }),
+  raiju: cap({ name: 'The Raiju', title: 'You Will Have to Run', shape: 'lychee', acc: 'storm', beast: true, extra: 'beast', actBoss: true, ai: 'raiju', act: 7, road: 'spear', r: 22, hp: 6800, contact: 21, dashDmg: 22, charge: 22, bolt: 18, weak: ['frost'], resist: ['shock'], gold: [700, 800], colors: BEAST,
+    lore: 'It has run ahead of every storm since the first one. It does not fight you. It lets you try to keep up.' }),
+});
+
 // Final balance (M7): captains and act bosses scale with the gear a player has
 // by then. The campaign sim (scripts/sim/campaign.mjs) shows blade damage of
 // ~10 through Act 1, rising to ~17/20/23/29/31 at the start of Acts 2-6, plus

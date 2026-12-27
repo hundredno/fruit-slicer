@@ -1,6 +1,6 @@
-# Next 4: M8 to M11 are built
+# Next 4: M8 to M12 are built
 
-M8 (dojo, sets, combos, smoke travel) comes first; M9 (80 different levels) is further down.
+M8 (dojo, sets, combos, smoke travel) comes first; M9 to M12 are further down; what is left to decide is at the very end.
 
 Answers `prompt_4.md`, milestone M8 of `plan_4.md`.
 
@@ -213,7 +213,61 @@ Not checked: a real phone, a real gamepad, how sounds actually sound. Browser bo
 - **The Mountain King takes 1.5 to 3 minutes,** sometimes longer when he is on another floor.
 - **M-14 is the hardest to finish** because its captain flies.
 
-## Next: M12, the spear and the finish
-1. The spear: long reach, hold left click to charge a thrust, long leaps; its parts, combos, dojo lessons and sets.
-2. The Path of the Wind, S-1 to S-20, west of the fork, reusing the road, choice and download from M10 and M11.
-3. Final balance across all three weapons, and the last polish.
+---
+
+# M12: the spear, Path of Lightning, and the finish
+
+Milestone M12 of `plan_4.md`, the last one. Not committed.
+
+## What is in
+
+**The spear.** Choose it at the fork (or in the admin panel: "Finish the story", then "Choose Spear").
+- Reach is about 60% longer. Damage grows with your speed: x0.6 standing, x1 running, x1.4 in the boots, x1.9 at lightning speed.
+- Click: a thrust. Hold left click (or SLASH on touch, or the pad's slash): the spear levels and charges, and goes through every fruit you run into. Let go for one long thrust. Moving the mouse while holding aims.
+- A full charge at a run breaks shields. A slow one is turned aside.
+- Four combos, each with a dojo lesson: Lance Charge, Whirl (two quick taps), Lance Rush (forward twice, then hold), Vault (jump with the spear levelled).
+- As with the mace, every katana part becomes a spear part and the save keeps the original.
+
+**Speed.** Boots of Swiftness (picked up in S-1, no feet slot needed, work with any weapon), boosters on the ground, and one Lightning Lychee per level: catch it for 8 seconds of lightning speed.
+
+**20 levels, S-1 to S-20,** about 780 to 1020 blocks long, each with its own signature piece, captain and landmark, in a new region of the map.
+- Bosses: The Pineapple Cavalry (S-10) and The Raiju (S-20, which runs and has to be chased; gives a health bar).
+- 14 new parts and two sets: Windrider (Spear Rain) and Raiju (Bolt Rider).
+
+**The finish.** An ending, credits and a music track for each road; ten new achievements; the new fruit are in the Fruitpedia. What a road earned is kept through New Game+.
+
+## Bugs found and fixed on the way
+- **Food and powers that promise speed gave none** (Tamago, Haste orb, Second Breath, Fire Dance). Old bug, all weapons. They work now, so the whole game is a little faster and easier with them.
+- With the spear, thrusting at a fruit over the ledge while climbing threw you back off the wall. It is a plain thrust now.
+- On a phone held upright, the camera looked so far ahead at lightning speed that the player was at the very edge of the screen. The look-ahead now depends on the width of the view.
+- The three roads were 15 points apart on hard (katana 83%, spear 88%, mace 98%). Katana and spear bosses have less health now; the mace road hits harder and its bosses have more.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Unit tests | 333 pass (26 new for M12) |
+| Load, Fast 4G / Slow 4G, slowed processor | 0.82 s / 2.34 s (0.81 / 2.25 in M11), 287 KB |
+| The road's own download | 13 KB, only for those who choose the spear |
+| Frame rate, PC and phone with processor slowed 4x | 60 fps on the 6 levels measured, longest one included |
+| Fresh save to the end of a road, normal | all three weapons, 2 builds each: 100 of 100 levels, no retries (before the last tuning) |
+| Each road, normal, average bot, 3 builds | katana 60, mace 60, spear 59 of 60; S-20 eased after that, then 9 of 9 |
+| Each road, hard, weakest bot, 3 builds | katana 57, mace 59, spear 57 of 60 |
+| New Game+ from 1-1 with each weapon, one try per level | normal 100 of 100 each; hard 99 of 100 each; easy 100 of 100 each (easy before the last tuning) |
+| Offline file | opens with no network and includes the roads |
+| The spear's ending | watched to the end in a browser |
+| Browser bot, phone | S-1 and S-2 cleared, no deaths, no errors, median 60 fps (lowest second 56) |
+| Browser bot, desktop | S-1 cleared with 1 death, S-2 cleared twice with none, no errors, median 60 fps (lowest second 57); all in weak gear from level 1-13 |
+| Browser bot, phone, in that weak gear | failed S-1 and S-2 every time: it loses to the captains or runs out of time |
+
+In the New Game+ check each level is played on its own, with the health and boots a player would have by then.
+
+Not checked: a real phone, a real gamepad, how sounds actually sound. The katana and mace endings use the same code as the spear's but were not watched.
+
+## Worth your eye
+- **Phone play with the spear** is the thing to try by hand: holding SLASH, steering and jumping at once takes three fingers' worth of attention.
+- **Falls in S-10.** Its small platforms are easy to overshoot in the boots; the bot falls 4 to 8 times. I widened them once.
+- **Hardest on their roads:** K-15, K-17, M-14, S-10, S-20. The knobs are `ROAD` in `src/data/campaign.js` (boss health and damage per road) and each boss's `hp` in `src/data/fruits.js`.
+
+## Next
+All five milestones of `plan_4.md` are built. I would play each road by hand before adding more, then decide on the multiplayer that M8 left as "Coming soon".

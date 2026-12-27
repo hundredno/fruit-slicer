@@ -12,7 +12,7 @@ import { getLevel, allLevelIds, levelDef, loadPath } from '../../src/data/levels
 import { pathIds } from '../../src/data/paths.js';
 import { ITEMS, STARTER_KATANA, STARTER_OUTFITS, SLOTS, KATANA_SLOTS } from '../../src/data/items.js';
 import { RARITIES } from '../../src/data/rarity.js';
-import { newSave, equippedIds, itemByUid, activeSecond, equipSecond } from '../../src/core/save.js';
+import { newSave, equippedIds, itemByUid, activeSecond, equipSecond, migrate, addItem } from '../../src/core/save.js';
 import { bankRun, chooseWeapon, healthBars, levelState, startNewGamePlus, addFood } from '../../src/game/progress.js';
 import { BotPolicy, TerrainView, toFrame } from '../bot/policy.js';
 
@@ -29,10 +29,15 @@ const SKILLS = {
   novice: { reaction: [16, 28], mistake: 0.35, aimErrDeg: 13 },
 };
 const skill = SKILLS[argVal('--skill') || 'skilled'];
-const MAX_TRIES = 4;
-// --no-second: never wear the second sword. --road: go on along the katana's road after 6-10.
+const MAX_TRIES = +(argVal('--tries') || 4); // --go-on: carry on after a level it cannot clear
+// --no-second: never wear the second sword. --road [katana|mace|spear]: go on along that road after 6-10.
+// --from save.json: start from that save (DUMP=K-1 writes one per campaign, before the road);
+// with --ngplus it takes the --road weapon and starts New Game+ at 1-1 with it.
 const noSecond = process.argv.includes('--no-second'), withRoad = process.argv.includes('--road');
-if (withRoad) await loadPath('katana');
+const ROAD = ['katana', 'mace', 'spear'].includes(argVal('--road')) ? argVal('--road') : 'katana', FIRST = pathIds(ROAD)[0];
+const sample = process.argv.includes('--go-on'); // each level on its own
+const fromSave = argVal('--from'), ngPlus = process.argv.includes('--ngplus');
+if (withRoad) await loadPath(ROAD);
 const offHand = (save) => (noSecond ? null : activeSecond(save));
 
 const keysOf = (save) => [...new Set(save.inventory.map((it) => ITEMS[it.id]).filter((d) => d && d.key && d.ability).map((d) => d.ability))];
@@ -84,7 +89,7 @@ export function autoEquip(save, style) {
 
 function playLevel(save, id, seed, style) {
   const keys = keysOf(save);
-  const stats = computeStats(equippedIds(save), { keys, second: offHand(save) });
+  const stats = computeStats(equippedIds(save), { keys, second: offHand(save), weapon: save.weapon });
   const world = new World({
     levelData: getLevel(id), stats, name: 'BOT', seed, viewW: 427, viewH: 240, difficulty: save.difficulty, bars: healthBars(save),
     food: { ...save.food }, quick: save.quick, foundSecrets: [], ng: save.ng || 0,
@@ -123,15 +128,27 @@ function campaign(k, ids) {
   for (const s in STARTER_KATANA) kat[s] = STARTER_KATANA[s][k % 3];
   const outfit = STARTER_OUTFITS[k % STARTER_OUTFITS.length];
   const style = outfit.id === 'ashigaru' ? 'heavy' : outfit.id === 'wanderer' ? 'light' : 'balanced';
-  const save = newSave({ name: 'BOT', katana: kat, outfit: outfit.items, difficulty, seed: 1000 + k });
+  let save = newSave({ name: 'BOT', katana: kat, outfit: outfit.items, difficulty, seed: 1000 + k });
+  if (fromSave) {
+    save = migrate(JSON.parse(fs.readFileSync(fromSave.replace('%', k), 'utf8')));
+    save.difficulty = difficulty;
+    if (ngPlus) { save.flags.ended = true; chooseWeapon(save, ROAD); startNewGamePlus(save); }
+  }
   const rows = [];
   const actGear = [];
   let stuck = null;
   const t0 = Date.now();
   for (const id of ids) {
-    if (id === 'K-1') { save.flags.ended = true; chooseWeapon(save, 'katana'); }
-    if (levelState(save, id) === 'locked' || levelState(save, id) === 'gated') { stuck = id + ' (' + levelState(save, id) + ')'; break; }
     if (process.env.DUMP === id) fs.writeFileSync(`reports/save-c${k}-${id}.json`, JSON.stringify(save));
+    if (sample) {
+      // what a player has cleared, and carries, by this level
+      const all = [...allLevelIds(), ...pathIds(ROAD)], n = all.indexOf(id);
+      save.best = Object.fromEntries(all.slice(0, n).map((x) => [x, { time: 99, starsMask: 1, stars: 1 }]));
+      const boots = { mace: 'cloudbreaker_boots', spear: 'swiftness_boots' }[ROAD];
+      if (boots && n > all.indexOf(FIRST) && !save.inventory.some((it) => it.id === boots)) addItem(save, boots);
+    }
+    if (id === FIRST && withRoad) { save.flags.ended = save.flags['ended' + (save.ng || 0)] = true; chooseWeapon(save, ROAD); }
+    if (!argVal('--levels') && (levelState(save, id) === 'locked' || levelState(save, id) === 'gated')) { stuck = id + ' (' + levelState(save, id) + ')'; break; }
     // the loadout this campaign carries into each act, for balance.mjs --geared
     if (id.endsWith('-1')) actGear.push({ act: parseInt(id, 10), style, equipped: equippedIds(save), food: { ...save.food } });
     let tries = 0, last;
@@ -154,12 +171,12 @@ function campaign(k, ids) {
     const stats = computeStats(eq, { keys: keysOf(save) });
     rows.push({ id, tries, cleared: last.outcome === 'clear', frames, deaths, dmg, bossTime: bossFirst.frames, bossClean: bossFirst.clean ? 1 : 0, captain: (levelDef(id) || {}).captain, gold: save.gold, avgRarity: rar.reduce((a, b) => a + b, 0) / rar.length, mythKatana, awakened: !!stats.awakened, endX: last.x, dmgStat: Math.round(stats.damage), armor: Math.round(stats.armor) });
     if (verbose) console.log('c' + k, id, last.outcome, 'endX', last.x, 'deathsAt', (last.run.deathXs || []).join(','), 'pits', (last.run.pitXs || []).length, 'tries', tries, (frames / 60).toFixed(0) + 's', 'gold', save.gold, 'rarity', rows.at(-1).avgRarity.toFixed(2), 'myth', mythKatana, stats.awakened ? 'AWAKENED' : '', 'dmg', rows.at(-1).dmgStat, 'armor', rows.at(-1).armor);
-    if (last.outcome !== 'clear') { stuck = id; break; }
+    if (last.outcome !== 'clear') { stuck = id; if (!process.argv.includes('--go-on')) break; }
   }
   return { k, style, rows, stuck, save, actGear, secs: (Date.now() - t0) / 1000 };
 }
 
-const ids = argVal('--levels') ? argVal('--levels').split(',') : [...allLevelIds(), ...(withRoad ? pathIds('katana') : [])];
+const ids = argVal('--levels') ? argVal('--levels').split(',') : [...allLevelIds(), ...(withRoad ? pathIds(ROAD) : [])];
 const t0 = Date.now();
 const results = [];
 // --start k: begin with starter build k, so several processes can share the work
@@ -204,7 +221,7 @@ if (process.argv.includes('--dump-gear')) {
   fs.writeFileSync('scripts/sim/act-gear.json', JSON.stringify(out, null, 1) + '\n');
   console.log('wrote scripts/sim/act-gear.json');
 }
-const file = `reports/campaign-${new Date().toISOString().replace(/[:.]/g, '-')}.md`;
+const file = `reports/campaign-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.md`;
 fs.writeFileSync(file, md);
 console.log(md);
 console.log('wrote', file);

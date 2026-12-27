@@ -41,7 +41,7 @@ export class PowerCloseup {
     this.keepHud = !this.full;
     const gear = renderer.gear || { equipped: {}, dyes: {} };
     // the blade as it is, without the sheath underneath (we draw our own)
-    this.mace = gear.weapon === 'mace';
+    this.mace = gear.weapon === 'mace' || gear.weapon === 'spear'; // no sheath
     this.katana = weaponPreview({ ...gear.equipped, saya: null }, gear.dyes, 1, gear.weapon || 'katana');
     const saya = ITEMS[gear.equipped.saya];
     this.sayaCol = saya ? saya.colors : { p: '#1d1b22', s: '#c9a24a' };

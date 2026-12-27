@@ -73,10 +73,21 @@ export const ACHIEVEMENTS = [
   { id: 'spirit_chest', name: 'What the Spirits Hide', desc: 'Open a spirit chest on the map.', test: (s) => Object.keys(s.chests || {}).some((k) => k.startsWith('sp_')) },
   { id: 'secret_armour', name: 'Hidden Arsenal', desc: 'Own a piece of secret mythical armour.', test: (s) => owns(s, (d) => d.secret) },
   { id: 'secret_armour_all', name: 'Legend Clad', desc: 'Own all four pieces of secret mythical armour.', test: (s) => ['sun_kabuto', 'dragon_do', 'phantom_hakama', 'cloud_geta'].every((id) => owns(s, (d) => d.id === id)) },
-  { id: 'pedia_act456', name: 'Far Wanderer', desc: 'Record every Act 4, 5 and 6 fruit in the Fruitpedia.', test: (s) => Object.keys(FRUITS).filter((k) => FRUITS[k].act >= 4 && !FRUITS[k].captain && FRUITS[k].pedia !== false).every((k) => s.pedia && s.pedia[k]) },
+  { id: 'pedia_act456', name: 'Far Wanderer', desc: 'Record every Act 4, 5 and 6 fruit in the Fruitpedia.', test: (s) => Object.keys(FRUITS).filter((k) => FRUITS[k].act >= 4 && FRUITS[k].act <= 6 && !FRUITS[k].captain && FRUITS[k].pedia !== false).every((k) => s.pedia && s.pedia[k]) },
   { id: 'dojo_50', name: 'Dojo Legend', desc: 'Survive 50 waves in the Dojo Trials.', test: (s) => (s.dojo && s.dojo.best) >= 50 },
   { id: 'ng_1', name: 'The Second Road', desc: 'Begin New Game+.', test: (s) => (s.ng || 0) >= 1 },
   { id: 'ng_end', name: 'Twice Told', desc: 'See the ending in New Game+.', test: (s) => !!(s.flags.ended1 || s.flags.ended2 || s.flags.ended3) },
+  // the three roads (prompt_4)
+  { id: 'fork', name: 'The Fork', desc: 'Choose a weapon after the ending.', test: (s) => !!s.path },
+  { id: 'road_katana', name: 'Edge of Edges', desc: 'Walk the Path of the Edge to its end.', test: (s) => !!s.flags.road_katana || cleared(s, 'K-20') },
+  { id: 'road_mace', name: 'Mountain Mover', desc: 'Walk the Path of the Falling Mountain to its end.', test: (s) => !!s.flags.road_mace || cleared(s, 'M-20') },
+  { id: 'road_spear', name: 'Faster Than Thunder', desc: 'Run the Path of Lightning to its end.', test: (s) => !!s.flags.road_spear || cleared(s, 'S-20') },
+  { id: 'road_all', name: 'All Three Roads', desc: 'Finish all three paths, one each playthrough.', test: (s) => ['katana', 'mace', 'spear'].every((k) => s.flags['road_' + k] || s.ach['road_' + k]) },
+  { id: 'key_boots', name: 'Head in the Clouds', desc: 'Find the Cloudbreaker Boots.', test: (s) => owns(s, (d) => d.id === 'cloudbreaker_boots') },
+  { id: 'key_swift', name: 'Somewhere to Be', desc: 'Find the Boots of Swiftness.', test: (s) => owns(s, (d) => d.id === 'swiftness_boots') },
+  { id: 'lychee_1', name: 'Caught It', desc: 'Slice a Lightning Lychee.', test: (s) => kills(s, 'lightning_lychee') >= 1 },
+  { id: 'lychee_15', name: 'It Never Learns', desc: 'Slice 15 Lightning Lychees.', test: (s) => kills(s, 'lightning_lychee') >= 15 },
+  { id: 'pedia_roads', name: 'Roads Less Travelled', desc: 'Record every fruit of one of the three roads in the Fruitpedia.', test: (s) => ['katana', 'mace', 'spear'].some((r) => { const l = Object.keys(FRUITS).filter((k) => FRUITS[k].act === 7 && (FRUITS[k].road || 'katana') === r); return l.length > 0 && l.every((k) => (s.pedia || {})[k]); }) },
 ];
 
 export const achievements = {

@@ -312,6 +312,44 @@ export const TRACKS = {
       { i: 'perc', p: '(..c...c.)x4' },
     ],
   },
+  // The three roads (prompt_4), one track each.
+  // Path of the Edge: a lone flute over quick shamisen; the road never waits.
+  edge: {
+    bpm: 126, div: 2, bar: 8, key: 57, rv: 0.35, g: 0.86,
+    parts: [
+      { i: 'shaku', n: 'A4:3 C5:1 D5:4 | E5:6~ D5:2 | C5:2 D5:2 E5:2 G5:2 | A5:8~ | G5:2 E5:2 D5:4 | C5:3 D5:1 A4:4 | C5:2 D5:2 E5:1 D5:1 C5:2 | A4:8~ | r:32 | E5:2 G5:2 A5:4 | C6:3 A5:1 G5:4 | E5:2 D5:2 C5:2 D5:2 | A4:8~ |' },
+      { i: 'shamisen', n: '(A3 A3 E3 A3 C4 A3 D4 C4 | A3 A3 E3 A3 G3 A3 E4 D4 |)x4' },
+      { i: 'koto', v: 0.8, n: arp('Am Am F G Am F G Am C G F G Am F G Am', [0, 2, 3, 4, 3, 2, 3, 2], 1, 3) },
+      { i: 'tuba', v: 0.7, n: bassline('Am Am F G Am F G Am C G F G Am F G Am', [[0, 6], [2, 2]], 2) },
+      { i: 'perc', p: '(T..t..t.|T..tT.t.)x8' },
+      { i: 'perc', p: '(......c.|........)x8' },
+    ],
+  },
+  // Path of the Falling Mountain: horns in open fifths, and feet like boulders.
+  mountain: {
+    bpm: 84, div: 2, bar: 8, key: 48, rv: 0.45, g: 0.9,
+    parts: [
+      { i: 'horn', n: 'C4:4 G4:4 | F4:3 G4:1 C4:4 | Eb4:4 Bb4:4 | G4:8~ | C5:4 Bb4:2 G4:2 | F4:4 Ab4:4 | G4:3 F4:1 D4:4 | C4:8~ |' },
+      { i: 'trombone', n: '(C2:2 r:2 C2:1 C2:1 G2:2 | C2:2 r:2 Bb1:2 G1:2 |)x4' },
+      { i: 'choir', n: pad('Cm*2 Eb*2 Cm F G Cm', 8, 3) },
+      { i: 'trumpet', v: 0.7, n: 'r:32 | r:4 G4:2 C5:2 | C5:4 F5:4 | D5:4 B4:4 | C5:8 |' },
+      { i: 'perc', p: '(T...T...|T..tT.tt)x4' },
+      { i: 'perc', p: 'D.......(........|....D...|........)x2R.......' },
+    ],
+  },
+  // Path of Lightning: a fast flute that runs ahead, and brass trying to keep up.
+  lightning: {
+    bpm: 152, div: 2, bar: 8, key: 52, rv: 0.25, g: 0.76,
+    parts: [
+      { i: 'fue', n: 'E5:1 G5:1 A5:1 B5:1 D6:2 B5:2 | A5:1 B5:1 G5:2 E5:4 | G5:1 A5:1 B5:1 D6:1 E6:2 D6:2 | B5:8~ | D6:2 B5:1 A5:1 G5:2 A5:2 | B5:1 A5:1 G5:1 E5:1 D5:4 | E5:1 G5:1 A5:2 B5:2 G5:2 | E5:8~ | r:64 |' },
+      { i: 'horn', n: 'r:64 | E4:4 B4:4 | A4:3 B4:1 G4:4 | C5:4 D5:4 | B4:8~ | E4:4 B4:4 | D5:3 B4:1 A4:4 | G4:2 A4:2 B4:2 D5:2 | E5:8~ |' },
+      { i: 'koto', n: arp('Em Em G D C D Em Em Em G C D Em G D Em', [0, 2, 3, 4, 5, 4, 3, 2], 1, 3) },
+      { i: 'shamisen', v: 0.7, n: '(E3 E3 r E3 G3 r A3 B3 |)x16' },
+      { i: 'tuba', v: 0.8, n: bassline('Em Em G D C D Em Em Em G C D Em G D Em', [[0, 3], [0, 1], [2, 4]], 2) },
+      { i: 'perc', p: '(T.ttT.t.|T.ttTttt)x8' },
+      { i: 'perc', p: '(....c..c)x16' },
+    ],
+  },
   // Level clear: a short horn fanfare.
   victory: {
     bpm: 120, div: 2, bar: 8, key: 50, rv: 0.35, g: 1.3, once: true,

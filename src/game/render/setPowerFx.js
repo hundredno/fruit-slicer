@@ -13,7 +13,7 @@ const SOUND = {
   nightOfKnives: 'shadow', dragonsDescent: 'roar', tenguGale: 'wind', avalanche: 'quake', tigerPounce: 'roar', oniRampage: 'roar', thousandCranes: 'petals',
   prismPrison: 'freeze', batSwarm: 'shadow', eruption: 'fire', nineTails: 'flame', frozenGarden: 'freeze', heavensDrum: 'gong', ancestorsMarch: 'gong',
   forestWall: 'crumble', lanternSwarm: 'petals', shellFortress: 'mirror', fireDance: 'flame', iceLance: 'freeze', afterimage: 'shadow', eclipse: 'gong',
-  fallingMountain: 'awaken', skyquake: 'quake',
+  fallingMountain: 'awaken', skyquake: 'quake', spearRain: 'wind', boltRider: 'thunder',
 };
 const px = (g, c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
 const grow = (t, n) => Math.min(1, t / n);
@@ -82,6 +82,17 @@ export function setPowerEvent(r, e) {
       r.slamT = 8;
       for (const s of [30, 60, 90]) P.spawn({ type: 'ring', x: e.x, y: e.y - 4, r: s, size: 3, life: 12 + s / 8, color: s > 60 ? '#d8b88a' : '#ffe07a', g: 0 });
       for (let i = 0; i < 34; i++) { const d = i % 2 ? 1 : -1; P.spawn({ x: e.x + d * (20 + i), y: e.y - 2, vx: d * (0.8 + Math.random() * 3), vy: -0.8 - Math.random() * 3.4, g: 0.14, life: 26 + (i % 14), size: i % 4 ? 2 : 3, color: ['#8a7260', '#b89a80', '#ffe07a', '#ffffff'][i % 4] }); }
+      break;
+    case 'spearRain':
+      audio.play('stab');
+      r.shake(2, 5);
+      P.burst(e.x, e.y - 2, 6, { color: ['#7ae0c8', '#ffffff', '#d8c8a8'], speed: 2, life: 18, g: 0.1 });
+      break;
+    case 'boltRider':
+      if (e.all) { audio.play('thunder'); r.shake(6, 14); r.flash('#fff6c0', 4); P.spawn({ type: 'ring', x: e.x, y: e.y - 12, r: 40, size: 3, life: 14, color: '#ffe95c', g: 0 }); break; }
+      audio.play('zap');
+      r.shake(2, 4);
+      P.burst(e.x, e.y, 8, { color: ['#ffe95c', '#ffffff', '#7ae0ff'], speed: 2.8, life: 16, type: 'spark', g: 0 });
       break;
     case 'skyquake':
       if (e.all) { audio.play('thunder'); audio.play('groundSlam'); r.shake(9, 22); r.flash('#fff6c0', 4); break; }
@@ -554,6 +565,36 @@ Object.assign(DRAW, {
       }
     }
     g.globalAlpha = 1;
+  },
+  // Windrider: each spear falls, and stands in the ground until the rain ends.
+  spears(r, g, e, X, Y) {
+    const fade = Math.min(1, (e.dur - e.t) / 14);
+    for (const s of e.list) {
+      const left = s.at - e.t, x = X(s.x), y = Y(s.y);
+      if (left > 14) continue;
+      if (left > 0) { g.globalAlpha = 0.5; px(g, '#1a0f14', x - 6, y - 1, 12, 2); g.globalAlpha = 0.6; px(g, '#7ae0c8', x, y - left * 16 - 60, 1, 34); }
+      g.globalAlpha = fade;
+      const b = y - Math.max(0, left) * 16 + (left > 0 ? 0 : 5), w = left > -6 && left <= 0 ? (e.t % 2 ? 1 : -1) : 0;
+      px(g, '#1a0f14', x - 2 + w, b - 50, 4, 40); px(g, '#c08a5a', x - 1 + w, b - 49, 1, 38); px(g, '#7a4a30', x + w, b - 49, 1, 38);
+      for (let i = 0; i < 13; i++) { const h = Math.round(Math.sin(((i + 1) / 14) * Math.PI) * 4); px(g, '#1a0f14', x - h - 1 + w, b - 13 + i, h * 2 + 2, 1); if (h > 0) { px(g, '#dff0e8', x - h + w, b - 13 + i, h, 1); px(g, '#5ab88a', x + w, b - 13 + i, h, 1); } }
+      px(g, '#1a0f14', x - 4 + w, b - 18, 8, 6); px(g, '#7ae0c8', x - 3 + w, b - 17, 6, 4);
+    }
+    g.globalAlpha = 1;
+  },
+  // Raiju: the bolt you have become, and the road it took.
+  rider(r, g, e, X, Y) {
+    const n = e.pts.length;
+    for (let i = 1; i < n; i++) {
+      const a = e.pts[i - 1], b = e.pts[i], age = e.t - (b.t || 0);
+      if (age > 18) continue;
+      const x0 = X(a.x), y0 = Y(a.y), x1 = X(b.x), y1 = Y(b.y), L = Math.max(1, Math.hypot(x1 - x0, y1 - y0)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+      const pt = (q) => { const u = q / 8, k = q % 8 ? (((q * 37 + i * 13 + (e.t >> 1) * 7) % 15) - 7) : 0; return [x0 + (x1 - x0) * u + nx * k, y0 + (y1 - y0) * u + ny * k]; };
+      g.globalAlpha = 1 - age / 19;
+      for (const [w, c] of [[7, '#1a0f14'], [5, '#ffe95c'], [2, '#ffffff']]) for (let q = 1; q <= 8; q++) { const [ax, ay] = pt(q - 1), [bx, by] = pt(q), m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2)); for (let z = 0; z < m; z++) px(g, c, ax + ((bx - ax) * z) / m - w / 2, ay + ((by - ay) * z) / m - w / 2, w, w); }
+    }
+    g.globalAlpha = 1;
+    const p = e.pts[n - 1], x = X(p.x), y = Y(p.y), q = 7 + (e.t % 3) * 2;
+    if (e.t < e.dur - 5) { px(g, '#ffe95c', x - q, y - 1, q * 2, 3); px(g, '#ffe95c', x - 1, y - q, 3, q * 2); px(g, '#ffffff', x - 4, y - 4, 8, 8); }
   },
   skyquake(r, g, e, X, Y) {
     const land = e.at + 8, up = e.t < e.at;
