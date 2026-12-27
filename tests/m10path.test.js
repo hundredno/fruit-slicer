@@ -223,7 +223,7 @@ describe('the bosses', () => {
 
 describe('gear of the road', () => {
   it('fourteen new parts, two full sets, only found here', () => {
-    const parts = ITEM_LIST.filter((d) => d.act === 7);
+    const parts = ITEM_LIST.filter((d) => d.road === 'katana');
     expect(parts).toHaveLength(14);
     for (const s of ['zanshin', 'twinmoon']) {
       expect(new Set(parts.filter((d) => d.set === s).map((d) => d.slot)).size).toBeGreaterThanOrEqual(setFull(s));
@@ -248,10 +248,10 @@ describe('choosing a weapon', () => {
   it('opens its own road only, and is locked for the playthrough', () => {
     const s = done();
     expect(canChoose(s)).toBe(true);
-    expect(chooseWeapon(s, 'mace')).toBeFalsy(); // still in the forge
+    expect(chooseWeapon(s, 'spear')).toBeFalsy(); // still in the forge
     expect(chooseWeapon(s, 'katana')).toBeTruthy();
     expect(canChoose(s)).toBe(false);
-    expect(chooseWeapon(s, 'spear')).toBeFalsy();
+    expect(chooseWeapon(s, 'mace')).toBeFalsy();
     expect(s.path.id).toBe('katana');
     expect(nextLevel(s)).toBe('K-1');
     expect(levelState(s, 'K-1')).toBe('next');
@@ -260,6 +260,7 @@ describe('choosing a weapon', () => {
   });
   it('gives an early chooser one free change as each new weapon arrives', () => {
     const s = done();
+    PATHS.mace.ready = false; // someone who chose in M10
     chooseWeapon(s, 'katana');
     expect(canRechoose(s)).toBe(false);
     try {
@@ -271,7 +272,7 @@ describe('choosing a weapon', () => {
       PATHS.spear.ready = true;
       expect(chooseWeapon(s, 'spear')).toBe(true);
       expect(chooseWeapon(s, 'katana')).toBe(false);
-    } finally { PATHS.mace.ready = PATHS.spear.ready = false; }
+    } finally { PATHS.mace.ready = true; PATHS.spear.ready = false; }
   });
   it('survives saving and export, and opens again in New Game+', () => {
     const s = done();

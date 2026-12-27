@@ -41,7 +41,7 @@ export class Particles {
   }
 
   addDebris(d) {
-    const max = quality.tier.name === 'low' ? 10 : 40;
+    const max = quality.tier.name === 'low' ? 12 : quality.tier.name === 'high' ? 80 : 45;
     if (this.debris.length >= max) this.debris.shift();
     this.debris.push(d);
   }

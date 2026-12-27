@@ -3,7 +3,7 @@
 // katana. Big powers and every set power get the full one: hand on the hilt,
 // light running along the blade, the power's name, then the hit.
 // Same interface as the Finisher: the sim stands still while it runs.
-import { katanaPreview } from '../../gfx/katanaArt.js';
+import { weaponPreview } from '../../gfx/maceArt.js';
 import { facePortrait } from '../../gfx/samurai.js';
 import { font } from '../../gfx/font.js';
 import { ABILITIES } from '../../data/abilities.js';
@@ -41,7 +41,8 @@ export class PowerCloseup {
     this.keepHud = !this.full;
     const gear = renderer.gear || { equipped: {}, dyes: {} };
     // the blade as it is, without the sheath underneath (we draw our own)
-    this.katana = katanaPreview({ ...gear.equipped, saya: null }, gear.dyes, 1);
+    this.mace = gear.weapon === 'mace';
+    this.katana = weaponPreview({ ...gear.equipped, saya: null }, gear.dyes, 1, gear.weapon || 'katana');
     const saya = ITEMS[gear.equipped.saya];
     this.sayaCol = saya ? saya.colors : { p: '#1d1b22', s: '#c9a24a' };
     this.sleeve = (ITEMS[gear.equipped.body] || { colors: { p: '#3b5a8a' } }).colors.p;
@@ -101,6 +102,7 @@ export class PowerCloseup {
     const k = this.katana, w = k.width * s, h = k.height * s;
     const y = Math.round(cy - h / 2), guard = 12 * s, bladeL = w - guard;
     // only the part out of the saya (the curved tip would show above it)
+    if (this.mace) out = 1;
     const shown = Math.min(k.width, 12 + Math.ceil((k.width - 12) * out));
     g.drawImage(k, 0, 0, shown, k.height, x, y, shown * s, h);
     if (light > 0 && light < 1) {
@@ -133,6 +135,7 @@ export class PowerCloseup {
 
   // The saya, sliding off to the side (drawn first: it passes behind everything).
   drawSaya(g, x, cy, s, out) {
+    if (this.mace) return;
     const guard = 12 * s, bladeL = this.katana.width * s - guard;
     const sx = x + guard + Math.round(bladeL * out);
     const sh = 5 * s;

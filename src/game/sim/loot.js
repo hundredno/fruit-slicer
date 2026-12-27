@@ -11,11 +11,11 @@ export function rollRarity(rng, luck = 0, minRarity = 'common') {
   return rng.weighted(entries);
 }
 
-export function rollItem(rng, { luck = 0, minRarity = 'common', slot = null, act = 99 } = {}) {
+export function rollItem(rng, { luck = 0, minRarity = 'common', slot = null, act = 99, road = null } = {}) {
   for (let tries = 0; tries < 8; tries++) {
     const rarity = rollRarity(rng, luck, minRarity);
     const s = slot || rng.pick(SLOTS);
-    const pool = droppable(s, rarity, act);
+    const pool = droppable(s, rarity, act, road);
     if (pool.length) return rng.pick(pool).id;
   }
   return null;
@@ -45,6 +45,6 @@ export function fuse(rng, ids) {
   if (!canFuse(ids)) return null;
   const d = ITEMS[ids[0]];
   const next = RARITIES[RARITIES.indexOf(d.rarity) + 1];
-  const pool = droppable(d.slot, next);
+  const pool = droppable(d.slot, next, 99, d.road || 'none');
   return pool.length ? rng.pick(pool).id : null;
 }

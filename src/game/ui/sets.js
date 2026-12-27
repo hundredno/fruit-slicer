@@ -3,7 +3,9 @@
 import { PATH_ACT } from '../../data/paths.js';
 import { h, btn, openOverlay, pixelImg } from './dom.js';
 import { profile } from '../profile.js';
-import { ITEM_LIST, ITEMS, SLOTS, SLOT_NAMES } from '../../data/items.js';
+import { PATHS } from '../../data/paths.js';
+import { partDef, slotName, wording } from '../../data/mace.js';
+import { ITEM_LIST, ITEMS, SLOTS } from '../../data/items.js';
 import { SETS, setFull } from '../../data/sets.js';
 import { RARITY } from '../../data/rarity.js';
 import { ABILITIES } from '../../data/abilities.js';
@@ -25,7 +27,8 @@ export function sourceText(d) {
   if (KEY_ACT[d.id]) return 'Act ' + KEY_ACT[d.id] + ' boss';
   if (MYTH_ACT[d.id]) return 'Act ' + MYTH_ACT[d.id] + ' boss';
   if (d.secret) return d.desc;
-  if (d.act === PATH_ACT) return 'Path of the Edge: ' + (d.rarity === 'epic' ? 'chests and captains' : 'fruit and chests');
+  if (d.id === 'cloudbreaker_boots') return 'Quarry Leap (M-1)';
+  if (d.act === PATH_ACT) return PATHS[d.road].name + ': ' + (d.rarity === 'epic' ? 'chests and captains' : 'fruit and chests');
   const where = d.rarity === 'legendary' ? 'gold chests, bosses, the dojo' : d.rarity === 'epic' ? 'chests, captains, the shop' : 'fruit, chests, the shop';
   return 'Act ' + (d.act || 1) + (d.act === 6 ? '' : '+') + ': ' + where;
 }
@@ -81,20 +84,20 @@ export function renderSets(body, state, changed, render) {
     changed();
   }, 'sm' + (pr.have > pr.worn ? '' : ' alt'));
   const detail = h('div', { class: 'setdetail' },
-    h('h3', { style: { color: set.color } }, set.name + ' set', h('span', { class: 'small' }, '  wearing ' + pr.worn + ' of ' + pr.full)),
+    h('h3', { style: { color: set.color } }, set.name + ' set', h('span', { class: 'small' }, '  wearing ' + Math.min(pr.worn, pr.full) + ' of ' + pr.full)),
     h('div', { class: 'setpow' + (lit ? ' on' : '') },
       powerStage(setWear(save, id), equippedDyes(save), set.power).play(),
-      h('div', {}, h('b', { style: { color: ab.color } }, '\u2605 ' + ab.name), h('div', { class: 'small' }, ab.desc),
+      h('div', {}, h('b', { style: { color: ab.color } }, '\u2605 ' + ab.name), h('div', { class: 'small' }, wording(ab.desc)),
         h('div', { class: 'small hl' }, lit ? specialPrompt() : 'Special power while you wear ' + pr.full + ' parts. Cooldown ' + ab.cd + ' s.'))),
-    h('div', { class: 'small' }, set.bonuses.map((b) => h('div', { class: pr.worn >= b.n ? 'up' : 'faded' }, '[' + b.n + '] ' + b.desc))),
+    h('div', { class: 'small' }, set.bonuses.map((b) => h('div', { class: pr.worn >= b.n ? 'up' : 'faded' }, '[' + b.n + '] ' + wording(b.desc)))),
     pr.have ? wearBtn : null,
     h('div', { class: 'setparts' }, setParts(id).map((d) => {
       const own = pr.owned.has(d.id);
       const on = equippedIds(save)[d.slot] === d.id || (activeSecond(save) || {})[d.slot] === d.id;
       return h('div', { class: 'setpart' + (own ? '' : ' missing') },
         pixelImg(itemIcon(d.id, null, 16), 2),
-        h('div', {}, h('div', { style: { color: RARITY[d.rarity].color } }, d.name + (on ? '  \u2713 worn' : own ? '  owned' : '')),
-          h('div', { class: 'small' }, SLOT_NAMES[d.slot].split(' ')[0] + (own ? '' : ' \u00B7 ' + sourceText(d)))));
+        h('div', {}, h('div', { style: { color: RARITY[d.rarity].color } }, partDef(d.id).name + (on ? '  \u2713 worn' : own ? '  owned' : '')),
+          h('div', { class: 'small' }, slotName(d.slot).split(' ')[0] + (own ? '' : ' \u00B7 ' + sourceText(d)))));
     })));
   body.append(h('div', { class: 'gcols sets' }, list, detail));
 }
@@ -117,7 +120,7 @@ export function celebrateSet(id, onDone) {
     h('h2', { style: { color: set.color } }, set.name),
     powerStage(equippedIds(save), equippedDyes(save), set.power, { w: 260, h: 140 }).play(),
     h('h3', { style: { color: ab.color } }, '\u2605 ' + ab.name),
-    h('p', { class: 'small' }, ab.desc),
+    h('p', { class: 'small' }, wording(ab.desc)),
     h('p', { class: 'hl' }, specialPrompt()),
     h('p', { class: 'small' }, 'You keep this power for as long as you wear ' + setFull(id) + ' parts of the set.'),
     h('div', { class: 'menu' }, btn('Continue', () => ov.close())),

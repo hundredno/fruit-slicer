@@ -4,7 +4,7 @@
 // recordings/ (git-ignored), logs console errors and FPS, and extracts review
 // frames with ffmpeg.
 // Usage: node scripts/bot/play.mjs [--url=http://localhost:4173/] [--only=desktop|mobile] [--headed]
-//        [--level=5-8|K-1] [--style=light|heavy|balanced]
+//        [--level=5-8|K-1|M-1] [--style=light|heavy|balanced]
 // --gear=file.json ({equipped, food}): the loadout to bring. Without it a level
 // late in an act is played in the gear from the act's first level: much harder.
 // --level plays a later level: after the new-game flow it loads a save with
@@ -137,10 +137,10 @@ async function session(browser, kind) {
   await page.goto(URL_);
   await page.waitForFunction(() => window.__ready, null, { timeout: 15000 });
   const ready = Date.now() - t0;
-  const tap = async (re) => {
+  const tap = async (re, timeout = 8000) => {
     const b = page.getByRole('button', { name: re }).first();
     try {
-      await b.waitFor({ timeout: 8000 });
+      await b.waitFor({ timeout });
     } catch (e) {
       // leave evidence of where the flow got stuck
       await page.screenshot({ path: `${OUT}/${kind}-stuck.png` });
@@ -184,7 +184,7 @@ async function session(browser, kind) {
   if (LEVEL) {
     const gear = JSON.parse(fs.readFileSync(new URL('../sim/act-gear.json', import.meta.url)));
     const own = arg('gear', '') && JSON.parse(fs.readFileSync(arg('gear', '')));
-    const road = LEVEL.startsWith('K-'); // a weapon road: the whole story is done
+    const road = /^[KM]-/.test(LEVEL); // a weapon road: the whole story is done
     const kits = gear[road ? (gear[7] ? 7 : 6) : parseInt(LEVEL, 10)] || [];
     const g = own || kits.find((x) => x.style === STYLE) || kits[0];
     await page.evaluate(async ({ id, g, road }) => {
@@ -198,8 +198,10 @@ async function session(browser, kind) {
         for (const l of ids) save.best[l] = { time: 9000, stars: 1 };
         save.flags.ended = true;
         grantSecond(save);
-        chooseWeapon(save, 'katana');
-        await loadPath('katana');
+        const weapon = id.startsWith('M-') ? 'mace' : 'katana';
+        chooseWeapon(save, weapon);
+        await loadPath(weapon);
+        if (weapon === 'mace' && id !== 'M-1') addItem(save, 'cloudbreaker_boots');
         ids = roadIds(save);
       }
       for (const l of ids.slice(0, ids.indexOf(id))) save.best[l] = { time: 9000, stars: 1 };
@@ -222,7 +224,7 @@ async function session(browser, kind) {
   // walk the map to the level's node (tap-to-walk route) and open it
   const target = LEVEL || '1-1';
   await page.evaluate((id) => { const m = window.__game.map; const n = m.map.nodes[id]; m.path = m.findPath(n.x, n.y + 1); m.onArrive = { kind: 'node', obj: id }; }, target);
-  await tap(/^play$/i);
+  await tap(/^play$/i, 25000); // the walk there can be a long one
   await page.waitForFunction(() => window.__game && window.__game.world);
   await sleep(500);
   await holdSkip();

@@ -7,6 +7,7 @@ import { openSettings } from '../ui/settingsPanel.js';
 import { touchUI } from '../ui/touch.js';
 import { confirmBox } from './title.js';
 import { scenes } from './manager.js';
+import { partDef } from '../../data/mace.js';
 import { profile } from '../profile.js';
 import { World } from '../sim/world.js';
 import { WorldRenderer, itemIcon } from '../render/worldRenderer.js';
@@ -49,19 +50,20 @@ export const levelScene = {
   cut: null,
   queue: [],
 
-  enter({ levelId = '1-1', seed, practice = false } = {}) {
+  enter({ levelId = '1-1', seed, practice = false, weapon } = {}) {
+    this.weapon = practice ? weapon : undefined; // the dojo lets you try another one
     this.levelId = levelId;
     this.world = null;
     if (!pathReady(levelId)) {
       // the road of a weapon is fetched the first time it is walked
       const back = () => { if (scenes.cur === this && !this.world) { toast('Could not load this road. Check your connection.'); scenes.go('map'); } };
-      loadPath(pathOfLevel(levelId)).then(() => { if (scenes.cur === this && this.levelId === levelId) scenes.go('level', { levelId, seed, practice }); }, back);
+      loadPath(pathOfLevel(levelId)).then(() => { if (scenes.cur === this && this.levelId === levelId) scenes.go('level', { levelId, seed, practice, weapon }); }, back);
       return;
     }
     this.def = levelDef(levelId);
     this.practice = practice || !this.def;
     const save = profile.save;
-    const stats = profile.stats();
+    const stats = profile.stats(this.weapon);
     this.fin = null;
     this.finAt = -9999;
     this.world = new World({
@@ -82,7 +84,7 @@ export const levelScene = {
       scrollSlow: settings.roadSpeed || 1,
       cheat: save.admin ? (save.cheats = save.cheats || {}) : null,
     });
-    this.renderer.setWorld(this.world, profile.gear());
+    this.renderer.setWorld(this.world, profile.gear(this.weapon));
     this.hud.reset(this.world);
     this.paused = false;
     this.modal = null;
@@ -215,7 +217,7 @@ export const levelScene = {
         btn('Settings', () => openSettings(), 'alt'),
         btn('Combos', () => this.openCombos(), 'alt'),
         smoke ? btn('Smoke bomb: escape with loot (' + w.food.smoke_bomb + ')', () => { ov.close(); w.useItem(w.quick.indexOf('smoke_bomb')); }, 'alt') : null,
-        btn('Restart level', () => confirmBox('Restart? Loot from this run will be lost.', () => { this.finish('fail'); scenes.go('level', { levelId: this.levelId, practice: this.practice }); }), 'alt'),
+        btn('Restart level', () => confirmBox('Restart? Loot from this run will be lost.', () => { this.finish('fail'); scenes.go('level', { levelId: this.levelId, practice: this.practice, weapon: this.weapon }); }), 'alt'),
         btn('Quit to map', () => confirmBox('Leave the level? Loot from this run will be lost.', () => { this.finish('fail'); scenes.go('map'); }), 'alt'),
       ),
       linksRow(),
@@ -229,7 +231,7 @@ export const levelScene = {
       h('h2', {}, 'Cutting combos'),
       h('div', { class: 'small' }, 'The harder a combo is to pull off, the harder it hits.'),
       h('div', { class: 'combo-list' },
-        ...combosFor(!!this.world.stats.second).map((c) => h('div', { class: 'combo-row' },
+        ...combosFor(!!this.world.stats.second, this.world.stats.weapon).map((c) => h('div', { class: 'combo-row' },
           h('div', { class: 'combo-head' }, h('b', {}, c.name), h('span', { class: 'keys' }, comboInput(c.id))),
           h('div', { class: 'small' }, c.does),
           h('div', { class: 'small power' }, 'Damage ' + c.power),
@@ -247,8 +249,8 @@ export const levelScene = {
       title: 'Loadout',
       onChange: () => {
         const w = this.world;
-        w.applyStats(profile.stats());
-        this.renderer.setGear(profile.gear());
+        w.applyStats(profile.stats(this.weapon));
+        this.renderer.setGear(profile.gear(this.weapon));
       },
       onClose: () => this.pause(false),
     });
@@ -267,7 +269,7 @@ export const levelScene = {
       h('div', { class: 'menu' },
         can ? btn('Relight lantern (' + w.lanterns + ' left)', () => { closeIt(); w.respawn(); }) : null,
         smoke ? btn('Smoke bomb: escape with loot (' + w.food.smoke_bomb + ')', () => { closeIt(); this.smokeOut(); }, can ? 'alt' : '') : null,
-        btn('Restart level', () => { this.finish('fail'); scenes.go('level', { levelId: this.levelId, practice: this.practice }); }, can || smoke ? 'alt' : ''),
+        btn('Restart level', () => { this.finish('fail'); scenes.go('level', { levelId: this.levelId, practice: this.practice, weapon: this.weapon }); }, can || smoke ? 'alt' : ''),
         btn('Return to map', () => { this.finish('fail'); scenes.go('map'); }, 'alt'),
       ),
     ), { closable: false });
@@ -313,7 +315,7 @@ export const levelScene = {
     const res = this.finish(outcome);
     const stat = (k, v) => h('tr', {}, h('td', {}, k), h('td', {}, String(v)));
     const items = run.items.map((id, i) => {
-      const d = ITEMS[id];
+      const d = partDef(id);
       const r = RARITY[d.rarity];
       return h('div', { class: 'loot r-' + d.rarity, style: { animationDelay: 0.25 + i * 0.18 + 's', borderColor: r.color } },
         pixelImg(itemIcon(id, null, 18), 2), h('span', { style: { color: r.color } }, d.name));
@@ -321,7 +323,7 @@ export const levelScene = {
     const dyes = Object.entries(run.dyes).map(([d, n]) => h('div', { class: 'loot' }, h('span', { class: 'sw', style: { background: DYES[d].color } }), DYES[d].name + ' dye \u00D7' + n));
     const food = Object.entries(run.food).map(([k, n]) => h('div', { class: 'loot' }, FOOD[k].name + ' \u00D7' + n));
     const rewards = (res.rewards || []).map((r) => r.item ? h('div', { class: 'loot r-' + ITEMS[r.item].rarity, style: { borderColor: RARITY[ITEMS[r.item].rarity].color } },
-      pixelImg(itemIcon(r.item, null, 18), 2), h('span', { style: { color: RARITY[ITEMS[r.item].rarity].color } }, ITEMS[r.item].name + (r.key ? ' (key part)' : ''))) : null);
+      pixelImg(itemIcon(r.item, null, 18), 2), h('span', { style: { color: RARITY[ITEMS[r.item].rarity].color } }, partDef(r.item).name + (r.key ? ' (key part)' : ''))) : null);
     let starsEl = null;
     if (res.stars) {
       const m = res.stars.mask;
@@ -348,7 +350,7 @@ export const levelScene = {
       res.quests && res.quests.length ? h('div', { class: 'small hl' }, 'Side quest complete! Visit the village to claim your reward.') : null,
       res.starRewards && res.starRewards.length ? h('div', { class: 'small hl' }, 'Star reward: ' + res.starRewards.map((r) => r.label).join(', ')) : null,
       h('div', { class: 'row-end' },
-        btn('Play again', () => scenes.go('level', { levelId: this.levelId, practice: this.practice }), 'alt'),
+        btn('Play again', () => scenes.go('level', { levelId: this.levelId, practice: this.practice, weapon: this.weapon }), 'alt'),
         btn('Continue', () => { ov.close(); this.afterResults(res); }),
       ),
     ), { closable: false });

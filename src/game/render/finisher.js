@@ -113,9 +113,9 @@ export class Finisher {
     const cut = this.slash + SPLIT;
     const every = t < cut ? 5 : t < cut + 12 ? 3 : 1;
     if (t % every === 0) this.r.tick();
-    if (t === this.slash) audio.play('slash3');
+    if (t === this.slash) audio.play(this.victims[0].smash ? 'groundSlam' : 'slash3');
     if (t === cut) {
-      audio.play('finisherCut');
+      audio.play(this.victims[0].smash ? 'quake' : 'finisherCut');
       if (settings.flashes) this.r.flash('#ffffff', 5);
       this.r.shake(this.boss ? 8 : 4, 14);
       this.r.zanshinT = 40;
@@ -197,7 +197,7 @@ export class Finisher {
     }
 
     // the slash mark across the enemy
-    if (t >= this.slash && t < this.slash + SLASH_LEN) this.drawMark(g, toScreen, z, t - this.slash);
+    if (t >= this.slash && t < this.slash + SLASH_LEN) this[this.victims[0].smash ? 'drawCracks' : 'drawMark'](g, toScreen, z, t - this.slash);
 
     // letterbox
     const lbK = t < IN ? ease(t / IN) : t > this.end - OUT ? 1 - ease((t - (this.end - OUT)) / OUT) : 1;
@@ -212,6 +212,7 @@ export class Finisher {
     // what it was
     if (t >= this.slash + SPLIT - 2 && t < this.end - 4) {
       const names = { perfect: 'PERFECT CUT', triple: this.victims.length > 3 ? this.victims.length + 'x CUT' : 'TRIPLE CUT', captain: 'FINISHED', boss: 'FINISHED' };
+      if (this.victims[0].smash) for (const k in names) names[k] = names[k].replace('CUT', 'SMASH');
       const a = Math.min(1, (t - (this.slash + SPLIT - 2)) / 4);
       g.globalAlpha = a;
       font.draw(g, names[this.reason], Math.round(vw / 2), Math.max(bar + 6, Math.round(vh * 0.14)), '#ffcf4a', { align: 'center', scale: vw >= 400 ? 3 : 2 });
@@ -275,6 +276,31 @@ export class Finisher {
       g.fillRect(ex, ey - s, 1, s * 2 + 1);
     }
     g.restore();
+  }
+
+  // A mace leaves no slash: cracks run out from the blow until it bursts.
+  drawCracks(g, toScreen, z, u) {
+    const grow = Math.min(1, u / (SPLIT * 0.7)), thin = u < SPLIT ? 1 : 1 - (u - SPLIT) / (SLASH_LEN - SPLIT);
+    const px = Math.max(1, Math.round(z));
+    for (const v of this.victims) {
+      const c = toScreen(v.x, v.y), L = v.r * z * (u < SPLIT ? 0.95 : 1.5);
+      const paths = [];
+      for (let i = 0; i < 7; i++) {
+        let a = (i / 7) * Math.PI * 2 + 0.4, x = c.x, y = c.y;
+        const n = Math.max(2, Math.round((L * grow) / px));
+        for (let k = 0; k < n; k++) {
+          if (k % 5 === 4) a += Math.sin(i * 9.1 + k * 3.7) * 0.75; // a jagged way out
+          x += Math.cos(a) * px; y += Math.sin(a) * px;
+          paths.push(x, y, 1 - (k / n) * 0.6);
+        }
+      }
+      for (const [add, col] of [[4, '#1a0f14'], [2, '#ffcf4a'], [0, '#ffffff']]) {
+        g.globalAlpha = Math.max(0, thin);
+        g.fillStyle = col;
+        for (let i = 0; i < paths.length; i += 3) { const w = Math.max(px, Math.round((px + add) * paths[i + 2])); g.fillRect(Math.round(paths[i] - w / 2), Math.round(paths[i + 1] - w / 2), w, w); }
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   drawMark(g, toScreen, z, u) {

@@ -12,6 +12,7 @@ import { SIGNATURES } from '../../data/acts/signatures.js';
 
 export const LEVEL_H = 22;
 const TOP = 7, FLOOR = 5; // rows kept free above the highest and below the lowest ground
+export const SKY = 9; // more of it on the mace's road: a leap is nine blocks high
 
 export class ChunkCtx {
   constructor(def, act, rng, b) {
@@ -21,6 +22,7 @@ export class ChunkCtx {
     this.b = b;
     this.x = 0;
     this.g = 15;
+    this.top = TOP + (def.sky || 0);
     // blocks grow through an act on a scale of 1 to 10, however many levels it has
     this.n = Math.round(1 + actProgress(act.n, def.n) * 9);
     this.index = levelIndex(act.n, def.n);
@@ -35,14 +37,14 @@ export class ChunkCtx {
   // Can the ground move by dg rows and stay in a playable band?
   fits(dg) {
     const g = this.g + dg;
-    const ok = g >= TOP && g <= this.b.h - FLOOR;
+    const ok = g >= this.top && g <= this.b.h - FLOOR;
     if (!ok) this.missed = true;
     return ok;
   }
   // Make room for a piece that rises `up` rows and digs `down`: plain steps
   // take the road to where it fits.
   reach(up = 0, down = 0) {
-    while (this.g - up < TOP) this.step(2);
+    while (this.g - up < this.top) this.step(2);
     while (this.g + down > this.b.h - FLOOR) this.step(-2);
   }
   step(dg) {
@@ -110,6 +112,7 @@ export class ChunkCtx {
 // ---------- shapes ----------
 // line(t) gives the ground row to aim for at 0..1 of the way; h is the level's height.
 export function shapeOf(def) {
+  if (def.rise) return tall(def);
   const N = def.length;
   const wave = (def.seed % 7) / 7;
   switch (def.shape) {
@@ -122,6 +125,17 @@ export function shapeOf(def) {
     case 'tunnel': return { h: 24, line: (t) => 15 + 3 * Math.sin((t + wave) * 8) };
     default: return { h: LEVEL_H, line: (t) => 14 + 1.6 * Math.sin((t + wave) * 7) };
   }
+}
+// The mace's road (M11): up to 60 blocks from the lowest ground to the highest.
+function tall({ shape, rise, sky = SKY, seed }) {
+  const h = rise + TOP + FLOOR + 1 + sky, low = h - FLOOR, high = TOP + sky + 1, wave = (seed % 7) / 7;
+  const line = {
+    climb: (t) => low - (low - high) * t,
+    descent: (t) => high + (low - high) * t,
+    valley: (t) => high + (low - high) * Math.sin(Math.PI * Math.min(1, t * 1.04)),
+    peaks: (t) => low - (low - high) * Math.sin(Math.PI * 2 * t) ** 2,
+  }[shape] || ((t) => (low + high) / 2 + Math.sin((t + wave) * 9) * (low - high) * 0.5);
+  return { h, line };
 }
 const STEADY = new Set(['shrine', 'secretWall', 'secretHigh', 'secretShaft', 'secretUpdraft', 'secretRock', 'secretSpirit', 'secretRift', 'secretVent', 'merchant', 'rival', 'rivalAhead']);
 export const STRUCTURE = STEADY; // blocks every level shares, not part of a kit
@@ -169,7 +183,7 @@ export function generateLevel(def0, act) {
   out.spawns = b.spawns.filter((s) => s.x < W);
   out.signs = b.signs;
   out.meta = {
-    ...b.meta, id: def.id, name: def.name, act: act.n, n: def.n, secrets: c.secretN, revisit: c.revisitN || 0, biome: def.biome || act.biome, music: def.music || act.music,
+    ...b.meta, id: def.id, name: def.name, act: act.n, path: act.path || null, n: def.n, secrets: c.secretN, revisit: c.revisitN || 0, biome: def.biome || act.biome, music: def.music || act.music,
     seq, chunkX, dusk: !!def.dusk, look: def.look || null, shape: def.shape, sig: def.sig, tune,
   };
   if (act.finish) act.finish(out, def, spans, end);
@@ -220,7 +234,7 @@ function pickBlock({ c, CH, def, act, rng, park, used, parks, i, N, prev, target
   if (!pool.length) pool = tries.filter((q) => err(q) <= off + 1);
   if (!pool.length) pool = tries.length ? tries : [{ id: def.kit[0], dg: 0 }];
   void N; void act;
-  return rng.weighted(pool.map((q) => [q.id, (used.has(q.id) ? 1 : 4) * Math.exp(-err(q) / 2.5) + 1e-4]));
+  return rng.weighted(pool.map((q) => [q.id, (used.has(q.id) ? 1 : 4) * (def.rise && def.kit.indexOf(q.id) < 5 ? 2.5 : 1) * Math.exp(-err(q) / 2.5) + 1e-4]));
 }
 
 // ---------- what a shape does to the land ----------

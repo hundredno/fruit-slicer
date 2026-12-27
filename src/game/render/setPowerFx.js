@@ -1,9 +1,10 @@
-// Drawing for the 26 set powers. The sim's running effects (world.fx.powers)
+// Drawing for the set powers. The sim's running effects (world.fx.powers)
 // are the source of truth: this only paints them, plus the sparks of each hit.
 import { ring, disc } from '../../gfx/particles.js';
 import { drawSamurai } from '../../gfx/samurai.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { audio } from '../../core/audio.js';
+import { PixelBuf } from '../../gfx/canvas.js';
 import { quality } from '../../core/quality.js';
 
 const FIREWORK = ['#ff5b6e', '#ffcf4a', '#6fd9ff', '#8dff9a', '#ff9ecb', '#c79bff'];
@@ -12,6 +13,7 @@ const SOUND = {
   nightOfKnives: 'shadow', dragonsDescent: 'roar', tenguGale: 'wind', avalanche: 'quake', tigerPounce: 'roar', oniRampage: 'roar', thousandCranes: 'petals',
   prismPrison: 'freeze', batSwarm: 'shadow', eruption: 'fire', nineTails: 'flame', frozenGarden: 'freeze', heavensDrum: 'gong', ancestorsMarch: 'gong',
   forestWall: 'crumble', lanternSwarm: 'petals', shellFortress: 'mirror', fireDance: 'flame', iceLance: 'freeze', afterimage: 'shadow', eclipse: 'gong',
+  fallingMountain: 'awaken', skyquake: 'quake',
 };
 const px = (g, c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
 const grow = (t, n) => Math.min(1, t / n);
@@ -72,6 +74,19 @@ export function setPowerEvent(r, e) {
       r.shake(9, 22);
       r.flash('#fff4d0', 5);
       for (let i = -14; i <= 14; i++) P.spawn({ type: 'spark', x: e.x + i * 16, y: e.y - i * 16 * 0.36, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 3, g: 0, life: 26, color: i % 2 ? '#c8b8ff' : '#fff4d0' });
+      break;
+    case 'fallingMountain':
+      audio.play('groundSlam');
+      audio.play('quake');
+      r.shake(10, 26);
+      r.slamT = 8;
+      for (const s of [30, 60, 90]) P.spawn({ type: 'ring', x: e.x, y: e.y - 4, r: s, size: 3, life: 12 + s / 8, color: s > 60 ? '#d8b88a' : '#ffe07a', g: 0 });
+      for (let i = 0; i < 34; i++) { const d = i % 2 ? 1 : -1; P.spawn({ x: e.x + d * (20 + i), y: e.y - 2, vx: d * (0.8 + Math.random() * 3), vy: -0.8 - Math.random() * 3.4, g: 0.14, life: 26 + (i % 14), size: i % 4 ? 2 : 3, color: ['#8a7260', '#b89a80', '#ffe07a', '#ffffff'][i % 4] }); }
+      break;
+    case 'skyquake':
+      if (e.all) { audio.play('thunder'); audio.play('groundSlam'); r.shake(9, 22); r.flash('#fff6c0', 4); break; }
+      P.burst(e.x, e.y, 10, { color: ['#ffe95c', '#ffffff', '#c79bff'], speed: 2.8, life: 20, type: 'spark', g: 0.05 });
+      P.spawn({ type: 'ring', x: e.x, y: e.y, r: e.r + 14, size: 2, life: 11, color: '#ffe95c', g: 0 });
       break;
     case 'nightOfKnives':
       audio.play('slash');
@@ -492,6 +507,79 @@ Object.assign(DRAW, {
       px(g, '#1a0f14', x, y - h - 2, 2, h * 2 + 4);
       px(g, '#c8b8ff', x, y - h, 2, h * 2);
       px(g, '#ffffff', x, y - Math.ceil(h * 0.45), 2, Math.max(1, Math.ceil(h * 0.9)));
+    }
+  },
+});
+
+// The Titan's own mace, head down: a banded block of stone and bronze.
+let titan = null;
+function titanMace() {
+  if (titan) return titan;
+  const pb = new PixelBuf(82, 122);
+  pb.rect(36, 1, 10, 74, '#8a4a22'); pb.rect(36, 1, 3, 74, '#c07a3a'); pb.rect(43, 1, 3, 74, '#5a2c14');
+  for (let y = 4; y < 44; y += 8) { pb.rect(36, y, 10, 3, '#f4ecd8'); pb.rect(43, y, 3, 3, '#b0a48c'); }
+  pb.rect(32, 62, 18, 8, '#ffcf4a'); pb.rect(32, 62, 18, 2, '#fff0a8'); pb.rect(32, 68, 18, 2, '#a8701c');
+  pb.rect(6, 72, 70, 44, '#b89a80'); pb.rect(6, 72, 70, 5, '#e8d0b0'); pb.rect(6, 72, 6, 44, '#d8b898'); pb.rect(66, 72, 10, 44, '#7a6454'); pb.rect(6, 110, 70, 6, '#6a5648');
+  for (const y of [82, 102]) { pb.rect(3, y, 76, 6, '#ffcf4a'); pb.rect(3, y, 76, 2, '#fff0a8'); pb.rect(3, y + 5, 76, 1, '#a8701c'); for (let x = 10; x < 76; x += 14) pb.rect(x, y + 2, 2, 2, '#a8701c'); }
+  pb.rect(34, 90, 14, 10, '#ff8a3a'); pb.rect(36, 92, 10, 6, '#ffe07a');
+  pb.rect(18, 76, 1, 6, '#7a6454'); pb.rect(19, 81, 4, 1, '#7a6454'); pb.rect(56, 90, 1, 9, '#7a6454'); pb.rect(57, 96, 4, 1, '#7a6454');
+  pb.outline('#1a0f14');
+  return (titan = pb.toCanvas());
+}
+
+Object.assign(DRAW, {
+  mountain(r, g, e, X, Y) {
+    const x = X(e.x), y = Y(e.y), k = grow(e.t, e.at);
+    if (e.t < e.at) {
+      // its shadow grows where it will land
+      const w = Math.round(12 + (e.w - 12) * k);
+      g.globalAlpha = 0.35 + 0.35 * k;
+      px(g, '#1a0f14', x - w, y - 2, w * 2, 4);
+      px(g, '#1a0f14', x - w + 6, y - 4, w * 2 - 12, 8);
+      g.globalAlpha = 1;
+      for (const d of [-1, 1]) { px(g, '#1a0f14', x + d * w - 2, y - 8, 4, 10); px(g, '#ff4a5e', x + d * w - 1, y - 7, 2, 8); }
+    }
+    const fall = e.t < e.at ? (1 - k * k) * (y + 130) : 0, end = e.dur - e.t;
+    const jolt = e.t >= e.at && e.t < e.at + 8 ? (e.t % 2 ? 2 : -2) : 0;
+    g.globalAlpha = end < 16 ? Math.max(0, end / 16) : 1;
+    if (e.t < e.at) for (const d of [-30, -14, 14, 30]) px(g, '#fff0a8', x + d, y - 124 - fall - 40, 2, 44);
+    g.drawImage(titanMace(), x - 41, Math.round(y - 118 - fall + jolt));
+    if (e.t >= e.at) {
+      // the ground cracks around it
+      const c = grow(e.t - e.at, 7);
+      for (const d of [-1, 1]) for (let i = 0; i < 9 * c; i++) {
+        const cx = x + d * (38 + i * 5), cy = y + ((i * 5) % 4);
+        px(g, '#1a0f14', cx - 1, cy - 1, 7, 4);
+        px(g, i < 4 ? '#ffe07a' : '#ff8a3a', cx, cy, 5, 2);
+      }
+    }
+    g.globalAlpha = 1;
+  },
+  skyquake(r, g, e, X, Y) {
+    const land = e.at + 8, up = e.t < e.at;
+    g.globalAlpha = Math.max(0, Math.min(0.42, e.t * 0.04, (e.dur - e.t) * 0.03));
+    px(g, '#140c2a', 0, 0, r.camW, r.camH);
+    g.globalAlpha = 1;
+    for (const f of r.world.fruits) {
+      if (f.dead || !e.ids.includes(f.id) || e.t >= land) continue;
+      const x = X(f.x), y = Y(f.y);
+      if (up) {
+        // slabs of ground carry them up
+        const w = Math.round(f.r * 1.3);
+        px(g, '#1a0f14', x - w - 1, y + f.r + 1, w * 2 + 2, 8);
+        px(g, '#8a7260', x - w, y + f.r + 2, w * 2, 6);
+        px(g, '#d8b88a', x - w, y + f.r + 2, w * 2, 2);
+        for (let i = -1; i <= 1; i++) px(g, '#ffe95c', x + i * (w - 2), y + f.r + 12 + ((e.t * 3 + i * 5) % 12), 2, 8);
+      } else for (let i = -1; i <= 1; i++) px(g, i ? '#ffe95c' : '#ffffff', x + i * f.r * 0.7, y - f.r - 34, 2, 30);
+    }
+    if (e.t >= land) {
+      const k = grow(e.t - land, e.dur - land), x = X(e.p.x), y = Y(e.p.y), w = Math.round(k * r.camW * 0.6);
+      for (const d of [-1, 1]) for (let i = 0; i < 5; i++) {
+        const h = Math.round((14 - i * 2) * (1 - k)), wx = x + d * (w - i * 9);
+        if (h < 1) continue;
+        px(g, '#1a0f14', wx - 1, y - h - 1, 8, h + 2);
+        px(g, i % 2 ? '#ffe95c' : '#ffffff', wx, y - h, 6, h);
+      }
     }
   },
 });

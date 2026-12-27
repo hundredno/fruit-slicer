@@ -1,4 +1,5 @@
 // What the dojo games share: medals, best scores, one-off payouts. No DOM here.
+import { partDef } from '../../../data/mace.js';
 import { addItem } from '../../../core/save.js';
 import { rollItem } from '../../sim/loot.js';
 import { currentAct } from '../../progress.js';
@@ -23,7 +24,7 @@ export function giveGear(save, minRarity, key) {
   const id = rollItem(new Rng(hashStr(key + ':' + save.seed)), { minRarity, act: currentAct(save) });
   if (!id) return '';
   addItem(save, id);
-  return ITEMS[id].name;
+  return partDef(id).name;
 }
 
 // Bank a score: best, and each medal pays out once.

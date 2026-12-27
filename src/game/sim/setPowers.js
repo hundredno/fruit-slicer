@@ -339,6 +339,38 @@ Object.assign(TICK, {
   },
 });
 
+Object.assign(TICK, {
+  // A mace out of the sky (Titan).
+  mountain(w, e) {
+    if (e.t === e.at) {
+      for (const f of live(w, (g) => Math.abs(g.x - e.x) < g.r + e.w && g.y > e.y - 150 && g.y - g.r * 2 < e.y + 40)) {
+        strike(w, e.id, f, Math.abs(f.x - e.x) < f.r + 34 ? e.mult : e.mult * 0.5, { stun: 90, angle: Math.PI / 2, kb: [away(f, e.x), 3], lift: 5 });
+      }
+      clearShots(w, e.x, e.y - 40, 110);
+      w.emit('setHit', { id: e.id, x: e.x, y: e.y, r: e.w });
+      w.hitstop(9);
+    }
+    return e.t < e.dur;
+  },
+  // Everything goes up, hangs, and comes down hard (Thunderhead).
+  skyquake(w, e) {
+    for (const f of live(w, (g) => e.ids.includes(g.id))) {
+      if (f.boss) continue;
+      if (e.t < e.at) { f.vx *= 0.8; f.vy = e.t < 14 ? -5 : -0.3; f.grounded = false; f.stun = Math.max(f.stun || 0, 20); f.attacking = false; }
+      else if (e.t < e.at + 8) f.vy = 9;
+    }
+    if (e.t === e.at + 8) {
+      for (const f of live(w, (g) => onScreen(w, g))) {
+        strike(w, e.id, f, e.mult, { ...e.o, angle: Math.PI / 2, stun: 60 });
+        w.emit('setHit', { id: e.id, x: f.x, y: f.y, r: f.r });
+      }
+      w.emit('setHit', { id: e.id, x: e.p.x, y: e.p.y, r: 0, all: true });
+      w.hitstop(8);
+    }
+    return e.t < e.dur;
+  },
+});
+
 export function tickSetPowers(w) {
   const list = w.fx.powers;
   if (!list.length) return;
@@ -467,6 +499,20 @@ Object.assign(POWERS, {
     add(w, p, 'ghosts', 'afterimage', { cuts, every: 7, list: [] });
   } },
   eclipse: { cast: 16, ok: anyOnScreen, go(w, p) { p.inv = Math.max(p.inv, 60); add(w, p, 'eclipse', 'eclipse', { at: 20, dur: 52, mult: 3.4 }); } },
+});
+
+// The Path of the Mountain sets
+Object.assign(POWERS, {
+  fallingMountain: { cast: 16, go(w, p) {
+    const near = live(w, (f) => onScreen(w, f) && Math.abs(f.x - p.x) < 170).sort((a, b) => (b.boss ? 1 : 0) - (a.boss ? 1 : 0) || Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
+    const x = near ? near.x : p.x + p.facing * 56;
+    p.inv = Math.max(p.inv, 50);
+    add(w, p, 'mountain', 'fallingMountain', { x, y: floorAt(w, x, near ? near.y : p.y, 160) ?? p.y, at: 22, dur: 74, w: 84, mult: 4.4 });
+  } },
+  skyquake: { cast: 16, ok: anyOnScreen, go(w, p) {
+    p.inv = Math.max(p.inv, 60);
+    add(w, p, 'skyquake', 'skyquake', { ids: live(w, (f) => onScreen(w, f)).map((f) => f.id), at: 34, dur: 62, mult: 2.9, o: { el: 'shock' } });
+  } },
 });
 
 // The entries abilities.js plugs into its table.

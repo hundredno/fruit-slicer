@@ -1,5 +1,6 @@
 // In-canvas HUD (spec: health bar at the bottom, your name above it, special
 // cooldowns under it; enemy bars are drawn by the world renderer).
+import { partDef } from '../../data/mace.js';
 import { settings } from '../../core/settings.js';
 import { pal } from '../../core/a11y.js';
 import { font } from '../../gfx/font.js';
@@ -407,6 +408,6 @@ export class Hud {
 
 // Small helper so scenes can show item names with rarity colour.
 export function itemLabel(id) {
-  const d = ITEMS[id];
+  const d = partDef(id);
   return { text: d.name, color: RARITY[d.rarity].color, icon: itemIcon(id) };
 }

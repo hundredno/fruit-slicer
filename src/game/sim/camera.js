@@ -7,6 +7,8 @@ export class Camera {
     this.w = w;
     this.h = h;
     this.look = 0;
+    this.down = 0; // 0..1: look down, to see what you are about to drop on (the mace)
+    this.wantDown = 0;
     this.bounds = null; // optional {x0, x1} lock (boss arena)
   }
   setView(w, h) {
@@ -16,7 +18,8 @@ export class Camera {
   follow(p, level, snap = false) {
     this.look += (p.facing * 26 - this.look) * 0.04;
     const tx = p.x + this.look - this.w / 2;
-    const ty = p.y - 20 - this.h * 0.55;
+    this.down += (this.wantDown - this.down) * 0.07;
+    const ty = p.y - 20 - this.h * (0.55 - 0.27 * this.down);
     const k = snap ? 1 : 0.14;
     const ky = snap ? 1 : p.vy > 3 ? 0.2 : 0.09;
     this.x += (tx - this.x) * k;

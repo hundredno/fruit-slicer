@@ -3,6 +3,7 @@
 import { ITEMS, SLOTS, KATANA_SLOTS } from '../../data/items.js';
 import { SETS, setFull } from '../../data/sets.js';
 import { ABILITIES } from '../../data/abilities.js';
+import { weaponPart, MACE_SPEED } from '../../data/mace.js';
 
 const RES_KEYS = ['fire', 'frost', 'shock', 'blight', 'pierce'];
 export const WEIGHT_CLASSES = { light: { max: 6 }, medium: { max: 9 }, heavy: { max: 99 } };
@@ -34,7 +35,7 @@ export const MYTHIC_GROWTH = 2.5;
 // everything else its parts give counts for 35%. Its parts count fully towards
 // sets, but the same part twice counts once, and passives never stack.
 export const SECOND_DAMAGE = 0.6, SECOND_SHARE = 0.35;
-const defOf = (x) => (typeof x === 'string' ? ITEMS[x] : x) || null;
+const rawOf = (x) => (typeof x === 'string' ? ITEMS[x] : x) || null;
 function shareOf(stats) {
   const out = {};
   for (const k in stats) {
@@ -44,18 +45,20 @@ function shareOf(stats) {
   }
   return out;
 }
-export function computeStats(equipped, { keys = [], second = null } = {}) {
+export function computeStats(equipped, { keys = [], second = null, weapon = 'katana' } = {}) {
+  const mace = weapon === 'mace';
+  const defOf = (x) => weaponPart(rawOf(x), weapon);
   const s = {
     dmg: 0, reach: 0, el: null, aspd: 0, parry: 0, armor: 0, res: {}, move: 0, jump: 0, cdr: 0, draw: 0,
     crit: 0, kb: 0, luck: 0, gold: 0, magnet: 24, stunRes: 0, kbRes: 0, contact: 0, dash: 0, iceGrip: false,
     dmgPct: 0, lowHpDmg: 0, killHeal: 0, roarCdr: 0, weight: 0, crystalParry: 0, flyDmg: 0, heatRes: 0, burnDmg: 0,
-    chillDmg: 0, windRes: 0, awakened: 0,
+    chillDmg: 0, windRes: 0, awakened: 0, drop: 0, weapon,
     actives: [], passives: [], sets: {}, setBonuses: [], fullSets: [],
   };
   for (const r of RES_KEYS) s.res[r] = 0;
-  const off = second && defOf(second.blade) ? { dmg: 0, el: null } : null;
+  const off = second && rawOf(second.blade) ? { dmg: 0, el: null } : null;
   const worn = SLOTS.map((slot) => [defOf(equipped[slot]), false]);
-  if (off) worn.push(...KATANA_SLOTS.map((slot) => [defOf(second[slot]), true]));
+  if (off) worn.push(...KATANA_SLOTS.map((slot) => [rawOf(second[slot]), true]));
   const counted = new Set();
   for (const [def, isOff] of worn) {
     if (!def) continue;
@@ -84,7 +87,7 @@ export function computeStats(equipped, { keys = [], second = null } = {}) {
   // every other mythical katana part worn beside it.
   const grown = MYTHIC_GROWTH * Math.max(0, (s.sets.mythic || 0) - 1);
   if (defOf(equipped.blade)?.id === 'mythic_blade') s.dmg += grown;
-  if (off && defOf(second.blade).id === 'mythic_blade') off.dmg += grown;
+  if (off && rawOf(second.blade).id === 'mythic_blade') off.dmg += grown;
   for (const id in s.sets) {
     const set = SETS[id];
     if (!set) continue;
@@ -117,10 +120,12 @@ export function computeStats(equipped, { keys = [], second = null } = {}) {
   if (s.passives.includes('heartCharm')) s.res.blight = 1;
   if (s.passives.includes('dragonScale')) s.res.fire += 0.3;
   // derived values used by the simulation
+  // a mace needs both hands: the second sword stays on your back and lends its weight
+  if (mace && off) s.dmg += off.dmg * SECOND_SHARE;
   s.damage = Math.max(1, s.dmg) * (1 + s.dmgPct);
-  s.second = off ? { damage: Math.max(1, off.dmg) * (1 + s.dmgPct) * SECOND_DAMAGE, el: off.el } : null;
+  s.second = off && !mace ? { damage: Math.max(1, off.dmg) * (1 + s.dmgPct) * SECOND_DAMAGE, el: off.el } : null;
   s.reachPx = 14 + Math.max(10, s.reach);
-  s.aspdMult = clamp(1 + s.aspd, 0.6, 1.6);
+  s.aspdMult = clamp(1 + s.aspd, 0.6, 1.6) * (mace ? MACE_SPEED : 1);
   s.parryFrames = Math.round(clamp(15 + s.parry, 8, 26));
   s.dr = Math.min(0.6, s.armor / (s.armor + 100));
   s.moveMult = clamp(1 + s.move, 0.7, 1.35);
@@ -163,9 +168,9 @@ export function statLines(s) {
     ['Parry window', Math.round((s.parryFrames * 1000) / 60) + 'ms'],
     ['Armour', Math.round(s.armor) + ' (-' + pct(s.dr) + ' dmg)'],
     ['Move speed', pct(s.moveMult)],
-    ['Jump height', pct(s.jumpHeightMult)],
+    ['Jump height', pct(s.jumpHeightMult) + (s.passives.includes('cloudbreaker') ? ' (hold: x3)' : '')],
     ['Cooldowns', '-' + pct(s.cdrTotal)],
-    ['Quick-draw', '+' + pct(s.draw)],
+    s.weapon === 'mace' ? ['Drop damage', '+' + pct(s.drop)] : ['Quick-draw', '+' + pct(s.draw)],
     ['Luck', '+' + pct(s.luck)],
     ['Weight', s.weight + ' (' + s.weightClass + ')'],
   ];

@@ -11,6 +11,7 @@ import { input } from '../../core/input.js';
 import { audio } from '../../core/audio.js';
 import { ITEMS, KATANA_SLOTS, SLOT_NAMES, STARTER_KATANA, STARTER_OUTFITS } from '../../data/items.js';
 import { computeStats, statLines } from '../sim/equipment.js';
+import { setHeld } from '../../data/mace.js';
 import { DIFFICULTY } from '../sim/world.js';
 import { itemIcon } from '../render/worldRenderer.js';
 import { katanaPreview } from '../../gfx/katanaArt.js';
@@ -34,6 +35,7 @@ function statTable(stats, keys) {
 export const newGameScene = {
   t: 0,
   enter() {
+    setHeld('katana'); // everyone starts with a sword, whatever the last save carried
     this.t = 0;
     this.name = '';
     this.katana = {};
@@ -43,6 +45,7 @@ export const newGameScene = {
     this.stepName();
   },
   exit() {
+    profile.sync();
     if (this.ov) this.ov.close();
   },
   swap(content) {

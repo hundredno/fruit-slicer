@@ -53,6 +53,8 @@ export const ABILITIES = {
   iceLance: { name: 'Ice Lance', type: 'active', set: 'narwhal', cd: 22, el: 'frost', color: '#e8f6ff', glyph: 'L', desc: 'A giant horn of ice bursts from the ground.' },
   afterimage: { name: 'Afterimage', type: 'active', set: 'zanshin', cd: 20, color: '#9fd8ff', glyph: '5', desc: 'Your last five cuts strike again, each by a ghost of you.' },
   eclipse: { name: 'Eclipse', type: 'active', set: 'twinmoon', cd: 30, color: '#c8b8ff', glyph: '(', desc: 'The moons meet, and both swords cut the whole screen in half.' },
+  fallingMountain: { name: 'Falling Mountain', type: 'active', set: 'titan', cd: 28, color: '#ffb06a', glyph: 'M', desc: 'A mace as big as a house drops out of the sky.' },
+  skyquake: { name: 'Skyquake', type: 'active', set: 'thundermace', cd: 28, el: 'shock', color: '#ffe95c', glyph: 'W', desc: 'Every fruit on screen is thrown up, then slammed down.' },
   // passives
   frostEdge: { name: 'Frost Edge', type: 'passive', desc: 'Hits chill hard; chilled fruit can freeze solid.' },
   vampiric: { name: 'Vampiric', type: 'passive', desc: 'Heal 3 HP for every fruit sliced.' },
@@ -85,5 +87,6 @@ export const ABILITIES = {
   flameGuard: { name: 'Flame Guard', type: 'passive', key: true, desc: 'Wade through molten lava for a few seconds; your heat climbs while you do.' },
   galeSheath: { name: 'Gale Sheath', type: 'passive', key: true, desc: 'Ride updrafts with a second jump.' },
   stonebreaker: { name: 'Stonebreaker', type: 'passive', key: true, desc: 'Your slam smashes rockfalls.' },
+  cloudbreaker: { name: 'Cloudbreaker', type: 'passive', key: true, desc: 'Keep jump held: a cloud bursts underfoot and you leap three times as high.' },
   spiritCharm: { name: 'Spirit Sight', type: 'passive', key: true, desc: 'Reveals spirit bridges; resists blight.' },
 };

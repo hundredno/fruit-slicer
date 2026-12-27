@@ -349,6 +349,37 @@ Object.assign(FRUITS, {
     lore: 'It stands where you stand and holds what you hold. It has your swords, your steps and your combos. It does not have your doubts.' }),
 });
 
+// The Path of the Falling Mountain (M11): the mace's captains.
+const QUARRY = { body: '#c8b48c', dark: '#7a6848', light: '#fff0d0', flesh: '#ff9a4a', seed: '#3a2e24', leaf: '#8a7a5a' };
+const BRONZE = { body: '#c88a3a', dark: '#6a4420', light: '#ffe0a0', flesh: '#ffcf4a', seed: '#2e2018', leaf: '#5a9a7a' };
+const IRON = { body: '#7a8494', dark: '#3a4250', light: '#d8e4f0', flesh: '#ff7a2e', seed: '#1d1b22', leaf: '#a8583a' };
+const KING = { body: '#8a6a54', dark: '#46342e', light: '#e8c8a0', flesh: '#ff6a3a', seed: '#241a18', leaf: '#5a8a4a' };
+const capM = (...a) => ({ ...capK(...a), road: 'mace' });
+Object.assign(FRUITS, {
+  captain_ishikiri: capM(19, 5200, 'Ishikiri', 'First Cut of the Stone', 'coconut', 'headband', QUARRY, ['charge', 'slam', 'boulderToss'], ['summon'], 'coconut', 'fire', [], []),
+  captain_tsurigane: capM(20, 5260, 'Tsurigane', 'The Unstruck Bell', 'pear', 'kabuto', BRONZE, ['slam', 'hop', 'shieldbash'], ['quake'], 'watermelon', 'shock', [], ['armoured']),
+  captain_gake: capM(17, 5300, 'Gake', 'The Last Handhold', 'mango', 'headband', C2.stormStar, ['dash', 'boomerang', 'hop'], ['bolt'], 'mango', 'frost', ['shock'], ['swift']),
+  captain_kumo: capM(18, 5340, 'Kumo', 'Shepherd of Clouds', 'pear', 'hat', MIST, ['snowball', 'hop', 'spray'], ['icicles'], 'snowpear', 'fire', ['frost'], []),
+  captain_tateana: capM(20, 5400, 'Tateana', 'The Long Way Down', 'durian', 'kabuto', BLACK, ['charge', 'spikeburst', 'slam'], ['quake'], 'durian', 'frost', [], ['spiked']),
+  captain_kyojin: capM(23, 5460, 'Kyojin', 'The Little Giant', 'watermelon', 'crown', C.melon, ['quake', 'charge', 'boulderToss'], ['roll'], 'fig', 'fire', [], []),
+  captain_gojunoto: capM(18, 5500, 'Gojunoto', 'Keeper of Five Floors', 'cherry', 'kabuto', C.cherry, ['hop', 'shuriken', 'slam'], ['summon'], 'cherry', 'frost', [], ['swift']),
+  captain_kusari: capM(18, 5540, 'Kusari', 'The Weakest Link', 'lemon', 'crown', ASH, ['boomerang', 'acid', 'charge'], ['bolt'], 'lemon', 'fire', ['shock'], []),
+  captain_teibo: capM(21, 5600, 'Teibo', 'The Dam Keeper', 'coconut', 'hat', CRYSTAL, ['shieldbash', 'slam', 'quake'], ['bubble'], 'coconut', 'shock', ['frost'], ['armoured']),
+  captain_iwa: capM(20, 5640, 'Iwa', 'The Boulder Who Floats', 'fig', 'headband', QUARRY, ['boulderToss', 'roll', 'hop'], ['quake'], 'fig', 'fire', [], []),
+  captain_sakasa: capM(18, 5700, 'Sakasa', 'The Wrong Way Up', 'plum', 'tiara', CRYSTAL, ['blink', 'icicles', 'slam'], ['rain'], 'plum', 'fire', ['frost'], []),
+  captain_tekkyu: capM(21, 5760, 'Tekkyu', 'The Iron Ball', 'starfruit', 'kabuto', IRON, ['roll', 'charge', 'quake'], ['spikeburst'], 'starfruit', 'shock', ['blight'], ['spiked']),
+  captain_washi: capM(17, 3400, 'Washi', 'The Eagle', 'dragonfruit', 'crown', C.gold, ['swoop', 'bombs', 'shuriken'], ['rain'], 'dragonfruit', 'shock', [], ['swift'], { flying: true }),
+  captain_kudo: capM(20, 5820, 'Kudo', 'What Lives in the Hollow', 'pomegranate', 'crown', C.magma, ['bombs', 'firebreath', 'slam'], ['quake'], 'chili', 'frost', ['fire'], []),
+  captain_sekitei: capM(22, 5880, 'Sekitei', 'The Patient Stone', 'watermelon', 'hat', ASH, ['quake', 'boulderToss', 'slam'], ['roll'], 'coconut', 'fire', [], ['armoured']),
+  captain_hashira: capM(21, 5940, 'Hashira', 'The Lightning Pillar', 'jackfruit', 'kabuto', C2.stormStar, ['stormline', 'bolt', 'slam'], ['quake'], 'mango', 'fire', ['shock'], []),
+  captain_rakujo: capM(21, 6020, 'Rakujo', 'Lord of the Fallen Castle', 'coconut', 'shogun', INKY, ['charge', 'blightwave', 'boulderToss'], ['summon'], 'blight_coconut', 'fire', ['blight'], ['armoured']),
+  captain_tencho: capM(20, 6100, 'Tencho', 'The Highest Cold', 'pear', 'crown', CRYSTAL, ['snowball', 'icicles', 'quake'], ['blink'], 'snowpear', 'fire', ['frost'], ['swift']),
+  iron_durian: cap({ name: 'The Iron Durian', title: 'Cast in One Piece', shape: 'durian', acc: 'kabuto', actBoss: true, ai: 'iron', act: 7, road: 'mace', r: 25, hp: 12000, contact: 21, charge: 21, slam: 20, roll: 21, spike: 17, rock: 18, weak: ['shock'], resist: [], gold: [460, 520], colors: IRON,
+    lore: 'Its shell was poured, not grown. Cuts ring on it like a bell. Only a mace that falls from four blocks or more puts a dent in it, and a dent is all you need.' }),
+  mountain_king: cap({ name: 'The Mountain King', title: 'He Was Here Before the Road', shape: 'jackfruit', acc: 'crown', actBoss: true, ai: 'mountain', act: 7, road: 'mace', r: 27, hp: 18000, contact: 22, charge: 22, slam: 21, roll: 21, rock: 19, weak: ['fire'], resist: [], gold: [700, 800], colors: KING,
+    lore: 'Each time he is hurt he climbs a floor, for he believes nothing can reach him there. When there is nowhere left to climb, he falls. Be above him.' }),
+});
+
 // Final balance (M7): captains and act bosses scale with the gear a player has
 // by then. The campaign sim (scripts/sim/campaign.mjs) shows blade damage of
 // ~10 through Act 1, rising to ~17/20/23/29/31 at the start of Acts 2-6, plus
@@ -383,7 +414,8 @@ for (const d of Object.values(FRUITS)) {
   const most = {};
   for (const d of Object.values(FRUITS)) {
     if (!d.captain || d.actBoss || d.flying) continue;
-    d.hp = most[d.act] = Math.max(d.hp, most[d.act] || 0);
+    const k = d.act + (d.road || '');
+    d.hp = most[k] = Math.max(d.hp, most[k] || 0);
   }
 }
 

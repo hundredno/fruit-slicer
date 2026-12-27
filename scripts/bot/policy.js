@@ -7,6 +7,7 @@
 // The timers of blinking platforms are visible to a player (they crackle and
 // fade on a fixed beat), so the bot may read them.
 import { T, zapState, spiritState } from '../../src/game/sim/level.js';
+import { maceBot } from './mace.js';
 
 const TS = 16;
 const SOLID = new Set([T.GROUND, T.STONE, T.BARK, T.CRUMBLE, T.SPRING, T.GATE, T.CRACKED, T.ICE, T.BAMBOOWALL, T.CONVL, T.CONVR, T.GEYSER, T.SINK, T.COLLAPSE, T.ROCK, T.PALISADE]);
@@ -102,6 +103,8 @@ export class BotPolicy {
     this.airPlan = null;
     this.ropePlan = null;
     this.land = null;
+    this.route = null;
+    this.hunt = 0;
     this.frame = 0;
   }
 
@@ -249,6 +252,13 @@ export class BotPolicy {
       }
       if (fdir < 0 && Math.abs(cx - p.x) < 60) dir = -1;
       if (chased) { dir = 1; wantMove = 1; }
+    }
+
+    if (terrain) { this.keys = new Set(obs.keys || []); terrain.movers = (obs.hazards && obs.hazards.movers) || []; terrain.frame = frame; }
+    if (obs.weapon === 'mace' && terrain && !(threatened && p.grounded && out.parry) && this.maceStep(out, p, obs, terrain, fruits, frame)) {
+      this.obs = obs;
+      if (p.grounded) this.groundY = p.y;
+      return this.finish(out, p);
     }
 
     // ---------- chests: a short detour to open one that's in view ----------
@@ -413,6 +423,11 @@ export class BotPolicy {
         const tx = Math.floor((front + dir * 5) / TS);
         let ty = Math.floor((feet - 1) / TS), hgt = 0;
         while (hgt < 6 && tv.solid(tx * TS + 8, ty * TS + 8)) { hgt++; ty--; }
+        // the boots: leap, or look for a way up
+        if (hgt > 3 && this.keys.has('cloudbreaker')) {
+          if (!this.startRoute(p, tv, dir, frame) && frame - this.lastJump > 30) this.press(out, 34);
+          return;
+        }
         if (hgt <= 3) this.press(out, 18);
         else if (hgt <= 5 && this.keys.has('galeSheath') && frame - this.lastJump > 20) {
           // too tall for one jump: jump, then air jump past the top of the first
@@ -457,6 +472,7 @@ export class BotPolicy {
           for (let up = -32; up <= 8; up += 8) if (tv.standable(lx, feet + up + 2, ride.orbit) && !tv.standable(lx, feet + up - 6)) land = true;
         }
         if (!land && ride.ride && this.tx != null && this.tx > ride.x && this.tx < ride.x + ride.w) return;
+        if (!land && this.keys.has('cloudbreaker') && this.startRoute(p, tv, dir, frame)) return;
         if (!land) {
           const mid = ride.x + ride.w / 2;
           out.moveX = Math.abs(mid - p.x) > 4 ? Math.sign(mid - p.x) : 0;
@@ -468,12 +484,12 @@ export class BotPolicy {
       const probe = front + dir * (4 + Math.abs(p.vx) * this.lead);
       if (!tv.standable(probe, feet + 2)) {
         let drop = 0;
-        for (let k = 1; k <= 12; k++) if (tv.standable(probe, feet + k * TS - 2)) { drop = k; break; }
+        for (let k = 1; k <= 20; k++) if (tv.standable(probe, feet + k * TS - 2)) { drop = k; break; }
         // is there a landing across within jump range?
-        let across = false, landD = 99;
+        let across = false, landD = 99, landUp = 0;
         for (let d = 16; d <= 80; d += 8) {
           for (let up = -40; up <= 24; up += 8) {
-            if (tv.standable(p.x + dir * d, feet + up + 2) && !tv.standable(p.x + dir * d, feet + up - 6)) { across = true; landD = d; break; }
+            if (tv.standable(p.x + dir * d, feet + up + 2) && !tv.standable(p.x + dir * d, feet + up - 6)) { across = true; landD = d; landUp = up; break; }
           }
           if (across) break;
         }
@@ -513,6 +529,7 @@ export class BotPolicy {
             return;
           }
         }
+        if ((!across || (landUp < -8 && landD > 44)) && drop === 0 && this.keys.has('cloudbreaker') && !tv.movers.some((m) => m.ride && Math.abs(m.x - p.x) < 160) && this.startRoute(p, tv, dir, frame)) { out.moveX = 0; return; }
         // too wide for one jump but in reach of two: jump, then air jump past the apex
         if (!across && drop === 0 && (this.obs.player.airJumps > 0 || this.keys.has('galeSheath'))) {
           let far = false;
@@ -722,6 +739,8 @@ export class BotPolicy {
   }
 
   press(out, hold) {
+    // with the boots on, jump held for longer than this is a leap
+    if (hold < 30 && this.keys && this.keys.has('cloudbreaker')) hold = Math.min(hold, 11);
     if (this.jumpPrev) return; // need a fresh press
     out.jump = true;
     this.jumpUntil = this.frame + hold;
@@ -743,6 +762,8 @@ export class BotPolicy {
     return out;
   }
 }
+
+Object.assign(BotPolicy.prototype, maceBot);
 
 // Turn a policy action into a sim ActionFrame (headless runs).
 export function toFrame(a) {

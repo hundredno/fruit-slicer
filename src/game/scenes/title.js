@@ -15,7 +15,8 @@ import { fmtTime } from '../render/hud.js';
 import { quality } from '../../core/quality.js';
 import { input } from '../../core/input.js';
 import { bakeSamurai, drawSamurai } from '../../gfx/samurai.js';
-import { bakeKatana, drawKatana } from '../../gfx/katanaArt.js';
+import { drawKatana } from '../../gfx/katanaArt.js';
+import { bakeWeapon } from '../../gfx/maceArt.js';
 import { handOffset } from '../../gfx/samurai.js';
 import { STARTER_OUTFITS, STARTER_KATANA } from '../../data/items.js';
 
@@ -40,7 +41,7 @@ export const titleScene = {
     audio.music('title');
     const gear = save ? profile.gear() : { equipped: DEFAULT_LOOK, dyes: {} };
     this.doll = bakeSamurai(...dollGear(gear));
-    this.katana = bakeKatana(gear.equipped, gear.dyes);
+    this.katana = bakeWeapon(gear.weapon, gear.equipped, gear.dyes);
     if (!quality.sampled) {
       quality.startSampling();
       quality.sampled = true;

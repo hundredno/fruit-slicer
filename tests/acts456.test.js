@@ -39,7 +39,7 @@ function run(w, n, f) {
 describe('Act 4-6 data', () => {
   it('every new fruit has an AI and every pattern exists', () => {
     for (const [id, d] of Object.entries(FRUITS)) {
-      if ((d.act || 1) < 4) continue;
+      if ((d.act || 1) < 4 || d.road === 'mace') continue; // (its patterns come with the road: m11.test.js)
       const ai = d.ai || id;
       expect(typeof ai, id).toBe('string');
       for (const p of [...(d.patterns || []), ...(d.phase2 || [])]) expect(PATTERNS[p], id + ':' + p).toBeTruthy();

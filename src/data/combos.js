@@ -6,7 +6,7 @@ import { settings } from '../core/settings.js';
 
 export const COMBOS = [
   {
-    id: 'stab', name: 'Three-Cut', power: 'x1 / x1.15 / x1.7 (x2.2 if all three land)',
+    id: 'stab', only: 'katana', name: 'Three-Cut', power: 'x1 / x1.15 / x1.7 (x2.2 if all three land)',
     does: 'A vertical cut, a horizontal cut, then a long stab that reaches further.',
     keys: ['slash', 'slash', 'slash'], touch: 'SLASH, SLASH, SLASH', pad: ['slash', 'slash', 'slash'],
   },
@@ -16,12 +16,12 @@ export const COMBOS = [
     keys: ['down', 'slash'], touch: 'stick DOWN + SLASH (or slide + SLASH)', pad: ['down', 'slash'],
   },
   {
-    id: 'slam', name: 'Back-flip Slam', power: 'x1.6 shockwave',
+    id: 'slam', only: 'katana', name: 'Back-flip Slam', power: 'x1.6 shockwave',
     does: 'Jump, then slash at once: flip back out of harm, then drive the sword into the ground.',
     keys: ['jump', 'slash'], touch: 'JUMP then SLASH quickly', pad: ['jump', 'slash'],
   },
   {
-    id: 'quick', name: 'Quick Draw', power: 'x1.3 + draw bonus',
+    id: 'quick', only: 'katana', name: 'Quick Draw', power: 'x1.3 + draw bonus',
     does: 'Stand still and the samurai sheathes the sword. Slash from the saya to draw and cut in one motion.',
     keys: ['(stand still)', 'slash'], touch: '(stand still) then SLASH', pad: ['(stand still)', 'slash'],
   },
@@ -41,12 +41,12 @@ export const COMBOS = [
     keys: ['(wall jump)', 'slash'], touch: '(wall jump) then SLASH', pad: ['(wall jump)', 'slash'],
   },
   {
-    id: 'helm', name: 'Helm Splitter', power: 'x1.6, breaks shields',
+    id: 'helm', only: 'katana', name: 'Helm Splitter', power: 'x1.6, breaks shields',
     does: 'Drop straight down on their heads. Splits any shield below you.',
     keys: ['(in the air)', 'down + slash'], touch: '(in the air) stick DOWN + SLASH', pad: ['(in the air)', 'down + slash'],
   },
   {
-    id: 'rising', name: 'Rising Dragon', power: 'x1.6',
+    id: 'rising', only: 'katana', name: 'Rising Dragon', power: 'x1.6',
     does: 'An uppercut that throws fruit into the air. Needs solid ground (S + jump drops through thin platforms).',
     keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
   },
@@ -61,7 +61,7 @@ export const COMBOS = [
     keys: ['(hold)', 'slash', '(let go)'], touch: 'hold SLASH, let go when it shines', pad: ['(hold)', 'slash', '(let go)'],
   },
   {
-    id: 'blossom', name: 'Blossom Ender', power: 'x2.5',
+    id: 'blossom', only: 'katana', name: 'Blossom Ender', power: 'x2.5',
     does: 'Land all three cuts of a Three-Cut, then finish with a spin that hits all round.',
     keys: ['slash', 'slash', 'slash', 'down + slash'], touch: 'SLASH x3 (all land), then stick DOWN + SLASH', pad: ['slash', 'slash', 'slash', 'down + slash'],
   },
@@ -91,9 +91,25 @@ export const COMBOS = [
     does: 'Follow a Riposte with the second sword.',
     keys: ['parry', '(a hit)', 'slash', 'slash'], touch: 'PARRY a hit, then SLASH, SLASH', pad: ['parry', '(a hit)', 'slash', 'slash'],
   },
+  // the mace (M11)
+  {
+    id: 'drop', only: 'mace', name: 'Meteor Drop', power: 'x1.1 to x5.6, by how far you fall',
+    does: 'Straight down onto a fruit, or beside it. From 3 blocks up it breaks shields and cracked floors. A hit throws you back up: hold jump to go higher.',
+    keys: ['(in the air)', 'down + slash'], touch: '(in the air) stick DOWN + SLASH', pad: ['(in the air)', 'down + slash'],
+  },
+  {
+    id: 'ring', only: 'mace', name: 'Ground Ring', power: 'x1.3 to x2.5, by how far you fell',
+    does: 'Strike the ground just as you land: the shock runs out both ways.',
+    keys: ['(land)', 'slash'], touch: '(land), then SLASH at once', pad: ['(land)', 'slash'],
+  },
+  {
+    id: 'upswing', only: 'mace', name: 'Rising Swing', power: 'x1.5',
+    does: 'Throws the fruit up and takes you with it, ready for a drop.',
+    keys: ['down', 'jump', 'slash'], touch: 'stick DOWN, JUMP, SLASH', pad: ['down', 'jump', 'slash'],
+  },
 ];
-// The combos this samurai can do: the last five need the second sword.
-export const combosFor = (two) => COMBOS.filter((c) => two || !c.two);
+// The combos this samurai can do with this weapon; five need the second sword.
+export const combosFor = (two, weapon = 'katana') => COMBOS.filter((c) => (!c.only || c.only === weapon) && (!c.two || (two && weapon === 'katana')));
 
 const KEY_NAMES = { Space: 'SPACE', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', ArrowDown: 'DOWN', ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Enter: 'ENTER' };
 export const keyName = (code) => KEY_NAMES[code] || code.replace(/^Key|^Digit/, '');

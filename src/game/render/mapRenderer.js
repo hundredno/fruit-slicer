@@ -48,6 +48,9 @@ const GROUND = {
   [MT.EDGE]: ['#4a6a8a', '#426080', '#567898'],
   [MT.EDGEROAD]: ['#a8b4c8', '#98a4ba', '#bcc8da'],
   [MT.MOONTREE]: ['#2a4058', '#243850', '#304a66'],
+  [MT.CRAG]: ['#8a7460', '#7e6856', '#98826c'],
+  [MT.CRAGROAD]: ['#d8b88a', '#c8a87a', '#e8cca0'],
+  [MT.BOULDER]: ['#5a4a40', '#504238', '#66564a'],
   [MT.SPIRITTREE]: ['#3a2e3a', '#342834', '#443644'],
 };
 
@@ -59,6 +62,21 @@ function treeSprite(v, palette) {
   pb.ellipse(10, 11, 9.5, 9, (x, y, dx, dy) => (dx * -0.6 + dy * -0.8 > 0.35 ? l : dx * 0.6 + dy * 0.8 > 0.45 ? d : m));
   if (v === 1) for (let k = 0; k < 4; k++) pb.rect(5 + ((k * 5) % 11), 7 + ((k * 3) % 8), 2, 2, '#d8343f');
   if (v === 2) for (let k = 0; k < 5; k++) pb.set(4 + ((k * 7) % 13), 5 + ((k * 4) % 11), '#ffd0e0');
+  pb.outline(OUT);
+  return pb.toCanvas();
+}
+// A peak of the mace's mountain: lit from the top left, sometimes snowed or mossed.
+function cragSprite(v) {
+  const pb = new PixelBuf(22, 28), h = [22, 26, 18][v];
+  for (let i = 0; i < h; i++) {
+    const w = Math.max(1, Math.round((i / h) * 9.5 + ((i * 7 + v * 3) % 4 === 0 ? 1 : 0))), y = 26 - h + i;
+    pb.rect(11 - w, y, w * 2, 1, '#8a7260');
+    pb.rect(11 - w, y, Math.ceil(w * 0.8), 1, '#b89a80');
+    pb.rect(11 + Math.ceil(w * 0.35), y, w - Math.ceil(w * 0.35), 1, '#5e4c42');
+  }
+  if (v === 1) { pb.rect(9, 1, 4, 3, '#ffffff'); pb.rect(8, 4, 3, 2, '#ffffff'); pb.rect(12, 4, 2, 1, '#d8e4f0'); }
+  if (v === 2) { pb.rect(4, 22, 6, 3, '#6a9a4a'); pb.rect(5, 22, 3, 1, '#a8d06a'); }
+  if (v === 0) pb.line(12, 12, 9, 19, '#5e4c42');
   pb.outline(OUT);
   return pb.toCanvas();
 }
@@ -203,6 +221,7 @@ export class MapRenderer {
     this.chunks = new Map();
     this.trees = [0, 1, 2].map((v) => treeSprite(v, ['#2f5a2f', '#3f7f3a', '#6fbe48']));
     this.moon = [0, 1, 2].map((v) => treeSprite(v, v ? ['#24486a', '#34688a', '#7ab0d0'] : ['#3a5a8a', '#5a86b8', '#c8e4ff']));
+    this.crags = [0, 1, 2].map(cragSprite);
     this.rocks = [0, 1, 2].map((v) => rockSprite(v, '#4e5872'));
     this.basalt = [0, 1].map(basaltSprite);
     this.pines = [0, 1].map(pineSprite);
@@ -262,7 +281,7 @@ export class MapRenderer {
           g.fillStyle = hash(tx, ty) < 0.5 ? '#ffd0e0' : '#fff3a0';
           g.fillRect(px + 4, py + 6, 2, 2);
           g.fillRect(px + 10, py + 11, 2, 2);
-        } else if (t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD || t === MT.EDGEROAD) {
+        } else if (t === MT.ROAD || t === MT.CAVEROAD || t === MT.ASHROAD || t === MT.EDGEROAD || t === MT.CRAGROAD) {
           g.fillStyle = 'rgba(0,0,0,0.08)';
           if (hash(tx, ty) < 0.3) g.fillRect(px + 3, py + 9, 3, 2);
         } else if (t === MT.WATER) {
@@ -323,7 +342,8 @@ export class MapRenderer {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = m.tiles[ty * m.w + tx];
         const x = tx * MTS - cam.x, y = ty * MTS - cam.y;
-        if (t === MT.MOONTREE) g.drawImage(this.moon[Math.floor(hash(tx, ty) * 3)], x - 2, y - 10);
+        if (t === MT.BOULDER) g.drawImage(this.crags[Math.floor(hash(tx, ty) * 3)], x - 3, y - 12);
+        else if (t === MT.MOONTREE) g.drawImage(this.moon[Math.floor(hash(tx, ty) * 3)], x - 2, y - 10);
         else if (t === MT.TREE) {
           const v = Math.floor(hash(tx, ty) * 3);
           g.drawImage(this.trees[v], x - 2, y - 10);

@@ -273,7 +273,7 @@ I('kashira', 'kashira_narwhal', 'Tusk Cap', 'rare', { crit: 0.11, kb: 0.2 }, { .
 // Every part belongs to a set. Parts that name theirs above keep it; this
 // table places the rest (bonuses and powers: data/sets.js).
 // ---------------- Path of the Edge (katana road, K-1 to K-20) ----------------
-const PATH = { act: 7 };
+const PATH = { act: 7, road: 'katana' };
 const ZAN = { p: '#e8ecf4', s: '#5a6a9a', t: '#9fd8ff' };
 const MOON = { p: '#2c2a44', s: '#e8d8a0', t: '#c8b8ff' };
 I('blade', 'zanshin_blade', 'Zanshin Blade', 'epic', { dmg: 29, reach: 30, aspd: 0.05 }, { ...PATH, set: 'zanshin', colors: { p: '#dfe8f8', s: '#ffffff', t: '#6a8ac8' }, desc: 'The cut is over. The blade has not heard yet.' });
@@ -323,6 +323,27 @@ for (const set in SET_PARTS) {
   }
 }
 
+// ---------------- Path of the Mountain (mace road, M-1 to M-20) ----------------
+// (listed as sword parts, like all others; data/mace.js reforges them)
+const MOUNT = { act: 7, road: 'mace' };
+const TITAN = { p: '#8a8078', s: '#ffb06a', t: '#4a4440' };
+const THUNDER = { p: '#4a5a78', s: '#ffe95c', t: '#a8c8e8' };
+I('blade', 'titan_blade', 'Titan Blade', 'epic', { dmg: 31, reach: 27, aspd: -0.05 }, { ...MOUNT, set: 'titan', colors: { p: '#9a8e84', s: '#ffd0a0', t: '#5a5048' }, desc: 'A piece of the mountain that wanted to be lower.' });
+I('tsuba', 'titan_guard', 'Titan Guard', 'rare', { parry: 3, armor: 9 }, { ...MOUNT, set: 'titan', shape: 'square', colors: { p: TITAN.p, s: TITAN.s } });
+I('kashira', 'titan_cap', 'Titan Cap', 'rare', { kb: 0.3, crit: 0.05 }, { ...MOUNT, set: 'titan', colors: { p: TITAN.p, s: TITAN.s } });
+A('head', 'titan_kabuto', 'Titan Kabuto', 'rare', 'heavy', 3, { armor: 15, kbRes: 0.2 }, { ...MOUNT, set: 'titan', shape: 'kabuto', colors: TITAN });
+A('body', 'titan_do', 'Titan Dō', 'epic', 'heavy', 3, { armor: 25, kbRes: 0.3 }, { ...MOUNT, set: 'titan', shape: 'plate', colors: TITAN });
+A('legs', 'titan_haidate', 'Titan Haidate', 'rare', 'heavy', 3, { armor: 17, contact: 0.2 }, { ...MOUNT, set: 'titan', shape: 'haidate', colors: TITAN });
+// The key part of the road: works from the bag, like the others
+A('feet', 'cloudbreaker_boots', 'Cloudbreaker Boots', 'legendary', 'light', 1, { armor: 8, jump: 0.08, move: 0.04 }, { ...MOUNT, set: 'titan', ability: 'cloudbreaker', key: true, drop: false, shape: 'boot', colors: { p: '#e8f0ff', s: '#ffb06a', t: '#7a9fd9' }, desc: 'Hold jump. The sky is closer than it looks.' });
+I('blade', 'thunder_blade', 'Thunderhead Blade', 'epic', { dmg: 28, reach: 28, el: 'shock', crit: 0.04 }, { ...MOUNT, set: 'thundermace', colors: { p: '#6a7a9a', s: '#ffe95c', t: '#2c3a5a' }, desc: 'It hums before the storm does.' });
+I('tsuka', 'thunder_grip', 'Thunderhead Wrap', 'rare', { aspd: 0.14, crit: 0.02 }, { ...MOUNT, set: 'thundermace', colors: { p: THUNDER.p, s: THUNDER.s } });
+I('saya', 'thunder_saya', 'Thunderhead Saya', 'rare', { draw: 0.25, cdr: 0.08 }, { ...MOUNT, set: 'thundermace', colors: { p: THUNDER.p, s: THUNDER.s } });
+I('charm', 'thunder_charm', 'Bottled Thunder', 'rare', { crit: 0.05, luck: 0.05 }, { ...MOUNT, set: 'thundermace', colors: { p: '#ffe95c', s: '#7a9fd9' } });
+A('head', 'thunder_kasa', 'Thunderhead Kasa', 'rare', 'light', 1, { armor: 8, jump: 0.04 }, { ...MOUNT, set: 'thundermace', shape: 'kasa', colors: THUNDER });
+A('body', 'thunder_haori', 'Thunderhead Haori', 'epic', 'light', 1, { armor: 12, move: 0.05, res: { shock: 0.2 } }, { ...MOUNT, set: 'thundermace', shape: 'haori', colors: THUNDER });
+A('legs', 'thunder_hakama', 'Thunderhead Hakama', 'rare', 'light', 1, { armor: 8, move: 0.04, jump: 0.03 }, { ...MOUNT, set: 'thundermace', shape: 'hakama', colors: THUNDER });
+
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d]));
 export const ITEM_LIST = list;
 
@@ -330,8 +351,9 @@ export function itemsBy(slot, rarity) {
   return list.filter((d) => (!slot || d.slot === slot) && (!rarity || d.rarity === rarity));
 }
 // act: only items from this act or earlier (untagged items are Act 1)
-export function droppable(slot, rarity, act = 99) {
-  return itemsBy(slot, rarity).filter((d) => d.drop !== false && d.rarity !== 'mythical' && (d.act || 1) <= act);
+// road: parts of the three roads only drop on their own
+export function droppable(slot, rarity, act = 99, road = null) {
+  return itemsBy(slot, rarity).filter((d) => d.drop !== false && d.rarity !== 'mythical' && (d.act || 1) <= act && (!d.road || !road || d.road === road));
 }
 export const rarityIndex = (def) => RARITY[def.rarity].i;
 

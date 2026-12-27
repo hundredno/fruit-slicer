@@ -238,6 +238,22 @@ export const SETS = {
       { n: 6, desc: '+16% damage, +10% attack speed', stats: { dmgPct: 0.16, aspd: 0.1 } },
     ],
   },
+  titan: {
+    name: 'Titan', color: '#ffb06a', act: 7, power: 'fallingMountain',
+    bonuses: [
+      { n: 2, desc: '+14 armour', stats: { armor: 14 } },
+      { n: 4, desc: '+12% damage', stats: { dmgPct: 0.12 } },
+      { n: 6, desc: '+25% damage after a real fall (mace), +6% damage', stats: { drop: 0.25, dmgPct: 0.06 } },
+    ],
+  },
+  thundermace: {
+    name: 'Thunderhead', color: '#ffe95c', act: 7, power: 'skyquake',
+    bonuses: [
+      { n: 2, desc: '+5% jump height, +4% move speed', stats: { jump: 0.05, move: 0.04 } },
+      { n: 4, desc: '+7% crit chance', stats: { crit: 0.07 } },
+      { n: 6, desc: '+12% damage, -12% special cooldowns', stats: { dmgPct: 0.12, cdr: 0.12 } },
+    ],
+  },
 };
 
 // Parts needed for the full set, and so for its power.

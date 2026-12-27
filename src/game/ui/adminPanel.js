@@ -5,7 +5,8 @@ import { profile } from '../profile.js';
 import { scenes } from '../scenes/manager.js';
 import { levelScene } from '../scenes/level.js';
 import { dojoScene } from '../scenes/dojo/arena.js';
-import { ITEMS, SLOT_NAMES } from '../../data/items.js';
+import { ITEMS } from '../../data/items.js';
+import { partDef, slotName } from '../../data/mace.js';
 import { SETS } from '../../data/sets.js';
 import { RARITY } from '../../data/rarity.js';
 import { FRUITS } from '../../data/fruits.js';
@@ -68,10 +69,10 @@ const sel = (key, opts) => h('select', { onchange: (e) => { pick[key] = e.target
 
 function itemOptions() {
   const f = pick.find.toLowerCase();
-  const list = Object.values(ITEMS).filter((d) => !f || (d.name + ' ' + (d.set || '') + ' ' + d.rarity + ' ' + d.slot + ' ' + (d.ability ? ABILITIES[d.ability].name : '')).toLowerCase().includes(f))
+  const list = Object.values(ITEMS).filter((d) => !f || (d.name + ' ' + partDef(d.id).name + ' ' + (d.set || '') + ' ' + d.rarity + ' ' + d.slot + ' ' + (d.ability ? ABILITIES[d.ability].name : '')).toLowerCase().includes(f))
     .sort((a, b) => a.slot.localeCompare(b.slot) || RARITY[b.rarity].i - RARITY[a.rarity].i || a.name.localeCompare(b.name));
   if (!list.some((d) => d.id === pick.item)) pick.item = list.length ? list[0].id : '';
-  return list.map((d) => [d.id, d.name + ' (' + SLOT_NAMES[d.slot].split(' ')[0] + ', ' + RARITY[d.rarity].name + ')']);
+  return list.map((d) => [d.id, partDef(d.id).name + ' (' + slotName(d.slot).split(' ')[0] + ', ' + RARITY[d.rarity].name + ')']);
 }
 
 function killBoss() {
@@ -151,7 +152,7 @@ function render() {
   function item(wear) {
     if (!pick.item) return say('Pick an item');
     T.give(save, pick.item, wear);
-    say(ITEMS[pick.item].name + (wear ? ' on' : ' given'));
+    say(partDef(pick.item).name + (wear ? ' on' : ' given'));
     changed();
   }
   function clear(n) {

@@ -10,7 +10,7 @@ import { geyserPhase, windActive, ropePoint } from '../sim/hazards.js';
 import { FOOD, BUFFS } from '../../data/food.js';
 import { npcSprite } from '../../gfx/npcArt.js';
 import { fruitSprite, shieldSprite, fleshColor } from '../../gfx/fruitArt.js';
-import { splitSprite } from '../../gfx/slice.js';
+import { splitSprite, shatterSprite } from '../../gfx/slice.js';
 import { bakeSamurai, drawSamurai, handOffset, headTop, armourIcon, sayaMouth } from '../../gfx/samurai.js';
 import { FLIP_FRAMES } from '../sim/player.js';
 import { drawVictim } from './finisher.js';
@@ -19,6 +19,9 @@ import { drawSecond, drawX } from './secondSword.js';
 import { MOVES, CHARGE_FRAMES, THRUSTS } from '../sim/combat.js';
 import { COMBOS } from '../../data/combos.js';
 import { bakeKatana, drawKatana, partIcon } from '../../gfx/katanaArt.js';
+import { bakeWeapon, maceIcon } from '../../gfx/maceArt.js';
+import { heldWeapon, partDef, wording } from '../../data/mace.js';
+import { maceEvent, holdsMace, drawCue, drawRing, drawBack, drawHeld, drawIron, drawGifts, drawSwing, drawImpact } from './maceFx.js';
 import { Particles, ring, disc } from '../../gfx/particles.js';
 import { font } from '../../gfx/font.js';
 import { makeCanvas, ctx2d, PixelBuf } from '../../gfx/canvas.js';
@@ -57,12 +60,12 @@ function arcOf(s) {
   return { a0: s.angle - (dir * span) / 2, span, dir };
 }
 
-export function itemIcon(id, dye, size = 16) {
-  const key = id + '|' + (dye || '') + '|' + size;
+export function itemIcon(id, dye, size = 16, weapon = heldWeapon()) {
+  const key = id + '|' + (dye || '') + '|' + size + weapon[0];
   let c = iconCache.get(key);
   if (!c) {
     const d = ITEMS[id];
-    c = ARMOUR_SLOTS.includes(d.slot) ? armourIcon(id, dye, size) : partIcon(id, dye, size);
+    c = ARMOUR_SLOTS.includes(d.slot) ? armourIcon(id, dye, size) : weapon === 'mace' ? maceIcon(id, dye, size) : partIcon(id, dye, size);
     iconCache.set(key, c);
   }
   return c;
@@ -241,7 +244,7 @@ export class WorldRenderer {
   setGear(gear) {
     this.gear = gear;
     this.samurai = bakeSamurai(...dollGear(gear));
-    this.katana = bakeKatana(gear.equipped, gear.dyes);
+    this.katana = bakeWeapon(gear.weapon, gear.equipped, gear.dyes);
     this.katana2 = gear.second ? bakeKatana(gear.second, gear.dyes2) : null;
     // white silhouette atlas for afterimages
     const a = this.samurai.atlas;
@@ -314,6 +317,7 @@ export class WorldRenderer {
     const P = this.parts;
     const w = this.world;
     for (const e of events) {
+      if (maceEvent(this, e)) continue;
       switch (e.type) {
         case 'slash':
           audio.play(e.swipe ? 'swipe' : MOVE_SFX[e.move] ? MOVE_SFX[e.move] : e.move === 'stab' ? 'stab' : e.move === 'sweep' ? 'sweep' : e.step === 2 ? 'slash3' : 'slash');
@@ -323,7 +327,7 @@ export class WorldRenderer {
             const f = w.player.facing;
             for (let i = 0; i < 10; i++) P.spawn({ x: e.x + f * (4 + i * 3), y: e.y + 2, vx: f * 0.6, vy: 0, g: 0, life: 8 + (i % 3), size: 1, color: i % 2 ? '#ffffff' : '#fff3c0' });
           }
-          if (e.draw && !MOVES[e.move]) {
+          if (e.draw && !MOVES[e.move] && w.stats.weapon !== 'mace') {
             P.text(e.x, e.y - 14, 'IAI!', '#ffe07a', { life: 30 });
             P.spawn({ type: 'ring', x: e.x, y: e.y, r: 14, size: 2, life: 12, color: '#ffffff', g: 0 });
           }
@@ -547,7 +551,8 @@ export class WorldRenderer {
         case 'multicut': {
           audio.play('multicut', { n: e.n });
           const names = { 3: 'TRIPLE CUT!', 4: 'QUAD CUT!', 5: 'PENTA CUT!' };
-          P.text(e.x, e.y, names[e.n] || e.n + 'x CUT!', '#ffcf4a', { life: 70, big: true, scale: 2 });
+          if (holdsMace(this)) for (const k in names) names[k] = names[k].replace('CUT', 'SMASH');
+          P.text(e.x, e.y, names[e.n] || e.n + (holdsMace(this) ? 'x SMASH!' : 'x CUT!'), '#ffcf4a', { life: 70, big: true, scale: 2 });
           this.flash('#fff3c0', 6);
           break;
         }
@@ -557,7 +562,7 @@ export class WorldRenderer {
           break;
         case 'coin': audio.play('coin'); break;
         case 'item': {
-          const d = ITEMS[e.id];
+          const d = partDef(e.id);
           const r = RARITY[d.rarity];
           audio.play(d.rarity === 'legendary' || d.rarity === 'mythical' ? 'legendary' : 'item', { rarity: r.i });
           this.banner(r.name.toUpperCase() + ': ' + d.name.toUpperCase(), r.color, d.rarity);
@@ -652,6 +657,7 @@ export class WorldRenderer {
           P.burst(e.x, e.y, 5, { color: '#ffffff', speed: 2, life: 10, type: 'spark', g: 0 });
           break;
         case 'pop':
+          if (e.kind === 'boulder') { audio.play('rock'); P.burst(e.x, e.y - 3, 9, { color: ['#a89078', '#6a5648', '#d8c8a8'], speed: 2, life: 22, g: 0.14, size: 2 }); break; }
           P.burst(e.x, e.y, 3, { color: '#fff3c0', speed: 1, life: 8, g: 0 });
           break;
         case 'heal':
@@ -897,7 +903,7 @@ export class WorldRenderer {
           this.flash('#ffffff', 30);
           this.shake(6, 30);
           P.spawn({ type: 'ring', x: e.x, y: e.y, r: 80, size: 6, life: 30, color: '#ff3f5e', g: 0, important: true });
-          P.text(e.x, e.y - 30, 'THE BLADE AWAKENS', '#ffffff', { life: 100, big: true, scale: 2 });
+          P.text(e.x, e.y - 30, wording('THE BLADE AWAKENS'), '#ffffff', { life: 100, big: true, scale: 2 });
           break;
         case 'rockBreak':
           audio.play('rock');
@@ -926,23 +932,44 @@ export class WorldRenderer {
     }
   }
 
+  // Crushed, not cut: the fruit breaks into chunks that burst away from the blow.
+  smashFruit(e, img, cx, cy, flesh) {
+    const P = this.parts, p = this.world.player, low = quality.tier.name === 'low';
+    const n = low ? 4 : e.boss ? 13 : Math.max(4, Math.min(8, Math.round(e.r / 2)));
+    const hx = e.x - p.x, hy = e.y - (p.y - 14), hd = Math.hypot(hx, hy) || 1;
+    const above = hy > Math.abs(hx); // hit from above: out to both sides
+    const power = e.boss ? 3 : 2.3;
+    for (const c of shatterSprite(img, cx, cy, e.r, n, flesh, Math.random() < 0.5 ? 0 : 1)) {
+      const d = Math.hypot(c.dx, c.dy) || 1, v = power * (0.7 + Math.random() * 0.6);
+      const vx = (c.dx / d) * v * (above ? 1.5 : 1) + (above ? 0 : (hx / hd) * 1.6) + e.vx * 0.2;
+      const vy = (c.dy / d) * v * 0.7 - (above ? 1.4 : 2) - Math.random() * 1.2;
+      P.addDebris({ x: e.x + c.dx, y: e.y + c.dy, ox: c.ox, oy: c.oy, rad: c.rad, t: 0, img: c.img, vx, vy, rot: 0, vr: (Math.random() - 0.5) * 0.5 });
+    }
+    // rind and pulp
+    P.burst(e.x, e.y, low ? 6 : Math.round(8 + e.r * 0.6), { color: [flesh, FRUITS[e.fruit].colors.body], speed: 3.4, life: 40, g: 0.22, size: 3, ground: 1 });
+    audio.play('crumble');
+  }
+
   onKill(e) {
     const P = this.parts;
     audio.play('kill');
     const spr = fruitSprite(e.fruit, 'idle');
     const flesh = fleshColor(e.fruit);
     const cx = spr.ox, cy = spr.oy - e.r;
+    if (e.smash) this.smashFruit(e, spr.canvas, cx, cy, flesh);
+    else {
     const { a, b, nx, ny } = splitSprite(spr.canvas, cx, cy, e.cutAngle, e.offset || 0, flesh);
     const sp = e.boss ? 2.2 : 1.6;
     const base = { x: e.x, y: e.y, ox: cx, oy: cy, rad: e.r, t: 0 };
     P.addDebris({ ...base, img: a, vx: e.vx * 0.3 - nx * sp, vy: Math.min(-1.5, e.vy * 0.3 - ny * sp) - 1.5, rot: 0, vr: -0.08 - Math.random() * 0.1 });
     P.addDebris({ ...base, img: b, vx: e.vx * 0.3 + nx * sp, vy: Math.min(-1.5, e.vy * 0.3 + ny * sp) - 1.5, rot: 0, vr: 0.08 + Math.random() * 0.1 });
+    }
     const c = FRUITS[e.fruit].colors;
     const n = e.boss ? 60 : Math.round(10 + e.r);
     P.burst(e.x, e.y, n, { color: [flesh, flesh, c.body, '#ffffff'], speed: e.boss ? 4 : 2.8, life: 34, g: 0.18, type: 'juice', ground: 1, important: e.boss });
     P.burst(e.x, e.y, e.boss ? 20 : 4, { color: c.seed, speed: 2, life: 40, g: 0.2, size: 1 });
     // slash line flash across the fruit
-    this.trails.push({ kind: 'cut', x: e.x, y: e.y, angle: e.cutAngle, len: e.r * 2.6, t: 8 });
+    this.trails.push({ kind: e.smash ? 'impact' : 'cut', x: e.x, y: e.y, angle: e.cutAngle, len: e.r * 2.6, t: 8 });
     this.shake(e.boss ? 12 : 2, e.boss ? 24 : 5);
     if (e.boss) this.flash('#ffffff', 10);
   }
@@ -1167,6 +1194,7 @@ export class WorldRenderer {
     if (w.pieces.length || w.balls.length) drawPieces(g, w, cam, vw, vh, this.time);
     this.parts.drawWorld(g, cam);
     this.drawPickups(g, cam);
+    if (holdsMace(this)) drawGifts(g, this, cam, itemIcon);
     for (const f of w.fruits) if (!f.dead) this.drawFruit(g, f, cam);
     if (this.finVictims) for (const v of this.finVictims) drawVictim(g, v, cam, this.time);
     this.drawPlayerPosed(g, cam);
@@ -1597,6 +1625,7 @@ export class WorldRenderer {
       disc(g, x, y - f.r, f.r + 1, '#bff0ff');
       g.globalAlpha = 1;
     }
+    if (f.iron != null) drawIron(g, x, y, f, this.time);
     // ice shell: a cracked blue crust that thins as it is chipped
     if (f.iceShell > 0) {
       const k = f.iceShell / (f.def.iceShell || 1);
@@ -1650,7 +1679,8 @@ export class WorldRenderer {
       const m = p.slash.move;
       if (m === 'sweep') return 'sweep';
       if (THRUSTS.has(m) || m === 'crossing') return 'stab';
-      if (m === 'rising' || m === 'scissor') return p.slash.t < p.slash.dur * 0.25 ? 'sweep' : 'cutHi';
+      if (m === 'ring') return 'slamLand';
+      if (m === 'rising' || m === 'scissor' || m === 'upswing') return p.slash.t < p.slash.dur * 0.25 ? 'sweep' : 'cutHi';
       if (m === 'moon') return p.slash.t < 3 ? 'cutHi' : p.slash.t > p.slash.dur * 0.6 ? 'zanshin' : 'attack';
       if (m === 'blossom') return (p.slash.t >> 3) % 2 ? 'attack' : 'sweep';
       if (m === 'vertical' && p.slash.t < Math.ceil(p.slash.dur * 0.22)) return 'cutHi';
@@ -1662,6 +1692,7 @@ export class WorldRenderer {
     if (this.zanshinT > 0) return 'zanshin';
     if (p.landT > 0) return 'land';
     if (Math.abs(p.vx) > 0.3) return 'run' + (Math.floor(w.frame * Math.abs(p.vx) * 0.11) % 6);
+    if (holdsMace(this)) return Math.floor(w.frame / 32) % 2 ? 'idle1' : 'idle0';
     if (p.sheath === 'sheathing') return p.sheathT < 8 ? 'sheath0' : 'sheath1';
     if (p.sheath === 'in') return Math.floor(w.frame / 40) % 2 ? 'idleS1' : 'idleS0';
     return Math.floor(w.frame / 32) % 2 ? 'idle1' : 'idle0';
@@ -1716,7 +1747,7 @@ export class WorldRenderer {
       pose.ang = back + f * (-0.28 + (i % 3 === 0 ? 0 : 0.05));
       return pose;
     }
-    if (p.sheath === 'sheathing' || p.sheath === 'in') {
+    if ((p.sheath === 'sheathing' || p.sheath === 'in') && !holdsMace(this)) {
       const m = sayaMouth(this.samurai, frame, f);
       const L = this.katana.bladeLen || 18;
       const t = p.sheathT;
@@ -1871,16 +1902,19 @@ export class WorldRenderer {
       g.rotate(-p.facing * q * (Math.PI / 2));
       g.translate(-x, -(y - 14));
     }
-    if (!behind) drawSecond(g, this, p, frame, x, y);
-    if (frame !== 'dead' && behind) drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
+    const mace = holdsMace(this);
+    if (mace) { drawCue(g, this, cam); drawRing(g, this, p, x, y); drawBack(g, this, p, frame, x, y); }
+    else if (!behind) drawSecond(g, this, p, frame, x, y);
+    if (frame !== 'dead' && behind && !mace) drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
     drawSamurai(g, this.samurai, frame, x, y, p.facing * spin);
     if (frame !== 'dead' && !behind) {
       if (this.katana.glow && quality.tier.glow && this.time % 3 === 0 && sp.variant === 'full') {
         const r = 10 + Math.random() * 16;
         this.parts.spawn({ x: p.x + ho.x + Math.cos(ang) * r, y: p.y + ho.y + Math.sin(ang) * r, vx: 0, vy: -0.3, g: 0, life: 14, color: this.katana.glow });
       }
-      drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
-      if ((this.glintT > 0 || p.chargeT >= CHARGE_FRAMES) && sp.variant === 'full') this.drawGlint(g, x + ho.x, y + ho.y, ang, p.chargeT >= CHARGE_FRAMES);
+      if (mace) drawHeld(g, this, p, frame, x, y, sp);
+      else drawKatana(g, this.katana, x + ho.x, y + ho.y, ang, p.facing, sp.variant);
+      if ((this.glintT > 0 || p.chargeT >= CHARGE_FRAMES) && sp.variant === 'full' && !(mace && !p.chargeT)) this.drawGlint(g, x + ho.x, y + ho.y, ang, p.chargeT >= CHARGE_FRAMES);
     }
     if (flipping) g.restore();
     // the dive: speed lines streaming up behind the falling blade
@@ -1960,6 +1994,7 @@ export class WorldRenderer {
     const flat = s.move === 'horizontal' || s.move === 'swallow' ? 0.34 : s.move === 'sweep' ? 0.28 : s.move === 'blossom' ? 0.5 : 1;
     if (s.move === 'sweep') cy += p.state === 'slide' ? 4 : 10;
     const r1 = reach * (s.move === 'sweep' ? 1.1 : (MOVES[s.move] && MOVES[s.move].reach) || 1) * rk, r0 = reach * 0.45 * rk;
+    if (holdsMace(this)) return drawSwing(g, this, cx, cy, r1, { a0, span, dir }, e, fade, flat);
     // Rasterise the crescent per pixel into a buffer (no overlapping alpha).
     const S = Math.ceil(r1) * 2 + 4, C = S / 2;
     if (!this.trail || this.trail.width < S) {
@@ -2259,6 +2294,17 @@ export class WorldRenderer {
           if (this.time % 3 === 0) this.parts.spawn({ x: pr.x, y: pr.y - 4, vx: -pr.vx * 0.1, vy: -0.5, g: 0, life: 16, color: '#9b6bd6' });
           break;
         }
+        case 'boulder': {
+          disc(g, x, y, 8, '#1a0f14');
+          disc(g, x, y, 7, '#6a5a48');
+          disc(g, x - 1, y - 1, 5, '#a89078');
+          g.fillStyle = '#e8dcc0';
+          g.fillRect(x - 4, y - 5, 3, 2);
+          g.fillStyle = '#1a0f14';
+          const k = Math.floor(this.time / 6) % 4;
+          g.fillRect(x + [2, -1, -3, 1][k], y + [1, 3, 0, -3][k], 3, 1);
+          break;
+        }
         case 'bomb':
           g.fillStyle = '#1a0f14';
           g.fillRect(x - 3, y - 3, 7, 7);
@@ -2369,6 +2415,7 @@ export class WorldRenderer {
 
   drawTrails(g, cam) {
     for (const t of this.trails) {
+      if (t.kind === 'impact') drawImpact(g, t, cam);
       if (t.kind !== 'cut') continue;
       const ca = Math.cos(t.angle), sa = Math.sin(t.angle);
       g.globalAlpha = t.t / 8;

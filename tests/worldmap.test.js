@@ -83,6 +83,7 @@ describe('world map', () => {
     const cleared = new Set(order.slice(0, order.indexOf('2-1')));
     for (let i = order.indexOf('2-1'); i < order.length - 1; i++) {
       const next = order[i + 1];
+      if (next === 'M-1') { cleared.add(order[i]); continue; } // a road of its own, from the fork
       const nx = map.nodes[next];
       expect(map.thickets[order[i]], order[i]).toBeTruthy();
       expect(reach({ cleared, ...ALL_KEYS }).near(nx.x, nx.y), next + ' before ' + order[i]).toBe(false);

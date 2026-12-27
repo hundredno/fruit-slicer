@@ -8,11 +8,12 @@ import { computeStats } from '../../sim/equipment.js';
 import { CHARGE_FRAMES } from '../../sim/combat.js';
 import { emptyFrame } from '../../../core/input.js';
 import { STARTER_KATANA } from '../../../data/items.js';
+import { COMBOS } from '../../../data/combos.js';
 
 // The games that are about skill, not gear, use the same plain sword for everyone.
 const PLAIN = Object.fromEntries(Object.entries(STARTER_KATANA).map(([s, ids]) => [s, ids[0]]));
 export const PLAIN_SECOND = { blade: 'wakizashi_steel', saya: 'saya_wood' };
-export const plainStats = (two = false) => computeStats(PLAIN, { second: two ? PLAIN_SECOND : null });
+export const plainStats = (two = false, weapon = 'katana') => computeStats(PLAIN, { second: two ? PLAIN_SECOND : null, weapon });
 
 // A straw apple: endless health, never moves, never bites.
 // hang: it dangles at this height instead of standing (Wall Cut).
@@ -50,7 +51,7 @@ export class ComboTracker {
     for (const e of events) {
       if (e.type === 'slash') this.cur = { ids: [e.move, ...(e.quick ? ['quick'] : [])], done: false };
       else if (e.type === 'groundSlam') {
-        if (e.n) out.push(e.twin ? 'meteor' : e.helm ? 'helm' : 'slam');
+        if (e.n) out.push(e.drop ? 'drop' : e.twin ? 'meteor' : e.helm ? 'helm' : 'slam');
         this.cur = null;
       } else if (e.type === 'hit' && this.cur && !this.cur.done && !e.power && !e.off) {
         this.cur.done = true;
@@ -81,8 +82,15 @@ export const LESSONS = [
   { id: 'meteor', two: true, fruit: [26, -30, 80], tip: 'The Back-flip Slam, with one more slash while you are in the air.', script: [[30, {}], [1, { jump: true, jumpHeld: true }], [3, J], [1, { slash: true, jumpHeld: true }], [10, {}], [1, { slash: true }], [90, {}]] },
   { id: 'crossing', two: true, fruit: [66, 96], tip: 'Step Cut, then slash again as it ends.', script: [[30, {}], [3, R], [4, {}], [2, R], [1, { moveX: 1, slash: true }], [22, {}], [1, { slash: true }], [80, {}]] },
   { id: 'twincounter', two: true, fruit: [40], shot: true, tip: 'Parry, Riposte, and straight on with the second sword.', script: [[30, {}], [1, { act: (w) => trainingShot(w, 1) }], [22, {}], [1, { parry: true }], [16, {}], [1, { slash: true }], [16, {}], [1, { slash: true }], [60, {}]] },
+  { id: 'drop', only: 'mace', fruit: [22, 60], tip: 'The higher you fall from, the harder it hits. Watch the mark on the ground.', script: [[30, {}], [1, { moveX: 0.4, jump: true, jumpHeld: true }], [22, { jumpHeld: true }], [1, { moveY: 1, slash: true }], [80, {}]] },
+  { id: 'ring', only: 'mace', fruit: [40, -44], tip: 'Jump as high as you can. Slash as your feet touch down.', script: [[30, {}], [1, { jump: true, jumpHeld: true }], [50, J], [1, { slash: true }], [80, {}]], land: true },
+  { id: 'upswing', only: 'mace', fruit: [26], tip: 'Down, jump, slash. Then drop on it.', script: [[30, {}], [3, { moveY: 1 }], [1, { moveY: 1, jump: true, jumpHeld: true }], [3, J], [1, { slash: true, jumpHeld: true }], [100, {}]] },
 ];
-export const lessonsFor = (two) => LESSONS.filter((l) => two || !l.two);
+// (two swords and the blade's own combos need the katana)
+export const lessonsFor = (two, weapon = 'katana') => LESSONS.filter((l) => {
+  const only = COMBOS.find((c) => c.id === l.id).only;
+  return (!only || only === weapon) && (!l.two || (two && weapon === 'katana'));
+});
 
 function stageLevel(wall) {
   const b = new LevelBuilder(34, 14);

@@ -1,5 +1,6 @@
 // Dojo Trials (M4): endless seeded waves in a walled arena. A daily seed gives
 // everyone the same waves each day; milestones pay out once.
+import { partDef } from '../../../data/mace.js';
 import { LevelBuilder } from '../../sim/level.js';
 import { Rng, hashStr } from '../../../core/rng.js';
 import { addItem, ownsItem } from '../../../core/save.js';
@@ -97,11 +98,11 @@ export const trials = {
       let label = m.gold + ' gold';
       if (m.minRarity) {
         const id = rollItem(rng, { minRarity: m.minRarity, act: currentAct(save) });
-        if (id) { addItem(save, id); label += ' + ' + ITEMS[id].name; }
+        if (id) { addItem(save, id); label += ' + ' + partDef(id).name; }
       }
       if (m.item && ITEMS[m.item] && !ownsItem(save, m.item)) {
         addItem(save, m.item);
-        label += ' + ' + ITEMS[m.item].name;
+        label += ' + ' + partDef(m.item).name;
       }
       paid.push('Wave ' + m.wave + ': ' + label);
     }

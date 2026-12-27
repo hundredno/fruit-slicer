@@ -45,7 +45,7 @@ describe('Combo School', () => {
     expect(LESSONS.map((l) => l.id).sort()).toEqual(COMBOS.map((c) => c.id).sort());
   });
   it.each(LESSONS.map((l) => [l.id, l]))('the ghost really lands %s', (id, l) => {
-    const sw = new ScriptWorld({ stats: plainStats(!!l.two), ...l });
+    const sw = new ScriptWorld({ stats: plainStats(!!l.two, l.only), ...l });
     const tr = new ComboTracker();
     const got = [];
     for (let ev; (ev = sw.step());) got.push(...tr.feed(ev));

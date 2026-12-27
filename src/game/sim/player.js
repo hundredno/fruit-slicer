@@ -3,6 +3,7 @@
 // springboards, drop-through platforms and forgiving pit falls.
 import { TS, T } from './level.js';
 import { WINDOW } from './combat.js';
+import { startLeap, tickLeap, hang } from './mace.js';
 import { moveX, moveY, supportTile, bodyOverlapsSolid, safeGround } from './physics.js';
 
 export const FLIP_FRAMES = 14; // Back-flip Slam: the flip before the dive
@@ -38,6 +39,8 @@ export function createPlayer(x, y, name = 'RONIN') {
     wallJumpFrame: -99, riseFrame: -99, riseY: 0, wallAway: 1, parryHitFrame: -99, cleanFrame: -99, chargeT: 0, slashBuf: null, slamKind: 'slam', xFrame: -999, twinSlam: false,
     // the sword: 'out' | 'sheathing' | 'in' (a slash from 'in' is a quick draw)
     sheath: 'out', sheathT: 0, idleT: 0,
+    // falls (the mace) and the Cloudbreaker Boots, see mace.js
+    fallTop: y, landFall: 0, landFrame: -99, smashFrame: -99, hangT: 0, leapT: 0, leapY: y,
   };
 }
 
@@ -163,7 +166,7 @@ export function updatePlayerMovement(world, p, f) {
       }
     } else {
       p.vx = 0;
-      p.vy = 8;
+      p.vy = fl.v || 8;
       const hy = moveY(p, level, p.vy);
       if (hy === 1 || p.grounded) {
         p.vy = 0;
@@ -172,7 +175,7 @@ export function updatePlayerMovement(world, p, f) {
         p.flip = null;
         p.landT = 12;
         p.slamLanded = true;
-      } else if (fl.t > 70) {
+      } else if (fl.t > (fl.max || 70)) {
         p.state = 'normal';
         p.flip = null;
       }
@@ -258,6 +261,7 @@ export function updatePlayerMovement(world, p, f) {
       p.vy = -P.jumpV * Math.sqrt(st.jumpHeightMult);
       p.grounded = false;
       p.coyote = 0;
+      startLeap(world, p);
       if (world.frame - p.downFrame <= WINDOW.rise) p.jumpFrame = p.riseFrame = world.frame; p.riseY = p.y;
       world.emit('jump', { x: p.x, y: p.y });
     } else if ((p.slideT <= 0 || !p.grounded) && headroom) {
@@ -285,6 +289,7 @@ export function updatePlayerMovement(world, p, f) {
   }
   if (!p.grounded) {
     p.vy += P.grav;
+    hang(world, p, f);
     if (p.wallDir && control && mx === p.wallDir && p.vy > 0) {
       p.vy = Math.min(p.vy, P.wallSlide);
       p.wallSliding = true;
@@ -324,6 +329,7 @@ export function updatePlayerMovement(world, p, f) {
       p.buffer = 0;
       p.springBoost = false;
       p.jumpFrame = world.frame;
+      startLeap(world, p);
       if (my > 0.5 || world.frame - p.downFrame <= WINDOW.rise) p.riseFrame = world.frame; p.riseY = p.y;
       world.emit('jump', { x: p.x, y: p.y });
     } else if (!p.wallDir && p.airJumps > 0 && p.state === 'normal' && p.vy > -2.6 && !p.inUpdraft && airJumpsMax(st) > 0 && !nearFloor(level, p)) {
@@ -333,6 +339,7 @@ export function updatePlayerMovement(world, p, f) {
       p.buffer = 0;
       p.springBoost = false;
       p.jumpFrame = world.frame;
+      p.fallTop = p.y;
       world.emit('airjump', { x: p.x, y: p.y });
     } else if (p.wallDir) {
       const toward = mx === p.wallDir;
@@ -347,6 +354,7 @@ export function updatePlayerMovement(world, p, f) {
       world.emit('walljump', { x: p.x + p.wallDir * 5, y: p.y - 10, dir: p.wallDir });
     }
   }
+  if (control) tickLeap(world, p, f);
   if (!f.jumpHeld && p.vy < -P.cut && !p.springBoost && p.state !== 'hurt') p.vy = -P.cut;
   if (p.vy >= 0) p.springBoost = false;
 
@@ -377,7 +385,7 @@ export function updatePlayerMovement(world, p, f) {
         break;
       }
     }
-    if (!fixed) p.vy = 0;
+    if (!fixed) p.vy = p.leapT = 0;
   } else if (p.vy !== 0) {
     p.grounded = false;
   } else {
@@ -396,6 +404,7 @@ export function updatePlayerMovement(world, p, f) {
     }
     if (sup === T.SPRING) {
       p.vy = -P.springV;
+      p.fallTop = p.y;
       p.grounded = false;
       p.springBoost = true;
       p.coyote = 0;

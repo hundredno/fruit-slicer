@@ -2,6 +2,7 @@
 // overworld. Level icons with labels, best times and stars; locked, next,
 // done and gated states; chests and food baskets; tap-to-walk; unlock
 // animations; the village with its NPCs; physical gates between acts.
+import { partDef } from '../../data/mace.js';
 import { dollGear } from '../../core/a11y.js';
 import { h, btn, openOverlay, overlayCount, closeTop, uiRoot, toast, pixelImg } from '../ui/dom.js';
 import { openGear } from '../ui/gear.js';
@@ -14,6 +15,8 @@ import { buildMap, MT, MTS, walkableTile, crossing, ACT_REGIONS } from '../../da
 import { MapRenderer, buildingSprite } from '../render/mapRenderer.js';
 import { bakeSamurai, drawSamurai, handOffset, headTop, sayaMouth } from '../../gfx/samurai.js';
 import { bakeKatana, drawKatana } from '../../gfx/katanaArt.js';
+import { bakeWeapon } from '../../gfx/maceArt.js';
+import { drawBack, drawHeld } from '../render/maceFx.js';
 import { drawSecond } from '../render/secondSword.js';
 import { levelDef, loadPath } from '../../data/levels.js';
 import { PATHS } from '../../data/paths.js';
@@ -26,7 +29,7 @@ import { levelState, isCleared, roadOpen, starCount, foundSecrets, totalStars, a
 
 // Map gate terrain -> the act whose key part crosses it.
 const GATE_OF = { [MT.CHASM]: 2, [MT.LAVA]: 3, [MT.CLIFF]: 4, [MT.RUBBLE]: 5, [MT.FOG]: 6 };
-const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove', 7: 'keep' };
+const REGION_MUSIC = { 0: 'village', 2: 'caverns', 3: 'molten', 4: 'frost', 5: 'storm', 6: 'grove', 7: 'keep', 8: 'caverns' };
 const REVISIT_NEEDS = { secretRift: 'Dash-Slice', secretVent: 'Flame Guard' };
 import { addItem, ownsItem } from '../../core/save.js';
 import { rollItem, rollDye } from '../sim/loot.js';
@@ -108,7 +111,8 @@ export const mapScene = {
     // the same paper-doll samurai and katana as in the levels
     this.samurai = bakeSamurai(...dollGear(g));
     this.katana2 = g.second ? bakeKatana(g.second, g.dyes2) : null;
-    this.katana = bakeKatana(g.equipped, g.dyes);
+    this.gear = g;
+    this.katana = bakeWeapon(g.weapon, g.equipped, g.dyes);
     this.bImg = {};
     for (const b of MAP.buildings) this.bImg[b.id] = buildingSprite(b, !b.soon && (!b.needs || profile.save.flags[b.needs]));
   },
@@ -357,7 +361,7 @@ export const mapScene = {
     const gate = ACT_GATES[def.act];
     const lines = [];
     if (st === 'locked') lines.push(h('p', { class: 'small' }, def.path && !save.path ? (canChoose(save) ? 'Choose your weapon at the forge to open this road.' : 'This road opens after the ending.') : 'Clear the road before this one to unlock it.'));
-    if (st === 'gated') lines.push(h('p', { class: 'small hl' }, 'Blocked: you need the ' + ITEMS[gate.item].name + ' to cross ' + gate.name + '.'));
+    if (st === 'gated') lines.push(h('p', { class: 'small hl' }, 'Blocked: you need the ' + partDef(gate.item).name + ' to cross ' + gate.name + '.'));
     const starRow = h('div', { class: 'stars small' }, ['Clear', 'Boss: no damage', 'All secrets'].map((t, i) => h('div', { class: 'star' + (mask & (1 << i) ? ' on' : '') }, h('span', { class: 'si' }, '\u2605'), h('span', {}, t))));
     const ov = openOverlay(h('div', { class: 'panel narrow card' },
       h('div', { class: 'small' }, (def.path ? PATHS[def.path].name : 'Act ' + def.act) + ' \u00B7 Level ' + def.n),
@@ -394,7 +398,7 @@ export const mapScene = {
     if (c.item && ITEMS[c.item] && !ownsItem(save, c.item)) {
       addItem(save, c.item);
       const r = RARITY[ITEMS[c.item].rarity];
-      got.push(h('div', { class: 'loot r-' + ITEMS[c.item].rarity, style: { borderColor: r.color } }, pixelImg(itemIcon(c.item, null, 18), 2), h('span', { style: { color: r.color } }, ITEMS[c.item].name)));
+      got.push(h('div', { class: 'loot r-' + ITEMS[c.item].rarity, style: { borderColor: r.color } }, pixelImg(itemIcon(c.item, null, 18), 2), h('span', { style: { color: r.color } }, partDef(c.item).name)));
       audio.play('legendary');
     }
     if (tier !== 'wood' || rng.chance(0.6)) {
@@ -402,7 +406,7 @@ export const mapScene = {
       if (id) {
         addItem(save, id);
         const r = RARITY[ITEMS[id].rarity];
-        got.push(h('div', { class: 'loot r-' + ITEMS[id].rarity, style: { borderColor: r.color } }, pixelImg(itemIcon(id, null, 18), 2), h('span', { style: { color: r.color } }, ITEMS[id].name)));
+        got.push(h('div', { class: 'loot r-' + ITEMS[id].rarity, style: { borderColor: r.color } }, pixelImg(itemIcon(id, null, 18), 2), h('span', { style: { color: r.color } }, partDef(id).name)));
       }
     }
     const foods = tier === 'wood' ? ['sushi_salmon', 'sushi_tuna', 'tamago'] : ['ramen', 'unagi', 'smoke_bomb', 'dragon_roll'];
@@ -671,9 +675,12 @@ export const mapScene = {
       const x = Math.round(this.pos.x - cam.x), y = Math.round(this.pos.y - cam.y);
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(x - 5, y - 1, 10, 2);
-      drawSecond(g, this, { facing: f, slash: null, state: 'normal', sheath: moving ? 'out' : 'in' }, frame, x, y);
+      const mace = this.katana.mace, who = { facing: f, slash: null, state: 'normal', grounded: true, sheath: moving ? 'out' : 'in' };
+      if (mace) drawBack(g, this, who, frame, x, y);
+      else drawSecond(g, this, who, frame, x, y);
       drawSamurai(g, this.samurai, frame, x, y, f);
-      if (moving) {
+      if (mace) drawHeld(g, this, who, frame, x, y, { ox: 0, oy: 0, ang: 0 });
+      else if (moving) {
         const ho = handOffset(this.samurai, frame, f);
         drawKatana(g, this.katana, x + ho.x, y + ho.y, f > 0 ? Math.PI - 0.28 : 0.28, f);
       } else {

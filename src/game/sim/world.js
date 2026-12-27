@@ -5,6 +5,7 @@ import { Level, TS, T, spiritState, isSolidTile } from './level.js';
 import { createPlayer, updatePlayerMovement, P } from './player.js';
 import { createFruit, updateFruit, resetFruitIds } from './fruit.js';
 import { startSlash, updateSlash, tickOffHand, shoulder, PERFECT_PARRY_FRAMES, wrapAngle, MOVES, knockDown, WINDOW, CHARGE_FRAMES, BUFFER_FRAMES, X_WINDOW, X_COOLDOWN, FOLLOW } from './combat.js';
+import { takeGifts, trackFall, tickDrop, maceMove, maceSlam, startDrop, falling } from './mace.js';
 import { useAbility, tickAbilities } from './abilities.js';
 import { crackPlate } from './boss.js';
 import { damageTaken } from './equipment.js';
@@ -94,6 +95,7 @@ export class World {
     this.bossRewards = bossRewards;
     this.aimAssist = aimAssist;
     this.keyParts = new Set(keyParts);
+    this.gifts = new Set(); // a key part picked up on the way (the boots in M-1)
     this.selected = 0;
     this.selectorOpen = false;
     this.lastFrame = null;
@@ -158,11 +160,11 @@ export class World {
     for (const id of stats.actives) this.ab[id] = prev[id] || { cd: 0, max: 1 };
     this.actives = stats.actives.slice();
     if (this.selected >= this.actives.length) this.selected = 0;
-    this.keyParts = new Set([...this.keyParts, ...stats.passives.filter((k) => ['flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm'].includes(k)), ...(stats.actives.includes('dashSlice') ? ['dashSlice'] : [])]);
+    this.keyParts = new Set([...this.keyParts, ...stats.passives.filter((k) => ['flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm', 'cloudbreaker'].includes(k)), ...(stats.actives.includes('dashSlice') ? ['dashSlice'] : [])]);
   }
 
   hasKey(k) {
-    return this.stats.passives.includes(k) || this.stats.actives.includes(k);
+    return this.stats.passives.includes(k) || this.stats.actives.includes(k) || this.gifts.has(k);
   }
 
   emit(type, data = {}) {
@@ -196,6 +198,7 @@ export class World {
 
   // A gear drop; New Game+ rolls twice and keeps the rarer.
   rollGear(opts) {
+    opts.road = this.level.meta.path || null;
     const a = rollItem(this.rng, opts);
     if (!this.ngT.extraRoll) return a;
     const b = rollItem(this.rng, opts);
@@ -346,6 +349,7 @@ export class World {
   // Meteor are read in step(), while the move before them still runs.)
   comboMove(p, f) {
     if (f.swipe) return null;
+    if (this.stats.weapon === 'mace') return maceMove(this, p, f);
     const n = this.frame;
     const { x: sx, y: sy } = shoulder(p);
     let up; // how far up the slash is aimed, -1 = straight up
@@ -433,6 +437,7 @@ export class World {
   }
 
   groundSlam(p) {
+    if (p.slamKind === 'drop') return maceSlam(this, p, p.landFall);
     const st = this.stats;
     const helm = p.slamKind === 'helm';
     const twin = !helm && p.twinSlam && st.second;
@@ -558,6 +563,8 @@ export class World {
       if (f.state === 'dizzy' && !opts.dot) crackPlate(this, f);
       dmg *= f.plates > 0 ? 0.25 : 1;
     }
+    // the Iron Durian's plate: only a real drop gets through (sim/mace.js dent)
+    if (f.iron > 0) dmg *= 0.3;
     dmg = Math.max(1, Math.round(dmg));
     pool.hp -= dmg;
     if (pool !== f) f.hp = pool.hp;
@@ -632,7 +639,7 @@ export class World {
     // byPlayer + slashKills let the finisher close-up know a Perfect Cut or a
     // triple cut just happened (slashKills counts this kill too).
     // (the fruit's type is `fruit`: a `type` field would overwrite the event's own)
-    this.emit('kill', { id: f.id, fruit: f.type, x: f.x, y: f.y - f.r, r: f.r, cutAngle: cut.angle, offset: cut.offset, vx: f.vx, vy: f.vy, facing: f.facing, boss: f.boss, actBoss: !!f.def.actBoss, perfect: !!opts.perfect, shield: f.shield, phase: f.phase, golden: f.mods.includes('golden'), byPlayer: !!opts.slash || !!opts.player, slashKills: opts.slash ? opts.slash.kills + 1 : 0, summoned: !!f.summoned });
+    this.emit('kill', { id: f.id, fruit: f.type, x: f.x, y: f.y - f.r, r: f.r, cutAngle: cut.angle, offset: cut.offset, vx: f.vx, vy: f.vy, facing: f.facing, boss: f.boss, actBoss: !!f.def.actBoss, perfect: !!opts.perfect, shield: f.shield, phase: f.phase, golden: f.mods.includes('golden'), byPlayer: !!opts.slash || !!opts.player, smash: opts.power === 'fallingMountain' || opts.power === 'skyquake' || (this.stats.weapon === 'mace' && (!!opts.slash || !!opts.player || !opts.cut)), slashKills: opts.slash ? opts.slash.kills + 1 : 0, summoned: !!f.summoned });
     this.run.kills++;
     this.run.killsBy[f.type] = (this.run.killsBy[f.type] || 0) + 1;
     const el = opts.el || this.stats.el;
@@ -1034,6 +1041,7 @@ export class World {
         const move = f.moon ? 'moon' : this.comboMove(p, f);
         if (move === 'slam') this.startFlip(p);
         else if (move === 'helm') this.startHelm(p);
+        else if (move === 'drop') startDrop(this, p);
         else if (move === 'sweep' && p.state === 'slide') {
           // slide -> slash: sweep along the ground without standing up
           startSlash(this, p, f, 'sweep');
@@ -1050,6 +1058,9 @@ export class World {
       }
     }
     if (!this.cheat.fly || p.state === 'dead') updatePlayerMovement(this, p, live ? f : { moveX: 0, moveY: 0, jumpHeld: false });
+    trackFall(this, p);
+    if (this.level.meta.path === 'mace') takeGifts(this, p);
+    tickDrop(this, p);
     if (p.slamLanded) {
       p.slamLanded = false;
       this.groundSlam(p);
@@ -1404,7 +1415,7 @@ export class World {
       a.triggered = true;
       for (let ty = a.gateTop; ty <= a.gateBottom; ty++) this.level.set(a.gateX, ty, T.GATE);
       this.camera.bounds = { x0: a.gateX * TS, x1: a.x1 * TS };
-      this.boss = this.addFruit(a.boss, a.bossX * TS + 8, Math.max(-30, (a.gateBottom - 16) * TS));
+      this.boss = this.addFruit(a.boss, a.bossX * TS + 8, a.bossY != null ? a.bossY * TS : Math.max(-30, (a.gateBottom - 16) * TS));
       this.boss.aggro = true;
       this.bossIntroT = a.cutscene ? 9999 : 150;
       this.bossActive = false;
@@ -1443,7 +1454,7 @@ export class World {
     this.lanterns--;
     const p = this.player;
     if (p.rope) p.rope.held = false;
-    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, chargeT: 0, slashBuf: null, cast: null, dash: null, grounded: true, rope: null, airJumps: 0, flip: null, slamLanded: false, sheath: 'out', idleT: 0, sheathT: 0 });
+    Object.assign(p, { x: this.respawnPoint.x, y: this.respawnPoint.y, vx: 0, vy: 0, hp: p.maxHp, inv: 90, state: 'normal', h: P.h, slash: null, chargeT: 0, slashBuf: null, cast: null, dash: null, grounded: true, rope: null, airJumps: 0, flip: null, slamLanded: false, sheath: 'out', idleT: 0, sheathT: 0, fallTop: this.respawnPoint.y, landFall: 0, leapT: 0 });
     p.lastSafe = { ...this.respawnPoint };
     p.parry = { t: 0, recover: 0, start: -99, success: false };
     p.secondWindUsed = false;
@@ -1498,8 +1509,10 @@ export class World {
         sheath: p.sheath, flip: p.flip ? p.flip.phase : null, jumpAge: this.frame - (p.jumpFrame ?? -99),
         // your own run speed and jump (a player learns these by feel)
         runMax: P.run * this.stats.moveMult, jumpV: P.jumpV * Math.sqrt(this.stats.jumpHeightMult || 1),
+        fall: falling(p), landAge: this.frame - p.landFrame, landFall: p.landFall, leapT: p.leapT,
       },
-      keys: ['dashSlice', 'flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm'].filter((k) => this.hasKey(k)),
+      weapon: this.stats.weapon || 'katana',
+      keys: ['dashSlice', 'flameGuard', 'galeSheath', 'stonebreaker', 'spiritCharm', 'cloudbreaker'].filter((k) => this.hasKey(k)),
       spiritOn: !!this.level.spiritOn,
       fruits: this.fruits.filter((f) => !f.dead && vis(f.x, f.y - f.r)).map((f) => ({
         id: f.id, type: f.type, x: f.x, y: f.y, r: f.r, hp: f.hp, maxHp: f.maxHp, state: f.state, facing: f.facing,

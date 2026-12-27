@@ -1,6 +1,7 @@
 // Village NPC panels (P10) and the map menu: forge, shop, sushi chef (quick
 // slots), dojo (its games, practice, Fruitpedia), tailor (dyes), side
 // quests; settings, achievements, save export/import, difficulty.
+import { partDef } from '../../data/mace.js';
 import { h, btn, openOverlay, toast, pixelImg } from './dom.js';
 import { openGear, itemRow } from './gear.js';
 import { dojoGames } from './dojoMenu.js';
@@ -80,7 +81,7 @@ function questList(save, npc, rerender) {
   return h('div', { class: 'quests' }, h('h3', {}, 'Side quests'), qs.map((q) => {
     const st = save.quests[q.id] || { n: 0, done: false, claimed: false };
     const rw = q.reward;
-    const rtxt = [rw.gold ? rw.gold + ' gold' : '', rw.item ? ITEMS[rw.item].name : '', rw.dye ? DYES[rw.dye].name + ' dye' : '', rw.food ? Object.entries(rw.food).map(([k, n]) => n + ' ' + FOOD[k].name).join(', ') : ''].filter(Boolean).join(', ');
+    const rtxt = [rw.gold ? rw.gold + ' gold' : '', rw.item ? partDef(rw.item).name : '', rw.dye ? DYES[rw.dye].name + ' dye' : '', rw.food ? Object.entries(rw.food).map(([k, n]) => n + ' ' + FOOD[k].name).join(', ') : ''].filter(Boolean).join(', ');
     return h('div', { class: 'quest' + (st.claimed ? ' claimed' : st.done ? ' done' : '') },
       h('div', { class: 'qn' }, q.name, h('span', { class: 'small' }, ' \u00B7 ' + q.desc)),
       h('div', { class: 'small' }, st.claimed ? 'Completed' : 'Progress ' + st.n + ' / ' + q.target + ' \u00B7 Reward: ' + rtxt),
@@ -126,7 +127,7 @@ const SERVICES = {
     const sh = save.shop;
     const gold = h('div', { class: 'small hl' }, '\u25CF ' + save.gold + ' gold \u00B7 new stock after each cleared road');
     const items = h('div', { class: 'shop' }, sh.items.map((it, k) => {
-      const d = ITEMS[it.id];
+      const d = partDef(it.id);
       const r = RARITY[d.rarity];
       return h('div', { class: 'shoprow' + (it.sold ? ' sold' : '') },
         pixelImg(itemIcon(it.id, null, 18), 2),

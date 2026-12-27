@@ -26,7 +26,7 @@ export function schoolLevel() {
   return b.build();
 }
 export const lessonsDone = (save) => gameSave(save, 'school').done || (gameSave(save, 'school').done = []);
-export const myLessons = (save) => lessonsFor(hasSecond(save));
+export const myLessons = (save) => lessonsFor(hasSecond(save), save.weapon);
 export const nextLesson = (save) => (myLessons(save).find((l) => !lessonsDone(save).includes(l.id)) || {}).id || null;
 export const examOpen = (save) => myLessons(save).every((l) => lessonsDone(save).includes(l.id));
 
@@ -51,7 +51,7 @@ function wrap(text, max) {
 }
 
 export const school = {
-  id: 'school', title: 'Combo School', gear: false, stats: (save) => plainStats(hasSecond(save)), loot: 'none', goals: GOALS, unit: 'of 10 in the exam',
+  id: 'school', title: 'Combo School', gear: false, stats: (save) => plainStats(hasSecond(save), save.weapon), loot: 'none', goals: GOALS, unit: 'of 10 in the exam',
   desc: 'A ghost shows each cutting combo; land it three times to learn it. A mixed exam at the end.',
   level: schoolLevel,
   start(s, { lesson, exam }) {
@@ -65,7 +65,7 @@ export const school = {
       const l = LESSONS.find((x) => x.id === q.id);
       const portrait = s.vw < 300;
       const gear = profile.gear();
-      q.stage = new Stage({ equipped: gear.equipped, dyes: gear.dyes, second: l.two ? gear.second || PLAIN_SECOND : null, dyes2: gear.dyes2, stats: plainStats(l.two), script: l.script, fruit: l.fruit, wall: l.wall, ghost: true, w: portrait ? 170 : 150, h: 76 });
+      q.stage = new Stage({ equipped: gear.equipped, dyes: gear.dyes, second: l.two ? gear.second || PLAIN_SECOND : null, dyes2: gear.dyes2, weapon: gear.weapon, stats: plainStats(l.two, gear.weapon), script: l.script, fruit: l.fruit, wall: l.wall, ghost: true, w: portrait ? 170 : 150, h: 76 });
     }
     return q;
   },

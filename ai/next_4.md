@@ -1,8 +1,8 @@
-# Next 4: M8 and M9 are built
+# Next 4: M8 to M11 are built
 
 M8 (dojo, sets, combos, smoke travel) comes first; M9 (80 different levels) is further down.
 
-Answers `prompt_4.md`, milestone M8 of `plan_4.md`. Nothing is committed.
+Answers `prompt_4.md`, milestone M8 of `plan_4.md`.
 
 ## What is in
 
@@ -161,7 +161,59 @@ Not checked: a real phone, a real gamepad, how sounds actually sound. Browser bo
 - **Late road bosses take 60-115 s** in the sims. If that drags, lower `bossHp` in `pathTuning`, `src/data/campaign.js`.
 - **X-Slash needs a quick double tap** (0.2 s). Slower stays a Three-Cut. The window is `X_WINDOW` in `src/game/sim/combat.js`.
 
-## Next: M11, the mace and the Path of the Mountain
-1. The mace: slow heavy blows, its own moves, combos and parts, and its dojo lessons.
-2. Its 20 levels, two bosses and sets. The road, choice and lazy download from M10 are reused.
-3. Then M12: the spear (hold left click), the Path of the Wind, and final polish.
+---
+
+# M11: the mace, Path of the Falling Mountain
+
+Milestone M11 of `plan_4.md`. Not committed.
+
+## What is in
+
+**The mace.** Choose it at the fork (or in the admin panel: "Finish the story", then "Choose Mace").
+- Swings take nearly twice as long. Damage grows with the height you fall: x0.7 standing, x2 from 5 blocks, x3.5 from 10.
+- A mark on the ground shows where you will land; its colour and 0 to 3 pips show how hard. The camera looks down when you are high up.
+- A good hit bounces you back up. Hold jump for a higher bounce.
+- Three combos, each with a dojo lesson: Meteor Drop (S + slash in the air), Ground Ring (land, then slash), Rising Swing (S, jump, slash).
+- Every katana part becomes a mace part with the same rarity, set, powers and dye. The save keeps the original part, so nothing is lost if you change weapon in New Game+.
+- Five kinds of mace head (morning star, studded ball, ridged, maul, fanged), redrawn bigger and rounder after the first version looked like blades. The swing is a heavy blur and hits burst; no sword slash. Fruit killed with it breaks into chunks, and the close-up shows cracks instead of a slash.
+- The second sword stays on your back: it counts for stats and sets, but there are no two-sword combos.
+
+**Cloudbreaker Boots.** Picked up in M-1. Hold jump to leap about three times as high. No feet slot needed.
+
+**20 levels, M-1 to M-20,** 36 to 69 blocks tall, each with its own signature piece and landmark, in a new region of the map south of the fork.
+- Bosses: The Iron Durian (M-10; its plate shrugs off normal blows, a hard drop dents it) and The Mountain King (M-20, an arena on three floors; gives a health bar).
+- 14 new parts and two sets: Titan (Falling Mountain) and Thunderhead (Skyquake). Now 221 parts and 30 set powers.
+
+## Bugs found and fixed on the way
+- The production build failed on a doubled import that the dev server did not report.
+- The Mountain King's boulders fell through the floor. They break on it now.
+- The M-14 eagle took longer to beat than the final boss (up to 7 minutes in one run). Its health is cut from 4300 to 3400.
+- After drops were made stronger, the Mountain King died in about a minute. His health went from 12500 to 18000.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Unit tests | 298 pass |
+| Load, Fast 4G / Slow 4G, slowed processor | 0.81 s / 2.25 s (0.80 / 2.18 in M10), 272 KB |
+| The road's own download | 12 KB, only for those who choose the mace |
+| Frame rate, PC and phone with processor slowed 4x | 60 fps on the 6 mountain levels measured |
+| Mountain road, 3 builds | average 60 of 60, novice 60 of 60, no deaths |
+| Damage per second on a dummy | drops with the boots 347, mace from the ground 185, katana from the ground 411 |
+| Mace in story levels (as in New Game+), 8 levels, 3 builds | 24 of 24 |
+| Katana road and full story again | 60 of 60, and every story level |
+| Browser bot | M-1 desktop and M-2 mobile cleared, no deaths, no errors, median 60 fps (lowest second 38 and 57) |
+| Offline file | opens with no network and includes both roads |
+
+Not checked: a real phone, a real gamepad, how sounds actually sound. Browser bots played two of the 20 levels; the rest were played in the simulator and looked at in screenshots. Skipping gates with the boots is covered by a unit test over the story levels, not by playing them.
+
+## Worth your eye
+- **The road may be easy.** Even the novice bot cleared everything. The knob is `pathTuning` in `src/data/campaign.js`, or the fruit health in `src/data/fruits.js`.
+- **The mace does less damage per second than the katana** on a still target, even with drops. It makes up for it with big single hits, wide smashes and staying out of reach. If it feels weak, raise `HEAD_DMG` in `src/data/mace.js`.
+- **The Mountain King takes 1.5 to 3 minutes,** sometimes longer when he is on another floor.
+- **M-14 is the hardest to finish** because its captain flies.
+
+## Next: M12, the spear and the finish
+1. The spear: long reach, hold left click to charge a thrust, long leaps; its parts, combos, dojo lessons and sets.
+2. The Path of the Wind, S-1 to S-20, west of the fork, reusing the road, choice and download from M10 and M11.
+3. Final balance across all three weapons, and the last polish.

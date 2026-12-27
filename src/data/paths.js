@@ -9,7 +9,12 @@ export const PATHS = {
     levels: ['Moving Mist', 'Falling Bridge', 'Paper Lantern Street', 'Runaway Barge', 'Bamboo Storm', 'Burning Theatre', 'Collapsing Mine', 'Crow Forest', 'Clockwork Castle', 'The Twin Shoguns',
       'Drowned Market', 'Kite Festival', 'Mill of Blades', 'Mirror Lake', 'Thousand Gates', 'Ink-Painting Road', 'Moonlit Rooftops', 'Shattered Sky', 'Road of Echoes', 'The Mirror Ronin'],
   },
-  mace: { id: 'mace', letter: 'M', weapon: 'Mace', name: 'Path of the Mountain', color: '#ffb06a', ready: false, desc: 'Slow, heavy blows that break stone and guard alike.', levels: [] },
+  mace: { id: 'mace', letter: 'M', weapon: 'Mace', name: 'Path of the Falling Mountain', color: '#ffb06a', ready: true,
+    desc: 'Slow and heavy. The further you fall before a hit lands, the harder it is: hang above the fruit, then drop.',
+    load: () => import('./acts/pathMountain.js'),
+    levels: ['Quarry Leap', 'Bell Tower', 'Hanging Cliffs', 'Cloud Stairs', 'Deep Shaft', "Giant's Steps", 'Broken Pagoda', 'Sky Chains', 'Crumbling Dam', 'The Iron Durian',
+      'Floating Boulders', 'Upside-down Falls', 'Hall of Pistons', "Eagle's Nest", 'Hollow Mountain', 'Stone Gardens', 'Storm Pillars', 'Falling City', 'Roof of the World', 'The Mountain King'],
+  },
   spear: { id: 'spear', letter: 'S', weapon: 'Spear', name: 'Path of the Wind', color: '#a8e88a', ready: false, desc: 'Long reach and long leaps. Hold to charge a thrust.', levels: [] },
 };
 export const PATH_ACT = 7; // the "act" number of path levels (loot, colours)

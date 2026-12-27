@@ -60,7 +60,9 @@ export class Level {
   }
   tile(tx, ty) {
     if (tx < 0 || tx >= this.w) return T.STONE;
-    if (ty < 0 || ty >= this.h) return T.EMPTY;
+    // a shut gate has no top to leap over
+    if (ty < 0) return this.tiles[tx] === T.GATE ? T.GATE : T.EMPTY;
+    if (ty >= this.h) return T.EMPTY;
     return this.tiles[ty * this.w + tx];
   }
   set(tx, ty, t) {
